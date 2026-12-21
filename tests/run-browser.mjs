@@ -1,0 +1,814 @@
+/*
+ * Browser-Tests für Phase 1 und 1b (nur für die Entwicklung; die App selbst braucht das nicht).
+ * Voraussetzungen: Node.js, Playwright (npm i playwright) und ein installierter Chrome.
+ * Aufruf im Projektordner:  node tests/run-browser.mjs
+ *   Optional: CHROME_PATH=... für einen anderen Chrome, SHOTS=ordner für Bildschirmfotos.
+ *
+ * Was NICHT geprüft werden kann: iOS-Safari (WebKit), Safe Areas (Notch), echte Touch-Bedienung,
+ * Installation auf dem Home-Bildschirm. Das folgt in Phase 7 auf dem iPhone/iPad.
+ */
+import { spawn } from 'node:child_process';
+import { cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { createRequire } from 'node:module';
+import { tmpdir } from 'node:os';
+import { dirname, join, resolve } from 'node:path';
+import { fileURLToPath } from 'node:url';
+
+const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..');
+const require = createRequire(import.meta.url);
+let chromium;
+try {
+  ({ chromium } = require('playwright'));
+} catch {
+  ({ chromium } = require('/opt/npm-tools/node_modules/playwright'));
+}
+
+const CHROME = process.env.CHROME_PATH || ['/usr/bin/google-chrome', 'C:/Program Files/Google/Chrome/Application/chrome.exe'].find(existsSync);
+const SHOTS = process.env.SHOTS || '';
+if (SHOTS) mkdirSync(SHOTS, { recursive: true });
+
+let passed = 0;
+const failures = [];
+async function check(name, fn) {
+  try {
+    await fn();
+    passed++;
+    console.log(`  OK    ${name}`);
+  } catch (err) {
+    failures.push(name);
+    console.log(`  FEHLER ${name}\n         ${String(err.message).split('\n')[0]}`);
+  }
+}
+const assert = (cond, msg) => {
+  if (!cond) throw new Error(msg);
+};
+const eq = (got, want, what) => assert(JSON.stringify(got) === JSON.stringify(want), `${what}: erwartet ${JSON.stringify(want)}, erhalten ${JSON.stringify(got)}`);
+
+// ---------------------------------------------------------------- Server
+function startServer(dir, port) {
+  const proc = spawn('python3', [join(dir, 'tools/serve.py'), '--port', String(port), '--no-browser'], { stdio: ['ignore', 'pipe', 'pipe'] });
+  return new Promise((resolveStart, reject) => {
+    const timer = setTimeout(() => reject(new Error('Server startet nicht')), 8000);
+    proc.stdout.on('data', (d) => {
+      if (String(d).includes('läuft')) {
+        clearTimeout(timer);
+        resolveStart(proc);
+      }
+    });
+    proc.on('error', reject);
+  });
+}
+
+const APP_VERSION = readFileSync(join(ROOT, 'version.js'), 'utf8').match(/version:\s*'([^']+)'/)[1];
+const PORT = 8765;
+const BASE = `http://localhost:${PORT}/`;
+const server = await startServer(ROOT, PORT);
+const browser = await chromium.launch({ executablePath: CHROME, args: ['--no-sandbox'] });
+
+const problems = []; // Konsolenfehler, Seitenfehler, fehlgeschlagene Anfragen
+function watch(page, label) {
+  page.on('console', (m) => ['error', 'warning'].includes(m.type()) && problems.push(`${label} console.${m.type()}: ${m.text()}`));
+  page.on('pageerror', (e) => problems.push(`${label} pageerror: ${e.message}`));
+  page.on('requestfailed', (r) => problems.push(`${label} requestfailed: ${r.url()} ${r.failure()?.errorText}`));
+  page.on('response', (r) => r.status() >= 400 && problems.push(`${label} HTTP ${r.status()}: ${r.url()}`));
+}
+
+const ROUTES = [
+  ['start', 'Start', 'Darts', 'Darts'],
+  ['spielen', 'Spielen', 'Neues Spiel', 'Spielen · Darts'],
+  ['training', 'Training', 'Training', 'Training · Darts'],
+  ['statistik', 'Statistik', 'Statistik', 'Statistik · Darts'],
+  ['einstellungen', 'Einstellungen', 'Einstellungen', 'Einstellungen · Darts'],
+];
+
+try {
+  // ============================================================ A. Navigation (Desktop)
+  console.log('\nA. Navigation und Seiten (Desktop 1440x900)');
+  {
+    const ctx = await browser.newContext({ viewport: { width: 1440, height: 900 } });
+    const page = await ctx.newPage();
+    watch(page, 'A');
+    await page.goto(BASE);
+    await page.waitForSelector('[data-page-title]');
+
+    await check('Start: Adresse wird zu #/start, Titel und Überschrift stimmen', async () => {
+      assert(page.url().endsWith('#/start'), page.url());
+      eq(await page.title(), 'Darts', 'Titel');
+      eq(await page.locator('h1').innerText(), 'Darts', 'h1');
+    });
+
+    await check('Navigation: fünf Punkte in der richtigen Reihenfolge', async () => {
+      eq(await page.locator('.nav__link .nav__label').allInnerTexts(), ['Start', 'Spielen', 'Training', 'Statistik', 'Einstellungen'], 'Beschriftungen');
+      eq(await page.locator('.nav__link[aria-current="page"]').allInnerTexts(), ['Start'], 'aktiver Punkt');
+    });
+
+    for (const [id, label, h1, title] of ROUTES) {
+      await check(`Klick auf "${label}": Adresse, Titel, Überschrift, aktiver Punkt, Fokus`, async () => {
+        const wasHere = page.url().endsWith(`#/${id}`);
+        await page.locator(`.nav__link[data-route="${id}"]`).click();
+        await page.waitForFunction((hash) => location.hash === hash, `#/${id}`);
+        await page.waitForFunction((t) => document.querySelector('h1')?.innerText === t, h1);
+        await page.waitForTimeout(60);
+        eq(await page.title(), title, 'Titel');
+        eq(await page.locator('h1').innerText(), h1, 'h1');
+        eq(await page.locator('.nav__link[aria-current="page"]').allInnerTexts(), [label], 'aktiver Punkt');
+        if (!wasHere) eq(await page.evaluate(() => document.activeElement?.matches('[data-page-title]')), true, 'Fokus auf Überschrift');
+        eq(await page.locator('.page').count(), 1, 'genau eine Seite im Inhaltsbereich');
+      });
+    }
+
+    await check('Unbekannte Adresse: Seite "nicht gefunden", kein aktiver Navigationspunkt', async () => {
+      await page.goto(`${BASE}#/gibtsnicht`);
+      await page.waitForSelector('[data-page-title]');
+      eq(await page.locator('h1').innerText(), 'Seite nicht gefunden', 'h1');
+      eq(await page.locator('.nav__link[aria-current="page"]').count(), 0, 'aktive Punkte');
+      await page.getByRole('link', { name: 'Zur Startseite' }).click();
+      await page.waitForFunction(() => location.hash === '#/start');
+    });
+
+    await check('Ungültige Adresse mit kaputter Kodierung stürzt nicht ab', async () => {
+      await page.goto(`${BASE}#/%E0%A4%A`);
+      await page.waitForSelector('[data-page-title]');
+      eq(await page.locator('h1').innerText(), 'Seite nicht gefunden', 'h1');
+    });
+
+    await check('Ungültige Route wie "constructor" oder "__proto__" wird als unbekannt behandelt', async () => {
+      for (const bad of ['constructor', '__proto__', 'toString']) {
+        await page.goto(`${BASE}#/${bad}`);
+        await page.waitForSelector('[data-page-title]');
+        eq(await page.locator('h1').innerText(), 'Seite nicht gefunden', `h1 bei ${bad}`);
+      }
+    });
+
+    await check('Zurück/Vor im Browser funktioniert', async () => {
+      await page.goto(`${BASE}#/start`);
+      await page.waitForSelector('[data-page-title]');
+      await page.locator('.nav__link[data-route="training"]').click();
+      await page.waitForFunction(() => location.hash === '#/training');
+      await page.locator('.nav__link[data-route="statistik"]').click();
+      await page.waitForFunction(() => location.hash === '#/statistik');
+      await page.goBack();
+      await page.waitForFunction(() => location.hash === '#/training');
+      eq(await page.locator('h1').innerText(), 'Training', 'h1 nach Zurück');
+      await page.goForward();
+      await page.waitForFunction(() => location.hash === '#/statistik');
+      eq(await page.locator('h1').innerText(), 'Statistik', 'h1 nach Vor');
+    });
+
+    await check('Schnelles Hin-und-her-Klicken endet auf der zuletzt gewählten Seite', async () => {
+      await page.goto(`${BASE}#/start`);
+      await page.waitForSelector('[data-page-title]');
+      for (const id of ['spielen', 'training', 'statistik', 'einstellungen', 'start', 'training']) {
+        await page.evaluate((r) => {
+          location.hash = `#/${r}`;
+        }, id);
+      }
+      await page.waitForTimeout(300);
+      eq(await page.locator('h1').innerText(), 'Training', 'h1');
+      eq(await page.locator('.page').count(), 1, 'Anzahl Seiten');
+      eq(await page.locator('.nav__link[aria-current="page"]').allInnerTexts(), ['Training'], 'aktiver Punkt');
+    });
+
+    await check('Design-Vorschau: 14 Farbfelder (inkl. Checkout-Orange), Navigation markiert "Einstellungen", Zurück-Link', async () => {
+      await page.goto(`${BASE}#/einstellungen`);
+      await page.waitForSelector('[data-page-title]');
+      await page.getByRole('link', { name: /Design-Vorschau/ }).click();
+      await page.waitForFunction(() => location.hash === '#/design');
+      await page.waitForSelector('.swatch');
+      eq(await page.locator('.swatch').count(), 14, 'Farbfelder');
+      eq(await page.locator('.nav__link[aria-current="page"]').allInnerTexts(), ['Einstellungen'], 'aktiver Punkt');
+      const firstValue = await page.locator('.swatch__meta').first().innerText();
+      assert(/#f2f3f5/i.test(firstValue), `Farbwert fehlt: ${firstValue}`);
+      await page.locator('.back-link').click();
+      await page.waitForFunction(() => location.hash === '#/einstellungen');
+    });
+
+    await check('Tastatur: Skip-Link ist erster Tab-Stopp, Navigation erreichbar, Fokusring sichtbar', async () => {
+      await page.goto('about:blank');
+      await page.goto(`${BASE}#/start`);
+      await page.waitForSelector('[data-page-title]');
+      await page.keyboard.press('Tab');
+      eq(await page.evaluate(() => document.activeElement?.className), 'skip-link', 'erster Fokus');
+      let reachedNav = false;
+      for (let i = 0; i < 12 && !reachedNav; i++) {
+        await page.keyboard.press('Tab');
+        reachedNav = await page.evaluate(() => document.activeElement?.classList.contains('nav__link'));
+      }
+      assert(reachedNav, 'Navigation per Tab nicht erreichbar');
+      const outline = await page.evaluate(() => getComputedStyle(document.activeElement).outlineWidth);
+      eq(outline, '3px', 'Fokusring');
+      await page.keyboard.press('Enter');
+      await page.waitForTimeout(80);
+      assert(page.url().includes('#/'), 'Enter auf Navigationspunkt ohne Wirkung');
+    });
+
+    await check('Seitenwechsel per Tastatur (Enter auf Navigationspunkt)', async () => {
+      await page.goto(`${BASE}#/start`);
+      await page.waitForSelector('[data-page-title]');
+      await page.locator('.nav__link[data-route="statistik"]').focus();
+      await page.keyboard.press('Enter');
+      await page.waitForFunction(() => location.hash === '#/statistik');
+      await page.waitForFunction(() => document.querySelector('h1')?.innerText === 'Statistik');
+    });
+
+    await check('Hilfsfunktion h(): Text wird nie als HTML ausgewertet, Ereignisse und Attribute funktionieren', async () => {
+      const result = await page.evaluate(async () => {
+        const { h } = await import('./js/ui/dom.js');
+        let clicks = 0;
+        const el = h('div', { class: 'x', 'data-a': 1, hidden: true, onClick: () => clicks++, nichts: null, nein: false }, '<img src=x onerror="window.pwned=1">', [null, ['a', ['b']], 0]);
+        el.click();
+        return { html: el.innerHTML, imgs: el.querySelectorAll('img').length, pwned: window.pwned ?? null, cls: el.className, attr: el.getAttribute('data-a'), hidden: el.hasAttribute('hidden'), clicks, text: el.textContent, hasNichts: el.hasAttribute('nichts'), hasNein: el.hasAttribute('nein') };
+      });
+      eq(result.imgs, 0, 'eingeschleuste Elemente');
+      eq(result.pwned, null, 'ausgeführter Code');
+      eq(result.cls, 'x', 'Klasse');
+      eq(result.attr, '1', 'Attribut');
+      eq(result.hidden, true, 'boolesches Attribut');
+      eq(result.clicks, 1, 'Klick-Ereignis');
+      eq(result.hasNichts || result.hasNein, false, 'null/false setzt kein Attribut');
+      assert(result.text.endsWith('ab0'), `Kindelemente: ${result.text}`);
+    });
+
+    await ctx.close();
+  }
+
+  // ============================================================ B. Layouts
+  console.log('\nB. Layouts je Gerät (Navigation, Tippflächen, kein seitliches Überlaufen)');
+  const VIEWPORTS = [
+    { name: 'iPhone hoch 390x844', w: 390, h: 844, mobile: true, mode: 'tabbar' },
+    { name: 'iPhone klein 320x568', w: 320, h: 568, mobile: true, mode: 'tabbar' },
+    { name: 'iPhone quer 844x390', w: 844, h: 390, mobile: true, mode: 'tabbar-low' },
+    { name: 'iPhone SE 375x667', w: 375, h: 667, mobile: true, mode: 'tabbar' },
+    { name: 'iPhone Pro Max 430x932', w: 430, h: 932, mobile: true, mode: 'tabbar' },
+    { name: 'iPad hoch 820x1180', w: 820, h: 1180, mobile: true, mode: 'tabbar' },
+    { name: 'iPad Pro hoch 1024x1366', w: 1024, h: 1366, mobile: true, mode: 'tabbar' },
+    { name: 'iPad quer 1180x820', w: 1180, h: 820, mobile: true, mode: 'sidebar' },
+    { name: 'iPad quer 1024x768', w: 1024, h: 768, mobile: true, mode: 'sidebar' },
+    { name: 'PC schmal 600x800', w: 600, h: 800, mobile: false, mode: 'tabbar' },
+    { name: 'PC 1440x900', w: 1440, h: 900, mobile: false, mode: 'sidebar' },
+    { name: 'PC groß 1920x1080', w: 1920, h: 1080, mobile: false, mode: 'sidebar' },
+  ];
+  const ALL_ROUTES = ['start', 'spielen', 'training', 'statistik', 'einstellungen', 'schnellwahl', 'design'];
+
+  for (const vp of VIEWPORTS) {
+    const ctx = await browser.newContext({ viewport: { width: vp.w, height: vp.h }, deviceScaleFactor: vp.mobile ? 2 : 1, isMobile: vp.mobile, hasTouch: vp.mobile });
+    const page = await ctx.newPage();
+    watch(page, vp.name);
+    await page.goto(`${BASE}#/start`);
+    await page.waitForSelector('[data-page-title]');
+
+    await check(`${vp.name}: Navigation als ${vp.mode.startsWith('tabbar') ? 'Tab-Leiste unten' : 'Seitenleiste links'}`, async () => {
+      const n = await page.locator('#nav').boundingBox();
+      const brandVisible = await page.locator('.nav__brand').isVisible();
+      if (vp.mode.startsWith('tabbar')) {
+        assert(Math.abs(n.y + n.height - vp.h) < 1.5, `Leiste endet nicht am unteren Rand (${n.y + n.height} von ${vp.h})`);
+        eq(Math.round(n.width), vp.w, 'Breite der Leiste');
+        eq(brandVisible, false, 'Markenname sichtbar');
+        const expectedH = vp.mode === 'tabbar-low' ? 44 : 50;
+        assert(Math.abs(n.height - expectedH) <= 2, `Höhe der Leiste ${n.height}, erwartet ${expectedH}`);
+      } else {
+        eq(Math.round(n.x), 0, 'x');
+        eq(Math.round(n.width), 248, 'Breite der Seitenleiste');
+        eq(Math.round(n.height), vp.h, 'Höhe der Seitenleiste');
+        eq(brandVisible, true, 'Markenname sichtbar');
+      }
+    });
+
+    if (vp.mode === 'tabbar' && vp.w >= 360) {
+      await check(`${vp.name}: Beschriftungen der Tab-Leiste vollständig lesbar (nicht abgeschnitten)`, async () => {
+        const cut = await page.evaluate(() => [...document.querySelectorAll('.nav__label')].filter((e) => e.scrollWidth > e.clientWidth).map((e) => e.textContent));
+        eq(cut, [], 'abgeschnitten');
+      });
+    }
+
+    await check(`${vp.name}: Navigationspunkte mindestens 44 px breit und 44 px hoch`, async () => {
+      for (const box of await Promise.all((await page.locator('.nav__link').all()).map((l) => l.boundingBox()))) {
+        assert(box.height >= 44 && box.width >= 44, `zu klein: ${Math.round(box.width)}x${Math.round(box.height)}`);
+      }
+    });
+
+    await check(`${vp.name}: alle Seiten ohne seitliches Überlaufen, Inhalt erreichbar`, async () => {
+      for (const id of ALL_ROUTES) {
+        await page.evaluate((r) => {
+          location.hash = `#/${r}`;
+        }, id);
+        await page.waitForFunction((r) => location.hash === `#/${r}`, id);
+        await page.waitForTimeout(280); // Einblend-Animation abwarten
+        const m = await page.evaluate(() => {
+          const main = document.getElementById('main');
+          return { docW: document.documentElement.scrollWidth, innerW: innerWidth, mainSW: main.scrollWidth, mainCW: main.clientWidth, h1: !!document.querySelector('h1') };
+        });
+        assert(m.docW <= m.innerW, `${id}: Dokument breiter als Fenster (${m.docW} > ${m.innerW})`);
+        assert(m.mainSW <= m.mainCW, `${id}: Inhalt läuft seitlich über (${m.mainSW} > ${m.mainCW})`);
+        assert(m.h1, `${id}: keine Überschrift`);
+        if (SHOTS) await page.screenshot({ path: join(SHOTS, `${vp.name.replace(/[^a-z0-9]+/gi, '_')}__${id}.png`) });
+      }
+    });
+
+    await check(`${vp.name}: Listenzeilen ohne Überlappung von Bezeichnung und Wert (Einstellungen)`, async () => {
+      await page.evaluate(() => {
+        location.hash = '#/einstellungen';
+      });
+      await page.waitForSelector('.list__value');
+      const over = await page.evaluate(() =>
+        [...document.querySelectorAll('.list__row')]
+          .filter((r) => {
+            const a = r.querySelector('.list__main')?.getBoundingClientRect();
+            const v = r.querySelector('.list__value')?.getBoundingClientRect();
+            return a && v && v.width > 0 && a.right > v.left + 1;
+          })
+          .map((r) => r.innerText.replace(/\n/g, ' | ')),
+      );
+      eq(over, [], 'überlappende Zeilen');
+    });
+
+    await check(`${vp.name}: Hauptaktion und Buttons mindestens 48 px hoch`, async () => {
+      await page.evaluate(() => {
+        location.hash = '#/start';
+      });
+      await page.waitForTimeout(300);
+      const btn = await page.locator('.page').getByRole('link', { name: 'Neues Spiel' }).boundingBox();
+      assert(btn.height >= 56 - 1, `Neues Spiel nur ${btn.height}px hoch`);
+      await page.evaluate(() => {
+        location.hash = '#/design';
+      });
+      await page.waitForTimeout(300);
+      for (const b of await page.locator('.btn:not(.btn--sm)').all()) {
+        const box = await b.boundingBox();
+        assert(box.height >= 47.5, `Button nur ${box.height}px hoch`);
+      }
+    });
+
+    await check(`${vp.name}: Inhalt scrollt, Navigation bleibt sichtbar`, async () => {
+      await page.evaluate(() => {
+        location.hash = '#/design';
+      });
+      await page.waitForTimeout(300);
+      const before = await page.locator('#nav').boundingBox();
+      await page.evaluate(() => {
+        document.getElementById('main').scrollTop = 600;
+      });
+      const after = await page.locator('#nav').boundingBox();
+      eq(JSON.stringify(after), JSON.stringify(before), 'Position der Navigation');
+      assert(await page.evaluate(() => document.getElementById('main').scrollTop > 0), 'Inhalt scrollt nicht');
+      assert(await page.evaluate(() => document.documentElement.scrollTop === 0 && document.body.scrollTop === 0), 'Dokument scrollt statt Inhaltsbereich');
+    });
+
+    await ctx.close();
+  }
+
+  // ============================================================ C. PWA
+  console.log('\nC. PWA: Manifest, Installierbarkeit, Service Worker, Offline');
+  {
+    const ctx = await browser.newContext({ viewport: { width: 1280, height: 800 } });
+    const page = await ctx.newPage();
+    watch(page, 'C');
+    await page.goto(BASE);
+    await page.waitForSelector('[data-page-title]');
+    await page.evaluate(() => navigator.serviceWorker.ready);
+
+    const swSource = readFileSync(join(ROOT, 'service-worker.js'), 'utf8');
+    const precacheCount = [...swSource.matchAll(/^\s*'(\.\/[^']*)',?\s*$/gm)].length;
+    const version = readFileSync(join(ROOT, 'version.js'), 'utf8').match(/version:\s*'([^']+)'/)[1];
+
+    await check('Service Worker ist aktiv und steuert die Seite (nach erstem Laden)', async () => {
+      await page.reload();
+      await page.waitForSelector('[data-page-title]');
+      eq(await page.evaluate(() => !!navigator.serviceWorker.controller), true, 'Controller');
+    });
+
+    await check(`Cache "darts-shell-${version}" enthält alle ${precacheCount} Dateien`, async () => {
+      const info = await page.evaluate(async () => {
+        const names = await caches.keys();
+        const out = {};
+        for (const n of names) out[n] = (await (await caches.open(n)).keys()).length;
+        return out;
+      });
+      eq(info, { [`darts-shell-${version}`]: precacheCount }, 'Caches');
+    });
+
+    await check('Manifest wird mit richtigem Dateityp ausgeliefert', async () => {
+      const r = await ctx.request.get(`${BASE}manifest.webmanifest`);
+      assert(r.ok(), `Status ${r.status()}`);
+      assert((r.headers()['content-type'] || '').includes('manifest+json'), r.headers()['content-type']);
+      const js = await ctx.request.get(`${BASE}js/app.js`);
+      assert((js.headers()['content-type'] || '').includes('text/javascript'), js.headers()['content-type']);
+    });
+
+    await check('Chrome meldet keine Installationsfehler (Manifest, Icons, Service Worker)', async () => {
+      const cdp = await ctx.newCDPSession(page);
+      const { installabilityErrors } = await cdp.send('Page.getInstallabilityErrors');
+      eq(installabilityErrors.map((e) => e.errorId).filter((id) => id !== 'in-incognito'), [], 'Installationsfehler'); // Test-Browser läuft im Inkognito-Modus: das ist kein App-Fehler
+      const { errors } = await cdp.send('Page.getAppManifest');
+      eq(errors.map((e) => e.message), [], 'Manifest-Meldungen');
+    });
+
+    await check('Einstellungen zeigen Version, Entwicklungsstand und "Bereit" für den Offline-Betrieb', async () => {
+      await page.goto(`${BASE}#/einstellungen`);
+      await page.waitForSelector('[data-page-title]');
+      await page.waitForFunction(() => document.querySelector('[data-value="offline"]')?.textContent === 'Bereit');
+      const text = await page.locator('.page').innerText();
+      assert(text.includes(version), 'Version fehlt');
+      assert(text.includes('Phase 1b – Mobile First'), 'Entwicklungsstand fehlt');
+      eq(await page.locator('[data-value="online"]').innerText(), 'Online', 'Verbindung');
+      eq(await page.locator('[data-value="installed"]').innerText(), 'Nein, im Browser', 'Installation');
+    });
+
+    await check('Offline: Seite lädt neu, Navigation und Seitenwechsel funktionieren', async () => {
+      await ctx.setOffline(true);
+      await page.goto(`${BASE}#/start`);
+      await page.reload();
+      await page.waitForSelector('[data-page-title]');
+      eq(await page.locator('.nav__link').count(), 5, 'Navigationspunkte');
+      await page.locator('.nav__link[data-route="einstellungen"]').click();
+      await page.waitForFunction(() => location.hash === '#/einstellungen');
+      // Beweis, dass wirklich kein Netz da ist (navigator.onLine meldet nach einem Neuladen in Playwright nicht zuverlässig)
+      eq(await page.evaluate(() => fetch(`./nicht-im-cache-${Math.random()}.txt`).then((r) => (r.status === 503 ? 'kein Netz' : `erreichbar (${r.status})`), () => 'kein Netz')), 'kein Netz', 'Netzwerk (Service Worker antwortet offline mit 503)');
+      await page.getByRole('link', { name: /Design-Vorschau/ }).click(); // lädt ein bisher ungeladenes Modul aus dem Cache
+      await page.waitForSelector('.swatch');
+      eq(await page.locator('.swatch').count(), 14, 'Farbfelder offline');
+      await ctx.setOffline(false);
+    });
+
+    await ctx.close();
+  }
+
+  // ============================================================ D. Update-Ablauf
+  console.log('\nD. Update-Ablauf (neue Version erscheint, wird angeboten und übernommen)');
+  {
+    const tmp = mkdtempSync(join(tmpdir(), 'darts-update-'));
+    cpSync(ROOT, tmp, { recursive: true, filter: (src) => !src.includes('node_modules') });
+    const updPort = 8766;
+    const updServer = await startServer(tmp, updPort);
+    const url = `http://localhost:${updPort}/`;
+    const ctx = await browser.newContext({ viewport: { width: 1280, height: 800 } });
+    const page = await ctx.newPage();
+    watch(page, 'D');
+    try {
+      await page.goto(url);
+      await page.waitForSelector('[data-page-title]');
+      await page.evaluate(() => navigator.serviceWorker.ready);
+      await page.reload();
+      await page.waitForSelector('[data-page-title]');
+
+      // Der lokale Server vergleicht Änderungszeiten sekundengenau: kurz warten, damit die Änderung sicher als neu erkannt wird
+      await new Promise((r) => setTimeout(r, 1500));
+      // Neue Version "ausliefern": Versionsnummer und ein sichtbarer Text ändern sich
+      const v = readFileSync(join(tmp, 'version.js'), 'utf8').replace(/version: '[^']+'/, "version: '9.9.9'");
+      writeFileSync(join(tmp, 'version.js'), v);
+      const de = readFileSync(join(tmp, 'js/texts/de.js'), 'utf8').replace("heroTitle: 'Bereit für ein Spiel?'", "heroTitle: 'NEUE VERSION'");
+      writeFileSync(join(tmp, 'js/texts/de.js'), de);
+
+      await check('Alte Version läuft weiter, bis das Update bestätigt wird (kein automatischer Wechsel)', async () => {
+        await page.goto(`${url}#/einstellungen`);
+        await page.waitForSelector('[data-page-title]');
+        // Die App kann das Update schon von selbst gefunden haben (Prüfung beim Seitenaufruf); dann gibt es den Knopf nicht mehr
+        await page.getByRole('button', { name: 'Nach Update suchen' }).click({ timeout: 3000 }).catch(() => {});
+        await page.waitForSelector('.toast', { timeout: 8000 }).catch(async (e) => {
+          throw new Error('kein Hinweis; Zustand: ' + (await page.evaluate(async () => { const r = await navigator.serviceWorker.getRegistration(); return JSON.stringify({ w: r?.waiting?.state, i: r?.installing?.state, caches: await caches.keys(), btn: document.body.innerText.slice(0, 300) }); })) + ' | ' + problems.slice(-3).join(' | '));
+        });
+        assert((await page.locator('.toast').innerText()).includes('neue Version'), 'Hinweistext');
+        assert((await page.locator('.page').innerText()).includes(APP_VERSION), `Version sollte noch ${APP_VERSION} sein`);
+        eq(await page.getByRole('button', { name: 'Jetzt aktualisieren', exact: true }).count(), 1, 'Update-Knopf in Einstellungen');
+      });
+
+      await check('Nach "Aktualisieren": neue Version aktiv, alter Cache gelöscht, Datenbereich unberührt', async () => {
+        await page.evaluate(() => localStorage.setItem('darts-test-marker', 'bleibt'));
+        await page.getByRole('button', { name: 'Aktualisieren', exact: true }).click();
+        await page.waitForFunction(() => document.querySelector('.page')?.innerText.includes('9.9.9'), null, { timeout: 8000 });
+        await page.goto(`${url}#/start`);
+        await page.waitForSelector('[data-page-title]');
+        assert((await page.locator('.page').innerText()).includes('NEUE VERSION'), 'neuer Text fehlt');
+        const caches_ = await page.evaluate(() => caches.keys());
+        eq(caches_, ['darts-shell-9.9.9'], 'Caches');
+        eq(await page.evaluate(() => localStorage.getItem('darts-test-marker')), 'bleibt', 'lokale Daten');
+      });
+    } finally {
+      await ctx.close();
+      updServer.kill();
+      rmSync(tmp, { recursive: true, force: true });
+    }
+  }
+
+  // ============================================================ E. Barrierefreiheit / Bewegung
+  console.log('\nE. Bewegung und Zoom');
+  {
+    const ctx = await browser.newContext({ viewport: { width: 390, height: 844 }, reducedMotion: 'reduce', isMobile: true, hasTouch: true });
+    const page = await ctx.newPage();
+    watch(page, 'E');
+    await page.goto(`${BASE}#/start`);
+    await page.waitForSelector('.page');
+    await check('"Bewegung reduzieren" schaltet Animationen praktisch ab', async () => {
+      const d = await page.evaluate(() => getComputedStyle(document.querySelector('.page')).animationDuration);
+      assert(parseFloat(d) <= 0.001, `Dauer ${d}`);
+    });
+    await check('Grundschrift 17 px wie bei iOS (mindestens 16 px, kein Auto-Zoom auf dem iPhone)', async () => {
+      eq(await page.evaluate(() => getComputedStyle(document.body).fontSize), '17px', 'Basisschrift');
+    });
+    await ctx.close();
+  }
+
+  // ============================================================ G. Spielbildschirm (Vorschau)
+  console.log('\nG. Spielbildschirm: Layout ohne Scrollen auf allen Geräten');
+  const GAME_VPS = [
+    { name: 'iPhone 390x844', w: 390, h: 844, mobile: true, minKey: 44 },
+    { name: 'iPhone SE 375x667', w: 375, h: 667, mobile: true, minKey: 44 },
+    { name: 'iPhone mini 360x780', w: 360, h: 780, mobile: true, minKey: 44 },
+    { name: 'iPhone Pro Max 430x932', w: 430, h: 932, mobile: true, minKey: 44 },
+    { name: 'iPhone quer 844x390', w: 844, h: 390, mobile: true, minKey: 34 },
+    { name: 'iPad hoch 820x1180', w: 820, h: 1180, mobile: true, minKey: 44 },
+    { name: 'iPad quer 1180x820', w: 1180, h: 820, mobile: true, minKey: 44 },
+    { name: 'PC 1440x900', w: 1440, h: 900, mobile: false, minKey: 44 },
+  ];
+  for (const vp of GAME_VPS) {
+    const ctx = await browser.newContext({ viewport: { width: vp.w, height: vp.h }, deviceScaleFactor: vp.mobile ? 2 : 1, isMobile: vp.mobile, hasTouch: vp.mobile });
+    const page = await ctx.newPage();
+    watch(page, `G ${vp.name}`);
+    await page.goto(`${BASE}#/spiel/501/2/0`);
+    await page.waitForSelector('.game .key--num');
+    await page.waitForTimeout(150);
+    await check(`${vp.name}: Vollbild ohne Navigation, kein Scrollen, alle Tasten sichtbar und ≥ ${vp.minKey} px`, async () => {
+      eq(await page.locator('#nav').isVisible(), false, 'Navigation sichtbar');
+      const m = await page.evaluate(() => {
+        const main = document.getElementById('main');
+        const keys = [...document.querySelectorAll('.game .key')].map((k) => k.getBoundingClientRect());
+        return {
+          scroll: main.scrollHeight - main.clientHeight,
+          docOver: document.documentElement.scrollWidth - innerWidth,
+          maxBottom: Math.max(...keys.map((r) => r.bottom)),
+          minH: Math.min(...keys.map((r) => r.height)),
+          minW: Math.min(...keys.map((r) => r.width)),
+          count: keys.length,
+          innerH: innerHeight,
+        };
+      });
+      assert(m.scroll <= 1, `Spielbildschirm scrollt (${m.scroll}px zu hoch)`);
+      assert(m.docOver <= 0, 'seitliches Überlaufen');
+      assert(m.maxBottom <= m.innerH + 0.5, `Tasten ragen unten heraus (${Math.round(m.maxBottom)} > ${m.innerH})`);
+      assert(m.minH >= vp.minKey - 0.5, `kleinste Taste nur ${m.minH.toFixed(1)} px hoch`);
+      assert(m.minW >= 44, `schmalste Taste nur ${m.minW.toFixed(1)} px breit`);
+      eq(m.count, 31, 'Anzahl Tasten (5 Schnellwahl + 3 Trefferart + 20 Zahlen + Bull + Bullseye + Rückgängig)');
+    });
+    await check(`${vp.name}: Restpunktzahl groß (≥ 38 px) und Spielerkarten ohne Überlauf nach drei Darts`, async () => {
+      for (const id of ['T20', 'T19', 'S20']) {
+        if (id === 'T20' || id === 'T19') await page.locator('.key--mult[data-mult="3"]').click();
+        await page.locator(`.key--num[data-num="${id.slice(1)}"]`).click();
+      }
+      const size = await page.evaluate(() => parseFloat(getComputedStyle(document.querySelector('.pcard__rest')).fontSize));
+      assert(size >= 38, `Restpunktzahl nur ${size}px`);
+      const over = await page.evaluate(() => [...document.querySelectorAll('.pcard, .pcard__last-row')].some((e) => e.scrollWidth > e.clientWidth + 1));
+      eq(over, false, 'Überlauf in Spielerkarte');
+      if (SHOTS) await page.screenshot({ path: join(SHOTS, `spiel__${vp.name.replace(/[^a-z0-9]+/gi, '_')}.png`) });
+    });
+    await ctx.close();
+  }
+
+  console.log('\nG2. Spielbildschirm: Eingabe, letzte Aufnahme, Rückgängig, Checkout (iPhone 390x844)');
+  {
+    const ctx = await browser.newContext({ viewport: { width: 390, height: 844 }, deviceScaleFactor: 2, isMobile: true, hasTouch: true });
+    const page = await ctx.newPage();
+    watch(page, 'G2');
+    const labels = () => page.locator('.key--num').allInnerTexts();
+    const range = (p) => Array.from({ length: 20 }, (_, i) => `${p}${i + 1}`);
+    const mult = (m) => page.locator(`.key--mult[data-mult="${m}"]`);
+    const checkedMult = () => page.locator('.key--mult[aria-checked="true"]').innerText();
+    const num = (n) => page.locator(`.key--num[data-num="${n}"]`);
+    const slots = () => page.locator('.turn__slot strong').allInnerTexts();
+    const rests = () => page.locator('.pcard__rest').allInnerTexts();
+    const lastOf = async (i) => ({
+      darts: await page.locator(`.pcard[data-player="${i}"] .dchip`).allInnerTexts(),
+      sum: await page.locator(`.pcard[data-player="${i}"] [data-last-sum]`).innerText(),
+    });
+    const tap = async (...codes) => {
+      for (const c of codes) {
+        if (c === 'MISS') await page.locator('.key--miss').click();
+        else if (c === 'BULL') await page.locator('[data-key="bull"]').click();
+        else if (c === 'BULLSEYE') await page.locator('[data-key="bullseye"]').click();
+        else {
+          if (c[0] !== 'S') await mult({ D: 2, T: 3 }[c[0]]).click();
+          await num(c.slice(1)).click();
+        }
+      }
+    };
+    const undo = () => page.locator('.key--undo').click();
+
+    await page.goto(`${BASE}#/spiel/501/2/0`);
+    await page.waitForSelector('.key--num');
+
+    await check('Start: Single ist ausgewählt, Zahlentasten zeigen S1–S20', async () => {
+      eq(await checkedMult(), 'Single', 'Trefferart');
+      eq(await labels(), range('S'), 'Beschriftung');
+    });
+    await check('Triple wählen: alle 20 Tasten wechseln sofort auf T1–T20', async () => {
+      await mult(3).click();
+      eq(await checkedMult(), 'Triple', 'Trefferart');
+      eq(await labels(), range('T'), 'Beschriftung');
+    });
+    await check('T20 eingeben: Dart gespeichert, Auswahl springt auf Single, Tasten zeigen wieder S1–S20', async () => {
+      await num(20).click();
+      eq((await slots())[0], 'T20', 'Dart 1');
+      eq(await checkedMult(), 'Single', 'Trefferart');
+      eq(await labels(), range('S'), 'Beschriftung');
+    });
+    await check('Double wählen: D1–D20; nach D16 zurück auf Single und S1–S20', async () => {
+      await mult(2).click();
+      eq(await labels(), range('D'), 'Beschriftung');
+      await num(16).click();
+      eq((await slots())[1], 'D16', 'Dart 2');
+      eq(await checkedMult(), 'Single', 'Trefferart');
+      eq(await labels(), range('S'), 'Beschriftung');
+    });
+    await check('Double zweimal antippen schaltet zurück auf Single', async () => {
+      await mult(2).click();
+      await mult(2).click();
+      eq(await checkedMult(), 'Single', 'Trefferart');
+      eq(await labels(), range('S'), 'Beschriftung');
+    });
+    await check('Schnellwahl T20, S20, T19, D20 und Miss; Bull (25) und Bullseye (50) eindeutig beschriftet', async () => {
+      eq(await page.locator('.pad__row').first().locator('.key').allInnerTexts(), ['T20', 'S20', 'T19', 'D20', 'Miss'], 'Schnellwahl');
+      eq((await page.locator('[data-key="bull"]').innerText()).replace(/\s+/g, ' '), 'Bull 25', 'Bull');
+      eq((await page.locator('[data-key="bullseye"]').innerText()).replace(/\s+/g, ' '), 'Bullseye 50', 'Bullseye');
+    });
+    await check('Schnellwahl-Taste erfasst genau einen Dart und lässt Single aktiv', async () => {
+      await mult(3).click();
+      await page.locator('.pad__row').first().locator('.key').nth(1).click(); // S20
+      eq(await slots(), ['–', '–', '–'], 'Aufnahme abgeschlossen, neue Aufnahme leer');
+      eq(await checkedMult(), 'Single', 'Trefferart nach Schnellwahl');
+    });
+    await check('Letzte Aufnahme bleibt sichtbar, während der Gegner wirft (T20, D16, S20 = 112)', async () => {
+      eq(await lastOf(0), { darts: ['T20', 'D16', 'S20'], sum: '112' }, 'Du');
+      eq(await rests(), ['389', '501'], 'Rest');
+      await tap('S5', 'S5');
+      eq(await lastOf(0), { darts: ['T20', 'D16', 'S20'], sum: '112' }, 'Du, während Gast wirft');
+      await tap('MISS');
+      eq(await lastOf(1), { darts: ['S5', 'S5', 'Miss'], sum: '10' }, 'Gast');
+      eq(await lastOf(0), { darts: ['T20', 'D16', 'S20'], sum: '112' }, 'Du');
+    });
+    await check('Rückgängig über Spielerwechsel: öffnet die Aufnahme von Gast, dann die von Du', async () => {
+      await undo();
+      eq(await slots(), ['S5', 'S5', '–'], 'Gast wieder offen');
+      assert((await page.locator('.game__status').innerText()).includes('Gast'), 'Meldung nennt Gast');
+      await undo();
+      await undo();
+      eq(await slots(), ['–', '–', '–'], 'Gast leer');
+      await undo();
+      eq(await slots(), ['T20', 'D16', '–'], 'Du wieder offen');
+      eq(await rests(), ['409', '501'], 'Rest während offener Aufnahme (501 − T20 − D16)');
+      assert((await page.locator('.pcard[data-player="0"]').getAttribute('class')).includes('pcard--active'), 'Du ist wieder aktiv');
+      await undo();
+      await undo();
+      await undo();
+      eq(await rests(), ['501', '501'], 'alles zurück');
+      assert((await page.locator('.game__status').innerText()).includes('Noch nichts'), 'Meldung bei leerem Verlauf');
+    });
+    await check('Checkout-Hilfe erscheint orange ab Rest 170 (nicht bei 501)', async () => {
+      eq(await page.locator('.checkout--on').count(), 0, 'bei 501');
+      await tap('T20', 'T20', 'T20', 'MISS', 'MISS', 'MISS', 'T20', 'T20', 'T20', 'MISS', 'MISS', 'MISS');
+      eq(await rests(), ['141', '501'], 'Rest');
+      eq(await page.locator('.checkout__step').allInnerTexts(), ['T20', 'T19', 'D12'], 'Weg');
+      const bg = await page.locator('.checkout').evaluate((e) => getComputedStyle(e).backgroundColor);
+      eq(bg, 'rgb(253, 238, 221)', 'orange Hinterlegung');
+      const fg = await page.locator('.checkout__step').first().evaluate((e) => getComputedStyle(e).color);
+      eq(fg, 'rgb(154, 74, 0)', 'orange Schrift');
+    });
+    await check('Bust: Aufnahme durchgestrichen mit "Bust", Rest unverändert, Gegner ist dran', async () => {
+      await tap('T20', 'T20', 'T20');
+      eq(await lastOf(0), { darts: ['T20', 'T20', 'T20'], sum: 'Bust' }, 'letzte Aufnahme');
+      eq(await rests(), ['141', '501'], 'Rest');
+      eq(await page.locator('.pcard[data-player="0"] .dchip').first().evaluate((e) => getComputedStyle(e).textDecorationLine), 'line-through', 'durchgestrichen');
+      assert((await page.locator('.game__status').innerText()).startsWith('Bust'), 'Meldung');
+      await tap('MISS', 'MISS', 'MISS');
+    });
+    await check('Checkout 141 (T20, T19, D12): Rest 0 statt negativer Zahl, "Leg gewonnen", nur geworfene Darts', async () => {
+      await tap('T20', 'T19', 'D12');
+      eq(await rests(), ['0', '501'], 'Rest');
+      assert(!(await page.locator('.game').innerText()).includes('-141'), 'negative Zahl sichtbar');
+      eq(await page.locator('.game__status').innerText(), 'Leg gewonnen mit D12!', 'Meldung');
+      eq(await lastOf(0), { darts: ['T20', 'T19', 'D12'], sum: '141' }, 'letzte Aufnahme');
+      eq(await page.locator('.checkout--on').count(), 0, 'keine Checkout-Hilfe mehr');
+      eq(await page.locator('.key--num[disabled]').count(), 20, 'Eingabe gesperrt');
+    });
+    await check('Checkout mit zwei Darts zeigt nur zwei Darts (Rest 40 → S20, D10)', async () => {
+      await undo(); // Checkout-Aufnahme wieder offen: T20, T19
+      eq(await rests(), ['24', '501'], 'Rest bei offener Aufnahme');
+      await undo();
+      await undo(); // Aufnahme leer, Rest 141, Du am Zug
+      await tap('T20', 'S1', 'S20'); // 81 → Rest 60, Gast
+      await tap('MISS', 'MISS', 'MISS');
+      eq(await rests(), ['60', '501'], 'Rest');
+      await tap('S20', 'D20');
+      eq(await rests(), ['0', '501'], 'Rest');
+      eq(await lastOf(0), { darts: ['S20', 'D20'], sum: '60' }, 'nur zwei Darts');
+    });
+    await check('"Neu" startet das Leg neu', async () => {
+      await page.getByRole('button', { name: 'Neu', exact: true }).click();
+      eq(await rests(), ['501', '501'], 'Rest');
+      eq(await page.locator('.dchip').count(), 0, 'keine letzte Aufnahme');
+    });
+    await check('"Beenden" führt zurück zu "Spielen", die Tab-Leiste ist wieder da', async () => {
+      await page.getByRole('link', { name: 'Beenden' }).click();
+      await page.waitForFunction(() => location.hash === '#/spielen' && document.querySelector('h1')?.innerText === 'Neues Spiel');
+      eq(await page.locator('#nav').isVisible(), true, 'Navigation');
+    });
+    await ctx.close();
+  }
+
+  // ============================================================ H. Schnellwahl und Spiel einrichten
+  console.log('\nH. Schnellwahl-Einstellung und Spiel einrichten (iPhone 390x844)');
+  {
+    const ctx = await browser.newContext({ viewport: { width: 390, height: 844 }, deviceScaleFactor: 2, isMobile: true, hasTouch: true });
+    const page = await ctx.newPage();
+    watch(page, 'H');
+    await page.goto(`${BASE}#/einstellungen`);
+    await page.waitForSelector('[data-page-title]');
+    await check('Einstellungen zeigen die Schnellwahl-Tasten; Antippen öffnet die Unterseite', async () => {
+      eq(await page.locator('[data-hint="quickpicks"]').innerText(), 'T20 · S20 · T19 · D20 · Miss', 'Zusammenfassung');
+      await page.getByRole('link', { name: /Schnellwahl-Tasten/ }).click();
+      await page.waitForSelector('.qp-preview');
+      eq(await page.locator('h1').innerText(), 'Schnellwahl', 'h1');
+      eq(await page.locator('.nav__link[aria-current="page"]').allInnerTexts(), ['Einstellungen'], 'aktiver Tab');
+    });
+    await check('Miss ist fest (kein Knopf), Tasten 1–4 wählbar, Zahlen passen sich der Trefferart an', async () => {
+      eq(await page.locator('.qp-preview button').count(), 4, 'wählbare Tasten');
+      eq(await page.locator('.qp-preview .qp-fixed').innerText().then((x) => x.split('\n')[0]), 'Miss', 'feste Taste');
+      await page.getByRole('radio', { name: 'Triple' }).click();
+      eq((await page.locator('.qp-picker .key--num').allInnerTexts())[17], 'T18', 'Beschriftung');
+    });
+    await check('Taste 1 auf T18, Taste 2 auf Bullseye; schon belegter Treffer tauscht den Platz', async () => {
+      await page.locator('.qp-picker .key--num').nth(17).click(); // T18 → Taste 1, weiter zu Taste 2
+      await page.getByRole('button', { name: 'Bullseye (50)' }).click(); // Taste 2
+      eq(await page.locator('.qp-preview button').allInnerTexts(), ['T18', 'Bullseye', 'T19', 'D20'], 'Tasten');
+      await page.locator('.qp-preview button').nth(3).click(); // Taste 4 wählen
+      await page.getByRole('radio', { name: 'Triple' }).click();
+      await page.locator('.qp-picker .key--num').nth(18).click(); // T19 ist schon Taste 3 → Tausch
+      eq(await page.locator('.qp-preview button').allInnerTexts(), ['T18', 'Bullseye', 'D20', 'T19'], 'nach Tausch');
+    });
+    await check('Neue Schnellwahl erscheint im Spielbildschirm und erfasst den richtigen Dart', async () => {
+      await page.goto(`${BASE}#/spiel/501/2/0`); // gleiche Sitzung (Hash-Wechsel, kein Neuladen)
+      await page.waitForSelector('.game .key--quick');
+      eq(await page.locator('.pad__row').first().locator('.key').allInnerTexts(), ['T18', '50', 'D20', 'T19', 'Miss'], 'Schnellwahl im Spiel');
+      await page.locator('.key--quick').nth(1).click();
+      eq((await page.locator('.turn__slot strong').allInnerTexts())[0], 'Bullseye', 'erfasster Dart');
+    });
+    await check('Standard wiederherstellen', async () => {
+      await page.evaluate(() => (location.hash = '#/schnellwahl'));
+      await page.waitForSelector('.qp-preview .key--quick');
+      await page.getByRole('button', { name: 'Standard wiederherstellen' }).click();
+      eq(await page.locator('.qp-preview button').allInnerTexts(), ['T20', 'S20', 'T19', 'D20'], 'Tasten');
+    });
+    await check('Spiel einrichten: 301 + Solo → Spielbildschirm mit einem Spieler und Rest 301', async () => {
+      await page.evaluate(() => (location.hash = '#/spielen'));
+      await page.waitForSelector('.action-bar');
+      await page.getByRole('radio', { name: '301' }).click();
+      await page.getByRole('radio', { name: 'Solo' }).click();
+      eq(await page.getByText('Erster Anwurf').isVisible(), false, 'Anwurf bei Solo ausgeblendet');
+      const startBtn = page.getByRole('link', { name: /Spiel starten/ });
+      eq(await startBtn.innerText(), 'Spiel starten · 301 · Best of 3', 'Beschriftung');
+      const box = await startBtn.boundingBox();
+      assert(box.y + box.height <= 844 - 50 + 1, 'Start-Button wird von der Tab-Leiste verdeckt');
+      await startBtn.click();
+      await page.waitForSelector('.game .pcard');
+      eq(await page.locator('.pcard').count(), 1, 'Spieler');
+      eq(await page.locator('.pcard__rest').innerText(), '301', 'Rest');
+      eq(await page.locator('.game__title').innerText(), '301 · Vorschau', 'Titel');
+    });
+    await check('Spiel einrichten: 2 Spieler, Gast beginnt → Gast ist aktiv', async () => {
+      await page.evaluate(() => (location.hash = '#/spielen'));
+      await page.waitForSelector('.action-bar');
+      await page.getByRole('radio', { name: '2 Spieler' }).click();
+      await page.getByRole('radio', { name: 'Gast' }).click();
+      await page.getByRole('link', { name: /Spiel starten/ }).click();
+      await page.waitForSelector('.game .pcard');
+      assert((await page.locator('.pcard[data-player="1"]').getAttribute('class')).includes('pcard--active'), 'Gast nicht aktiv');
+    });
+    await check('Große Titel: beim Scrollen erscheint oben die kleine Titelleiste', async () => {
+      await page.evaluate(() => (location.hash = '#/einstellungen'));
+      await page.waitForSelector('.topbar');
+      eq(await page.locator('.topbar').evaluate((e) => getComputedStyle(e).opacity), '0', 'vor dem Scrollen');
+      await page.evaluate(() => {
+        const m = document.getElementById('main');
+        m.scrollTop = 200;
+        m.dispatchEvent(new Event('scroll'));
+      });
+      await page.waitForTimeout(250);
+      eq(await page.locator('.topbar').evaluate((e) => getComputedStyle(e).opacity), '1', 'nach dem Scrollen');
+    });
+    await ctx.close();
+  }
+
+  // ============================================================ Sammelprüfung
+  console.log('\nF. Konsole und Netzwerk über alle Tests');
+  await check('Keine Konsolenfehler, keine Seitenfehler, keine fehlgeschlagenen Anfragen', async () => {
+    const real = problems.filter((p) => !/ERR_INTERNET_DISCONNECTED|nicht-im-cache|status of 503/.test(p)); // gewollt: Offline-Test
+    assert(real.length === 0, `${real.length} Meldungen, z. B.: ${real.slice(0, 3).join(' | ')}`);
+  });
+} finally {
+  await browser.close();
+  server.kill();
+}
+
+console.log(`\n${passed} Prüfungen bestanden, ${failures.length} fehlgeschlagen.`);
+if (failures.length) {
+  console.log('Fehlgeschlagen:\n  - ' + failures.join('\n  - '));
+  process.exit(1);
+}

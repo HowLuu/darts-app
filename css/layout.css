@@ -1,0 +1,351 @@
+/*
+ * App-Gerüst und Navigation (Mobile First).
+ *  - Standard (iPhone, iPad hochkant, schmale Fenster): Tab-Leiste unten im iOS-Stil.
+ *  - Breit und quer (iPad quer, Windows-PC): Seitenleiste links.
+ *  - Spielbildschirm (body[data-route="spiel"]): Vollbild ohne Navigation.
+ * Es gibt nur EIN <nav>-Element; nur die Darstellung wechselt.
+ */
+
+.app {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  grid-template-rows: minmax(0, 1fr) auto;
+  grid-template-areas:
+    "main"
+    "nav";
+  height: 100vh;
+  height: 100dvh;
+}
+
+.app__main {
+  grid-area: main;
+  min-height: 0;
+  overflow-x: hidden;
+  overflow-y: auto;
+  overscroll-behavior-y: contain;
+  -webkit-overflow-scrolling: touch;
+  padding-left: env(safe-area-inset-left);
+  padding-right: env(safe-area-inset-right);
+  padding-top: env(safe-area-inset-top);
+}
+
+.page {
+  width: 100%;
+  max-width: var(--page-max);
+  margin-inline: auto;
+  padding: var(--s-3) var(--s-4) var(--s-7);
+}
+
+.page--wide {
+  max-width: var(--page-max-wide);
+}
+
+@keyframes fade-in {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+
+/* Unterseiten (z. B. Schnellwahl) schieben sich wie bei iOS von rechts herein */
+.page--push {
+  animation: push-in var(--dur-2) var(--ease) both;
+}
+
+@keyframes push-in {
+  from {
+    opacity: 0.4;
+    transform: translateX(24px);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+/* ---------- Kleine Titelleiste beim Scrollen (iOS: großer Titel wird klein) ---------- */
+
+.topbar {
+  position: sticky;
+  top: 0;
+  z-index: 10;
+  display: grid;
+  place-items: center;
+  height: 44px;
+  margin: calc(-1 * var(--s-3)) calc(-1 * var(--s-4)) 0;
+  padding: 0 var(--s-7);
+  background: rgb(242 243 245 / 90%);
+  -webkit-backdrop-filter: saturate(180%) blur(16px);
+  backdrop-filter: saturate(180%) blur(16px);
+  border-bottom: 0.5px solid transparent;
+  font-size: var(--fs-md);
+  font-weight: 600;
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity var(--dur-1) var(--ease), border-color var(--dur-1) var(--ease);
+}
+
+.is-scrolled .topbar {
+  opacity: 1;
+  border-bottom-color: rgb(0 0 0 / 15%);
+}
+
+.topbar__title {
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* ---------- Navigation (Standard: Tab-Leiste unten) ---------- */
+
+.nav {
+  grid-area: nav;
+  background: rgb(249 250 251 / 94%);
+  -webkit-backdrop-filter: saturate(180%) blur(20px);
+  backdrop-filter: saturate(180%) blur(20px);
+  border-top: 0.5px solid rgb(0 0 0 / 18%);
+  padding: 0 env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left);
+}
+
+.nav__brand {
+  display: none;
+}
+
+.nav__list {
+  display: flex;
+  max-width: 600px;
+  margin: 0 auto;
+  padding: 0;
+  list-style: none;
+}
+
+.nav__item {
+  flex: 1 1 0;
+  min-width: 0;
+}
+
+.nav__link {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 1px;
+  min-height: var(--nav-h);
+  padding: 3px 2px 2px;
+  color: var(--c-text-3);
+  text-decoration: none;
+  font-size: var(--fs-2xs);
+  font-weight: 600;
+  letter-spacing: -0.01em;
+}
+
+.nav__icon-wrap {
+  display: grid;
+  place-items: center;
+  width: 52px;
+  height: 28px;
+  border-radius: var(--r-pill);
+  flex: none;
+}
+
+.nav__label {
+  line-height: 1.2;
+}
+
+.nav__label {
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+@media (max-width: 374px) {
+  .nav__link {
+    font-size: 0.625rem; /* 10 px, nur für sehr schmale Geräte */
+    letter-spacing: -0.02em;
+  }
+}
+
+.nav__link[aria-current="page"] {
+  color: var(--c-accent-text);
+}
+
+.nav__link[aria-current="page"] .nav__icon-wrap {
+  background: var(--c-accent-soft);
+}
+
+/* Niedrige Fenster (iPhone quer): flachere Leiste, Beschriftung neben dem Icon */
+@media (max-height: 479px) {
+  .nav {
+    --nav-h: 44px;
+  }
+
+  .nav__link {
+    flex-direction: row;
+    gap: var(--s-2);
+    padding-block: 0;
+    font-size: var(--fs-xs);
+  }
+
+  .nav__icon-wrap {
+    width: 30px;
+    height: 30px;
+  }
+}
+
+/* ---------- Seitenleiste (iPad quer, Windows-PC) ---------- */
+
+@media (min-width: 1024px) and (orientation: landscape) and (min-height: 600px) {
+  .app {
+    grid-template-columns: var(--sidebar-w) minmax(0, 1fr);
+    grid-template-rows: minmax(0, 1fr);
+    grid-template-areas: "nav main";
+  }
+
+  .nav {
+    display: flex;
+    flex-direction: column;
+    gap: var(--s-5);
+    overflow-y: auto;
+    padding: calc(var(--s-5) + env(safe-area-inset-top)) var(--s-3) calc(var(--s-4) + env(safe-area-inset-bottom)) calc(var(--s-3) + env(safe-area-inset-left));
+    background: var(--c-surface);
+    -webkit-backdrop-filter: none;
+    backdrop-filter: none;
+    border-top: 0;
+    border-right: 1px solid var(--c-border);
+  }
+
+  .nav__brand {
+    display: flex;
+    align-items: center;
+    gap: var(--s-3);
+    padding: 0 var(--s-2);
+    font-size: var(--fs-lg);
+    font-weight: 700;
+    letter-spacing: -0.01em;
+  }
+
+  .nav__brand-icon {
+    width: 36px;
+    height: 36px;
+    border-radius: 10px;
+    flex: none;
+  }
+
+  .nav__list {
+    flex-direction: column;
+    gap: var(--s-1);
+    max-width: none;
+    margin: 0;
+  }
+
+  .nav__link {
+    flex-direction: row;
+    justify-content: flex-start;
+    gap: var(--s-3);
+    min-height: var(--tap);
+    padding: var(--s-2) var(--s-3);
+    border-radius: var(--r-md);
+    color: var(--c-text-2);
+    font-size: var(--fs-md);
+    font-weight: 550;
+    letter-spacing: 0;
+  }
+
+  .nav__icon-wrap {
+    width: 28px;
+    height: 28px;
+    background: none !important;
+  }
+
+  .nav__link:hover {
+    background: var(--c-bg);
+  }
+
+  .nav__link[aria-current="page"] {
+    background: var(--c-accent-soft);
+    color: var(--c-accent-text);
+  }
+
+  .nav__label {
+    overflow: visible;
+  }
+
+  .page {
+    padding: var(--s-6) var(--s-6) var(--s-8);
+  }
+
+  /* Auf großen Bildschirmen braucht es keine verkleinerte Titelleiste */
+  .topbar {
+    display: none;
+  }
+}
+
+/* ---------- Spielbildschirm: Vollbild ohne Navigation ---------- */
+
+body[data-route="spiel"] .nav {
+  display: none;
+}
+
+body[data-route="spiel"] .app__main {
+  overflow: hidden;
+  padding-top: 0;
+}
+
+/* ---------- Hinweise (Toast, Update-Banner) ---------- */
+
+.toast-region {
+  position: fixed;
+  left: 0;
+  right: 0;
+  bottom: calc(var(--nav-h) + env(safe-area-inset-bottom) + var(--s-3));
+  z-index: 50;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: var(--s-2);
+  padding: 0 var(--s-4);
+  pointer-events: none;
+}
+
+.toast {
+  display: flex;
+  align-items: center;
+  gap: var(--s-3);
+  width: 100%;
+  max-width: 440px;
+  padding: var(--s-3) var(--s-3) var(--s-3) var(--s-4);
+  background: var(--c-text);
+  color: var(--c-white);
+  border-radius: var(--r-lg);
+  box-shadow: var(--shadow-3);
+  pointer-events: auto;
+  animation: fade-in var(--dur-2) var(--ease) both;
+}
+
+.toast__text {
+  flex: 1;
+  font-size: var(--fs-sm);
+  line-height: 1.35;
+}
+
+@media (min-width: 1024px) and (orientation: landscape) and (min-height: 600px) {
+  .toast-region {
+    left: var(--sidebar-w);
+    bottom: var(--s-5);
+  }
+}
+
+@media (max-height: 479px) {
+  .toast-region {
+    bottom: calc(44px + env(safe-area-inset-bottom) + var(--s-2));
+  }
+}
+
+body[data-route="spiel"] .toast-region {
+  bottom: auto;
+  top: calc(env(safe-area-inset-top) + var(--s-2));
+}
