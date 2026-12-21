@@ -1,6 +1,7 @@
 import { APP } from '../../config.js';
 import { applyUpdate, checkForUpdate, getPwaState, isStandalone, subscribePwa } from '../../pwa/register.js';
 import { getQuickPicks, subscribeQuickPicks } from '../../state/quickpicks.js';
+import { getTheme } from '../../state/theme.js';
 import { T } from '../../texts/de.js';
 import { h } from '../dom.js';
 import { segmentLabel } from '../segments.js';
@@ -38,6 +39,9 @@ export function render(ctx) {
     }),
   );
   page.append(section(t.gameTitle, gameList));
+
+  // --- Darstellung ---
+  page.append(section(t.lookTitle, list([{ key: 'theme', label: t.theme, value: T.erscheinungsbild.names[getTheme()], href: '#/erscheinungsbild' }])));
 
   // --- App ---
   page.append(

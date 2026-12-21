@@ -124,7 +124,7 @@ a:active {
   z-index: 100;
   padding: var(--s-2) var(--s-4);
   background: var(--c-accent-strong);
-  color: #fff;
+  color: var(--c-on-accent);
   border-radius: var(--r-sm);
   text-decoration: none;
 }

@@ -147,7 +147,7 @@ check('Alle Importe zeigen auf vorhandene Dateien', () => {
 check('Alle Seiten der Router-Tabelle existieren und sind im Cache gelistet', () => {
   const app = read('js/app.js');
   const pages = [...app.matchAll(/import\('\.\/(ui\/pages\/[a-z]+\.js)'\)/g)].map((m) => m[1]);
-  assert(pages.length === 8, `erwartet 8 Seiten, gefunden ${pages.length}`);
+  assert(pages.length === 9, `erwartet 9 Seiten, gefunden ${pages.length}`);
   for (const p of pages) {
     assert(existsSync(join(ROOT, 'js', p)), `fehlt: ${p}`);
     assert(precache.includes(`./js/${p}`), `nicht im Service Worker: ${p}`);
@@ -224,11 +224,15 @@ console.log('\nRouter-Adressen');
 console.log('\nDesign: Kontraste (WCAG, Ziel mindestens 4,5:1 für Text)');
 {
   const css = read('css/variables.css');
-  const color = (name) => {
-    const m = css.match(new RegExp(`--${name}:\\s*(#[0-9a-fA-F]{6})`));
-    assert(m, `Variable --${name} nicht gefunden`);
-    return m[1];
+  /** Variablen eines Blocks, z. B. "[data-theme="dark"] {". */
+  const block = (selector) => {
+    const start = css.indexOf(`${selector} {`);
+    assert(start >= 0, `Block ${selector} nicht gefunden`);
+    const body = css.slice(start, css.indexOf('\n}', start));
+    return Object.fromEntries([...body.matchAll(/--([\w-]+):\s*(#[0-9a-fA-F]{6})/g)].map((m) => [m[1], m[2]]));
   };
+  const light = block('[data-theme]');
+  const themes = Object.fromEntries(['green', 'dark', 'blue', 'red'].map((id) => [id, id === 'green' ? light : { ...light, ...block(`[data-theme="${id}"]`) }]));
   const lum = (hex) => {
     const [r, g, b] = [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16) / 255).map((c) => (c <= 0.03928 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4));
     return 0.2126 * r + 0.7152 * g + 0.0722 * b;
@@ -238,41 +242,82 @@ console.log('\nDesign: Kontraste (WCAG, Ziel mindestens 4,5:1 für Text)');
     return (l1 + 0.05) / (l2 + 0.05);
   };
   const pairs = [
-    ['Text auf Hintergrund (hellgrau)', 'c-text', 'c-bg'],
+    ['Text auf Hintergrund', 'c-text', 'c-bg'],
+    ['Text auf Fläche', 'c-text', 'c-surface'],
     ['Text 2 auf Hintergrund', 'c-text-2', 'c-bg'],
     ['Text 3 auf Hintergrund (Abschnittstitel)', 'c-text-3', 'c-bg'],
-    ['Text 3 auf weißer Fläche', 'c-text-3', 'c-surface'],
-    ['Text 3 auf Fläche 2 (inaktive Spielerkarte)', 'c-text-3', 'c-surface-2'],
+    ['Text 3 auf Fläche', 'c-text-3', 'c-surface'],
     ['Text 2 auf Fläche 2 (Badge, Umschalter)', 'c-text-2', 'c-surface-2'],
-    ['Weißer Text auf Akzent kräftig (Button, Trefferart)', 'c-white', 'c-accent-strong'],
-    ['Weißer Text auf Akzent kräftig, Hover', 'c-white', 'c-accent-strong-hover'],
-    ['Akzenttext auf weißer Fläche (Link)', 'c-accent-text', 'c-surface'],
-    ['Akzenttext auf Hintergrund (Zurück-Link, Status)', 'c-accent-text', 'c-bg'],
+    ['Text auf gewähltem Umschalter', 'c-text', 'c-segment-on'],
+    ['Text auf Akzent kräftig (Button, Trefferart)', 'c-on-accent', 'c-accent-strong'],
+    ['Text auf Akzent kräftig, Hover', 'c-on-accent', 'c-accent-strong-hover'],
+    ['Akzenttext auf Fläche (Link)', 'c-accent-text', 'c-surface'],
+    ['Akzenttext auf Hintergrund (Zurück-Link)', 'c-accent-text', 'c-bg'],
     ['Akzenttext auf Akzent hell (aktives Tab)', 'c-accent-text', 'c-accent-soft'],
     ['Akzenttext auf Schnellwahl-Taste', 'c-accent-text', 'c-accent-soft-2'],
-    ['Checkout-Text auf Checkout hell (orange)', 'c-checkout-text', 'c-checkout-bg'],
-    ['Checkout-Text auf weißem Chip', 'c-checkout-text', 'c-surface'],
-    ['Text auf Tastenfeld-Hintergrund', 'c-text', 'c-surface-3'],
+    ['Aktiver Spieler: Name und Rest', 'c-active-text', 'c-active-bg'],
+    ['Aktiver Spieler: Average und Beschriftung', 'c-text-2', 'c-active-bg'],
+    ['Aktiver Spieler: Bust', 'c-danger', 'c-active-bg'],
+    ['Aktiver Spieler: Erfolg', 'c-success', 'c-active-bg'],
+    ['Inaktiver Spieler: Rest', 'c-text-3', 'c-inactive-bg'],
+    ['Inaktiver Spieler: Bust', 'c-danger', 'c-inactive-bg'],
+    ['Dart in der letzten Aufnahme', 'c-text', 'c-chip'],
+    ['Checkout-Text auf Checkout-Fläche (orange)', 'c-checkout-text', 'c-checkout-bg'],
+    ['Checkout-Text auf Chip', 'c-checkout-text', 'c-surface'],
+    ['Taste', 'c-text', 'c-key'],
+    ['Taste, kleine Schrift', 'c-text-3', 'c-key'],
+    ['Taste Single/Double/Triple', 'c-text', 'c-key-soft'],
+    ['Taste Rückgängig', 'c-text', 'c-key-strong'],
+    ['Summe der Aufnahme', 'c-sum-text', 'c-sum-bg'],
+    ['Summe der Aufnahme, Beschriftung', 'c-sum-text-2', 'c-sum-bg'],
+    ['Statuszeile', 'c-status', 'c-bg'],
+    ['Erfolg auf Hintergrund', 'c-success', 'c-bg'],
+    ['Erfolg auf Fläche', 'c-success', 'c-surface'],
+    ['Fehlertext auf Hintergrund (Bust)', 'c-danger', 'c-bg'],
     ['Fehlertext auf Fehler hell', 'c-danger', 'c-danger-soft'],
-    ['Fehlertext auf weißer Fläche (Bust)', 'c-danger', 'c-surface'],
     ['Warntext auf Warnung hell', 'c-warn', 'c-warn-soft'],
-    ['Weißer Text auf Hinweis-Toast', 'c-white', 'c-text'],
+    ['Hinweis-Toast', 'c-toast-text', 'c-toast-bg'],
   ];
-  for (const [name, fg, bg] of pairs) {
-    check(`${name}`, () => {
-      const r = ratio(color(fg), color(bg));
-      assert(r >= 4.5, `nur ${r.toFixed(2)}:1`);
-      console.log(`         ${r.toFixed(2)}:1`);
+  for (const [id, colors] of Object.entries(themes)) {
+    const contrast = (fg, bg) => {
+      assert(colors[fg] && colors[bg], `${id}: --${fg} oder --${bg} fehlt`);
+      return ratio(colors[fg], colors[bg]);
+    };
+    for (const [name, fg, bg] of pairs) {
+      check(`${id}: ${name}`, () => {
+        const r = contrast(fg, bg);
+        assert(r >= 4.5, `nur ${r.toFixed(2)}:1`);
+        console.log(`         ${r.toFixed(2)}:1`);
+      });
+    }
+    check(`${id}: Akzent und Rahmen des aktiven Spielers auf Hintergrund mindestens 3:1`, () => {
+      for (const fg of ['c-accent', 'c-accent-line']) {
+        const r = contrast(fg, 'c-bg');
+        assert(r >= 3, `--${fg}: nur ${r.toFixed(2)}:1`);
+      }
     });
   }
-  check('Akzent (Dekor) auf Hintergrund für Grafiken mindestens 3:1', () => {
-    const r = ratio(color('c-accent'), color('c-bg'));
-    assert(r >= 3, `nur ${r.toFixed(2)}:1`);
-    console.log(`         ${r.toFixed(2)}:1`);
+  check('Checkout-Orange ist in allen hellen Designs gleich', () => {
+    for (const id of ['blue', 'red']) assert(themes[id]['c-checkout-text'] === light['c-checkout-text'], id);
   });
 }
 
-check('Kein dunkles Design: keine prefers-color-scheme: dark-Regeln', () => {
+check('Farben stehen nur in variables.css (keine festen Hex-Farben in anderen Stylesheets)', () => {
+  for (const f of allFiles.filter((x) => x.endsWith('.css') && x !== 'css/variables.css')) {
+    const m = read(f).match(/#[0-9a-fA-F]{3,8}\b(?=[^{}]*;)/);
+    assert(!m, `${f}: ${m?.[0]}`);
+  }
+});
+
+check('Erscheinungsbild: Kennungen, Texte und CSS-Blöcke passen zusammen', () => {
+  const boot = read('js/theme-boot.js');
+  const ids = boot.match(/IDS = Object\.freeze\(\[([^\]]+)\]\)/)[1].replace(/[' ]/g, '').split(',');
+  assert(ids.join() === 'green,dark,blue,red', `Kennungen: ${ids}`);
+  assert(/DEFAULT_ID = 'green'/.test(boot), 'Standard ist nicht green');
+  for (const id of ids) assert(T.erscheinungsbild.names[id] && T.erscheinungsbild.hints[id], `Texte für ${id} fehlen`);
+});
+
+check('Dark nur nach Auswahl: keine prefers-color-scheme: dark-Regeln', () => {
   for (const f of allFiles.filter((x) => x.endsWith('.css'))) {
     assert(!/prefers-color-scheme:\s*dark/.test(read(f)), `${f} enthält Dunkelmodus`);
   }

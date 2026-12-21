@@ -115,6 +115,8 @@ export const T = {
     title: 'Einstellungen',
     gameTitle: 'Spiel',
     quickPicks: 'Schnellwahl-Tasten',
+    lookTitle: 'Darstellung',
+    theme: 'Erscheinungsbild',
     appTitle: 'App',
     version: 'Version',
     stage: 'Entwicklungsstand',
@@ -164,9 +166,20 @@ export const T = {
     note: 'Gilt für alle Spieler. Dauerhaft gespeichert wird die Auswahl ab Phase 4; bis dahin gilt sie, solange die App geöffnet ist.',
   },
 
+  erscheinungsbild: {
+    title: 'Erscheinungsbild',
+    back: 'Einstellungen',
+    intro: 'Tippe auf ein Design. Es gilt sofort in der ganzen App.',
+    choose: 'Design',
+    names: { green: 'Green', dark: 'Dark', blue: 'Blue', red: 'Red' },
+    hints: { green: 'Standard', dark: 'Dunkel', blue: 'Hell, Blau', red: 'Hell, Rot' },
+    note: 'Die Auswahl bleibt auf diesem Gerät gespeichert. Orange steht in jedem Design für die Checkout-Hilfe.',
+    reset: 'Standard (Green) wiederherstellen',
+  },
+
   design: {
     title: 'Design-Vorschau',
-    subtitle: 'Das helle Design-System im iOS-Stil.',
+    subtitle: 'Das Design-System im iOS-Stil, in den Farben des gewählten Erscheinungsbilds.',
     back: 'Einstellungen',
     colors: 'Farben',
     typography: 'Schrift',

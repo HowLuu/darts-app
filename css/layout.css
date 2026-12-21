@@ -33,7 +33,7 @@
   width: 100%;
   max-width: var(--page-max);
   margin-inline: auto;
-  padding: var(--s-3) var(--s-4) var(--s-7);
+  padding: var(--page-top) var(--s-4) var(--s-7);
 }
 
 .page--wide {
@@ -74,9 +74,10 @@
   display: grid;
   place-items: center;
   height: 44px;
-  margin: calc(-1 * var(--s-3)) calc(-1 * var(--s-4)) 0;
+  /* Nimmt im Seitenfluss keine Höhe ein, damit der Seitentitel direkt oben beginnt */
+  margin: calc(-1 * var(--page-top)) calc(-1 * var(--s-4)) calc(var(--page-top) - 44px);
   padding: 0 var(--s-7);
-  background: rgb(242 243 245 / 90%);
+  background: var(--c-topbar);
   -webkit-backdrop-filter: saturate(180%) blur(16px);
   backdrop-filter: saturate(180%) blur(16px);
   border-bottom: 0.5px solid transparent;
@@ -89,7 +90,18 @@
 
 .is-scrolled .topbar {
   opacity: 1;
-  border-bottom-color: rgb(0 0 0 / 15%);
+  border-bottom-color: var(--c-hairline);
+}
+
+/* Bereich hinter der iOS-Statusleiste abdecken, solange die kleine Titelleiste sichtbar ist */
+.topbar::before {
+  content: "";
+  position: absolute;
+  right: 0;
+  bottom: 100%;
+  left: 0;
+  height: env(safe-area-inset-top);
+  background: var(--c-bg);
 }
 
 .topbar__title {
@@ -103,10 +115,10 @@
 
 .nav {
   grid-area: nav;
-  background: rgb(249 250 251 / 94%);
+  background: var(--c-nav);
   -webkit-backdrop-filter: saturate(180%) blur(20px);
   backdrop-filter: saturate(180%) blur(20px);
-  border-top: 0.5px solid rgb(0 0 0 / 18%);
+  border-top: 0.5px solid var(--c-hairline);
   padding: 0 env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left);
 }
 
@@ -115,15 +127,15 @@
 }
 
 .nav__list {
-  display: flex;
+  display: grid;
+  grid-template-columns: repeat(5, minmax(0, 1fr));
   max-width: 600px;
   margin: 0 auto;
-  padding: 0;
+  padding: 0 var(--s-2);
   list-style: none;
 }
 
 .nav__item {
-  flex: 1 1 0;
   min-width: 0;
 }
 
@@ -134,18 +146,18 @@
   justify-content: center;
   gap: 1px;
   min-height: var(--nav-h);
-  padding: 3px 2px 2px;
+  padding: 3px 0 2px;
   color: var(--c-text-3);
   text-decoration: none;
-  font-size: var(--fs-2xs);
+  font-size: clamp(0.5625rem, 2.6vw, var(--fs-2xs)); /* 9 bis 11 px: Einstellungen passt immer ganz hinein */
   font-weight: 600;
-  letter-spacing: -0.01em;
+  letter-spacing: -0.02em;
 }
 
 .nav__icon-wrap {
   display: grid;
   place-items: center;
-  width: 52px;
+  width: 48px;
   height: 28px;
   border-radius: var(--r-pill);
   flex: none;
@@ -160,13 +172,6 @@
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
-}
-
-@media (max-width: 374px) {
-  .nav__link {
-    font-size: 0.625rem; /* 10 px, nur für sehr schmale Geräte */
-    letter-spacing: -0.02em;
-  }
 }
 
 .nav__link[aria-current="page"] {
@@ -236,10 +241,12 @@
   }
 
   .nav__list {
+    display: flex;
     flex-direction: column;
     gap: var(--s-1);
     max-width: none;
     margin: 0;
+    padding: 0;
   }
 
   .nav__link {
@@ -318,8 +325,8 @@ body[data-route="spiel"] .app__main {
   width: 100%;
   max-width: 440px;
   padding: var(--s-3) var(--s-3) var(--s-3) var(--s-4);
-  background: var(--c-text);
-  color: var(--c-white);
+  background: var(--c-toast-bg);
+  color: var(--c-toast-text);
   border-radius: var(--r-lg);
   box-shadow: var(--shadow-3);
   pointer-events: auto;

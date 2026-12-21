@@ -1,44 +1,179 @@
 /*
- * Design-Variablen (Design-System, helles Theme im iOS-Stil).
+ * Design-Variablen (Design-System im iOS-Stil).
  * Alle Farben, Abstände, Radien und Schriftgrößen der App kommen aus dieser Datei.
- * Entscheidung (Konzept, Mobile First): hellgrauer iOS-Hintergrund, weiße Flächen,
- * dezentes Grün als Hauptfarbe, warmes Orange nur für die Checkout-Hilfe. Kein Dunkelmodus.
+ *
+ * Vier Erscheinungsbilder über das Attribut data-theme (am <html>-Element, gesetzt von js/theme-boot.js):
+ *   green  Standard: hellgrauer Hintergrund, weiße Flächen, dezentes Grün
+ *   blue   wie green, Akzent Blau
+ *   red    wie green, Akzent gedämpftes Rot
+ *   dark   abgestufte dunkle Grautöne, grüner Akzent
+ * Das Attribut wirkt auch auf einzelne Elemente (Vorschau unter Einstellungen › Erscheinungsbild).
+ *
+ * Funktionale Farben sind in den hellen Designs gleich und hängen nicht am Akzent:
+ * Orange nur für die Checkout-Hilfe, Grün für Erfolg, Rot für Bust und Fehler.
  */
-:root {
+
+/* ---------- Helle Grundlage (Green, gilt auch für Blue und Red) ---------- */
+:root,
+[data-theme] {
   color-scheme: light;
 
   /* Flächen */
   --c-bg: #f2f3f5;              /* Grund der App (iOS "grouped background") */
-  --c-surface: #ffffff;         /* Gruppen, Karten, Tasten */
-  --c-surface-2: #e8ebee;       /* Spur von Umschaltern, inaktive Flächen */
+  --c-bg-clear: rgb(242 243 245 / 0%); /* gleicher Ton, durchsichtig (Verläufe) */
+  --c-surface: #ffffff;         /* Gruppen, Karten */
+  --c-surface-2: #e8ebee;       /* Spur von Umschaltern, Badges */
   --c-surface-3: #dde1e6;       /* Tastenfeld-Hintergrund im Spiel */
+  --c-hover: #f7f8f9;
+  --c-segment-on: #ffffff;      /* gewählter Teil eines Umschalters */
   --c-border: #dfe3e7;          /* Trennlinien */
   --c-border-strong: #c9ced5;
-  --c-white: #ffffff;
+  --c-hairline: rgb(0 0 0 / 16%); /* feine Linie auf farbigem oder durchscheinendem Grund */
+  --c-topbar: rgb(242 243 245 / 90%);
+  --c-nav: rgb(249 250 251 / 94%);
 
   /* Text (Kontraste: siehe tests/run-static.mjs) */
   --c-text: #18212b;
   --c-text-2: #4a5562;
   --c-text-3: #5c6773;
+  --c-icon-muted: #a3abb4;      /* Pfeile in Listen, leere Felder */
 
   /* Akzent: dezentes, modernes Grün */
-  --c-accent: #2e9e6b;          /* Dekor, Linien, Diagramme */
-  --c-accent-strong: #1b7f55;   /* Buttons, aktive Auswahl (weißer Text ≥ 4,5:1) */
+  --c-accent: #2e9e6b;          /* Dekor, Fokusring, Diagramme */
+  --c-accent-strong: #1b7f55;   /* Buttons, aktive Auswahl (Text darauf ≥ 4,5:1) */
   --c-accent-strong-hover: #166b47;
+  --c-on-accent: #ffffff;       /* Text auf "Akzent kräftig" */
+  --c-accent-line: #1b7f55;     /* Rahmen der Auswahl, Icons */
   --c-accent-soft: #e7f5ee;     /* Hinterlegung */
   --c-accent-soft-2: #d7eee2;   /* Schnellwahl-Tasten */
   --c-accent-text: #16694a;     /* Text in Akzentfarbe */
 
-  /* Checkout-Hilfe: warmes Orange */
+  /* Spielerkarten */
+  --c-active-bg: #c9e8d8;       /* aktiver Spieler: Fläche */
+  --c-active-text: #0f6040;     /* aktiver Spieler: Name und Restpunktzahl */
+  --c-inactive-bg: #e8ebee;     /* inaktiver Spieler: neutral */
+  --c-chip: #eef0f2;            /* Darts der letzten Aufnahme */
+
+  /* Spielbildschirm: Aufnahme-Summe und Tasten */
+  --c-sum-bg: #18212b;
+  --c-sum-text: #ffffff;
+  --c-sum-text-2: #c9ced4;
+  --c-key: #ffffff;
+  --c-key-soft: #f6f7f9;        /* Single, Double, Triple */
+  --c-key-strong: #c9ced5;      /* Rückgängig */
+
+  /* Checkout-Hilfe: warmes Orange, in jedem Design */
   --c-checkout-bg: #fdeedd;
   --c-checkout-text: #9a4a00;
 
   /* Zustände (sparsam einsetzen) */
+  --c-status: #16694a;          /* Statuszeile im Spiel */
+  --c-success: #16694a;
   --c-danger: #b3321f;
   --c-danger-soft: #fcecea;
   --c-warn: #8a5a00;
   --c-warn-soft: #fff3db;
 
+  /* Hinweis-Toast */
+  --c-toast-bg: #18212b;
+  --c-toast-text: #ffffff;
+
+  /* Schatten (sehr dezent) */
+  --shadow-1: 0 1px 2px rgb(24 33 43 / 6%);
+  --shadow-key: 0 1px 0 rgb(24 33 43 / 10%);
+  --shadow-2: 0 4px 16px rgb(24 33 43 / 8%);
+  --shadow-3: 0 12px 32px rgb(24 33 43 / 14%);
+}
+
+/* ---------- Blue: nur der Akzent ändert sich ---------- */
+[data-theme="blue"] {
+  --c-accent: #3f7fd6;
+  --c-accent-strong: #1f62b5;
+  --c-accent-strong-hover: #1a5299;
+  --c-accent-line: #1f62b5;
+  --c-accent-soft: #e8f0fb;
+  --c-accent-soft-2: #d6e4f8;
+  --c-accent-text: #1c559c;
+  --c-active-bg: #cbdef7;
+  --c-active-text: #174a8b;
+  --c-status: #1c559c;
+}
+
+/* ---------- Red: nur der Akzent ändert sich ---------- */
+[data-theme="red"] {
+  --c-accent: #c4545f;
+  --c-accent-strong: #a83c48;
+  --c-accent-strong-hover: #8f313c;
+  --c-accent-line: #a83c48;
+  --c-accent-soft: #faecee;
+  --c-accent-soft-2: #f4dcdf;
+  --c-accent-text: #93323e;
+  --c-active-bg: #f6d8db;
+  --c-active-text: #8a2b37;
+  --c-status: #4a5562;          /* neutral, damit normale Hinweise nicht wie ein Fehler wirken */
+}
+
+/* ---------- Dark: abgestufte Grautöne ---------- */
+[data-theme="dark"] {
+  color-scheme: dark;
+
+  --c-bg: #212121;
+  --c-bg-clear: rgb(33 33 33 / 0%);
+  --c-surface: #2f2f2f;
+  --c-surface-2: #3a3a3a;
+  --c-surface-3: #181818;
+  --c-hover: #363636;
+  --c-segment-on: #5a5a5a;
+  --c-border: #444444;
+  --c-border-strong: #6a6a6a;
+  --c-hairline: rgb(255 255 255 / 16%);
+  --c-topbar: rgb(33 33 33 / 90%);
+  --c-nav: rgb(26 26 26 / 94%);
+
+  --c-text: #ececec;
+  --c-text-2: #c8c8c8;
+  --c-text-3: #acacac;
+  --c-icon-muted: #808080;
+
+  --c-accent: #3fb685;
+  --c-accent-strong: #1b7f55;
+  --c-accent-strong-hover: #1f8659;
+  --c-accent-line: #3fb685;
+  --c-accent-soft: #1f3b2f;
+  --c-accent-soft-2: #26493a;
+  --c-accent-text: #72d8aa;
+
+  --c-active-bg: #1f4736;
+  --c-active-text: #86e6bb;
+  --c-inactive-bg: #2a2a2a;
+  --c-chip: #3a3a3a;
+
+  --c-sum-bg: #4a4a4a;
+  --c-sum-text-2: #cfcfcf;
+  --c-key: #3a3a3a;
+  --c-key-soft: #2c2c2c;
+  --c-key-strong: #545454;
+
+  --c-checkout-bg: #4a3013;
+  --c-checkout-text: #ffbe73;
+
+  --c-status: #72d8aa;
+  --c-success: #72d8aa;
+  --c-danger: #ff9280;
+  --c-danger-soft: #4a2520;
+  --c-warn: #f0c263;
+  --c-warn-soft: #42351a;
+
+  --c-toast-bg: #4a4a4a;
+
+  --shadow-1: 0 1px 2px rgb(0 0 0 / 30%);
+  --shadow-key: 0 1px 0 rgb(0 0 0 / 40%);
+  --shadow-2: 0 4px 16px rgb(0 0 0 / 35%);
+  --shadow-3: 0 12px 32px rgb(0 0 0 / 50%);
+}
+
+/* ---------- Unabhängig vom Erscheinungsbild ---------- */
+:root {
   /* Abstände (4-px-Raster) */
   --s-1: 4px;
   --s-2: 8px;
@@ -55,12 +190,6 @@
   --r-lg: 16px;
   --r-xl: 20px;
   --r-pill: 999px;
-
-  /* Schatten (sehr dezent) */
-  --shadow-1: 0 1px 2px rgb(24 33 43 / 6%);
-  --shadow-key: 0 1px 0 rgb(24 33 43 / 10%);
-  --shadow-2: 0 4px 16px rgb(24 33 43 / 8%);
-  --shadow-3: 0 12px 32px rgb(24 33 43 / 14%);
 
   /* Schrift: auf iPhone/iPad die Systemschrift San Francisco */
   --font: -apple-system, BlinkMacSystemFont, "SF Pro Text", "Segoe UI Variable Text", "Segoe UI", system-ui, Roboto, "Helvetica Neue", Arial, sans-serif;
@@ -81,6 +210,7 @@
   /* Navigation */
   --nav-h: 50px;         /* Tab-Leiste (ohne Home-Balken) */
   --sidebar-w: 248px;
+  --page-top: 8px;       /* Abstand des Seiteninhalts zum oberen Rand (zus. zur Safe Area) */
   --page-max: 680px;
   --page-max-wide: 1040px;
 

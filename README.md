@@ -1,7 +1,7 @@
 # Darts – Scoreboard & Training
 
 Persönliche Darts-App (Dartszähler, Training, Statistik). Läuft im Browser, ohne Server und ohne Cloud.
-**Stand: Version 0.2.0 – Phase 1b (Mobile First).** Die App ist jetzt auf das iPhone ausgerichtet.
+**Stand: Version 0.3.0 – Phase 1b (Mobile First).** Die App ist auf das iPhone ausgerichtet und hat vier Erscheinungsbilder.
 Der Spielbildschirm ist eine **bedienbare Vorschau**: Er rechnet schon (Rest, Bust, Checkout, Average, Rückgängig),
 speichert aber nichts. Die getestete Spiellogik folgt in Phase 2. Konzept: Version 1.0 mit Ergänzung „Mobile First“.
 
@@ -22,7 +22,8 @@ Wichtig: Über das WLAN gibt es **keinen Offline-Betrieb** (dafür braucht Safar
 ## So prüfst du Phase 1b (ca. 10 Minuten, am besten auf dem iPhone)
 
 Navigation und Design
-- [ ] iPhone hochkant: Tab-Leiste unten, hellgrauer Hintergrund, weiße Gruppen, große Seitentitel.
+- [ ] Einstellungen › Erscheinungsbild: Green, Dark, Blue und Red antippen; Auswahl bleibt nach dem Neustart der App.
+- [ ] iPhone hochkant: Tab-Leiste unten, hellgrauer Hintergrund (Green), weiße Gruppen, große Seitentitel.
 - [ ] Beim Scrollen (z. B. Einstellungen) erscheint oben eine kleine Titelleiste.
 - [ ] iPad hochkant: Tab-Leiste unten. iPad quer und PC (Fenster breit): Seitenleiste links.
 
@@ -54,7 +55,8 @@ index.html, version.js, manifest.webmanifest, service-worker.js, start.bat, star
 css/        Design-System (variables, base, layout, components, pages)
 js/app.js   Einstieg: Navigation, Seitenwechsel, Update-Hinweis
 js/config.js, js/texts/de.js     Einstellungen und alle deutschen Texte
-js/ui/      Bausteine (dom, icons, components, nav, router, segments) und pages/ (8 Seiten)
+js/ui/      Bausteine (dom, icons, components, nav, router, segments) und pages/ (9 Seiten)
+js/theme-boot.js, js/state/theme.js   Erscheinungsbild (dauerhaft gespeichert)
 js/state/   quickpicks.js – Schnellwahl-Einstellung (bis Phase 4 nur im Arbeitsspeicher)
 js/preview/ x01-preview.js – VORLÄUFIGE Rechenlogik des Spielbildschirms (wird in Phase 2 ersetzt)
 js/core/, js/data/               leer, für Spiellogik (Phase 2) und Speicherung (Phase 4)

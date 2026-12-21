@@ -22,6 +22,7 @@ const routes = {
   statistik: () => import('./ui/pages/statistik.js'),
   einstellungen: () => import('./ui/pages/einstellungen.js'),
   design: () => import('./ui/pages/design.js'),
+  erscheinungsbild: () => import('./ui/pages/erscheinungsbild.js'),
   schnellwahl: () => import('./ui/pages/schnellwahl.js'),
   spiel: () => import('./ui/pages/spiel.js'),
 };

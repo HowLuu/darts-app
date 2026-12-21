@@ -58,20 +58,22 @@
 
 .game {
   --key-h: clamp(44px, 6.1vh, 64px);
+  --game-top: 10px; /* Luft unter Statusleiste und Dynamic Island */
   display: flex;
   flex-direction: column;
   height: 100%;
   max-width: 640px;
   margin: 0 auto;
-  padding-top: env(safe-area-inset-top);
+  padding-top: calc(env(safe-area-inset-top) + var(--game-top));
   -webkit-user-select: none;
   user-select: none;
 }
 
 .game__bar {
-  display: flex;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
   align-items: center;
-  justify-content: space-between;
+  flex: none;
   min-height: 44px;
   padding: 0 var(--s-2);
 }
@@ -87,7 +89,13 @@
   color: var(--c-accent-text);
   font-size: var(--fs-md);
   text-decoration: none;
+  white-space: nowrap;
   cursor: pointer;
+  justify-self: start;
+}
+
+.game__bar-btn:last-child {
+  justify-self: end;
 }
 
 .game__title {
@@ -114,12 +122,32 @@
   min-width: 0;
   padding: 10px 12px 9px;
   border-radius: var(--r-lg);
-  background: var(--c-surface-2);
+  background: var(--c-inactive-bg);
 }
 
+/* Aktiver Spieler: Fläche, Rahmen, Name und Rest in der Farbe des Erscheinungsbilds */
 .pcard--active {
+  background: var(--c-active-bg);
+  box-shadow: 0 0 0 2px var(--c-accent-line);
+}
+
+.pcard--active .pcard__name {
+  color: var(--c-active-text);
+  font-weight: 750;
+}
+
+.pcard--active .pcard__meta,
+.pcard--active .pcard__last-label,
+.pcard--active .pcard__darts {
+  color: var(--c-text-2);
+}
+
+.pcard--active .pcard__last {
+  border-top-color: var(--c-hairline);
+}
+
+.pcard--active .dchip {
   background: var(--c-surface);
-  box-shadow: 0 0 0 2px var(--c-accent-strong);
 }
 
 .pcard__head {
@@ -140,7 +168,7 @@
 }
 
 .pcard--active .pcard__rest {
-  color: var(--c-text);
+  color: var(--c-active-text);
   font-size: clamp(2.9rem, 15vw, 4.2rem);
 }
 
@@ -184,7 +212,7 @@
 .dchip {
   padding: 2px 4px;
   border-radius: 6px;
-  background: #eef0f2;
+  background: var(--c-chip);
   color: var(--c-text);
   font-size: 0.75rem;
   font-weight: 650;
@@ -206,7 +234,7 @@
 }
 
 .pcard__last--win .pcard__sum {
-  color: var(--c-accent-text);
+  color: var(--c-success);
 }
 
 .game__middle {
@@ -276,7 +304,7 @@
 }
 
 .turn__slot--next {
-  border-color: var(--c-accent-strong);
+  border-color: var(--c-accent-line);
 }
 
 .turn__slot strong {
@@ -284,7 +312,7 @@
 }
 
 .turn__slot--empty strong {
-  color: #a3abb4;
+  color: var(--c-icon-muted);
 }
 
 .turn__slot span,
@@ -294,8 +322,8 @@
 }
 
 .turn__sum {
-  background: var(--c-text);
-  color: var(--c-white);
+  background: var(--c-sum-bg);
+  color: var(--c-sum-text);
 }
 
 .turn__sum strong {
@@ -303,7 +331,7 @@
 }
 
 .turn__sum span {
-  color: #c9ced4;
+  color: var(--c-sum-text-2);
 }
 
 .game__status {
@@ -311,7 +339,11 @@
   font-size: var(--fs-sm);
   font-weight: 600;
   text-align: center;
-  color: var(--c-accent-text);
+  color: var(--c-status);
+}
+
+.game__status--good {
+  color: var(--c-success);
 }
 
 .game__status--bad {
@@ -353,7 +385,7 @@
   padding: 0;
   border: 0;
   border-radius: var(--r-md);
-  background: var(--c-surface);
+  background: var(--c-key);
   box-shadow: var(--shadow-key);
   color: var(--c-text);
   font-size: 1.125rem;
@@ -385,48 +417,122 @@
 
 .key--mult {
   height: max(44px, calc(var(--key-h) - 6px));
-  background: #f6f7f9;
+  background: var(--c-key-soft);
   box-shadow: none;
   font-size: var(--fs-sm);
 }
 
 .key--mult[aria-checked="true"] {
   background: var(--c-accent-strong);
-  color: var(--c-white);
+  color: var(--c-on-accent);
 }
 
 .key--undo {
   grid-column: span 2;
   flex-direction: row;
   gap: 8px;
-  background: #c9ced5;
+  background: var(--c-key-strong);
   box-shadow: none;
   font-size: var(--fs-md);
 }
 
-/* Kleine iPhones (z. B. SE): etwas kompakter */
-@media (max-height: 700px) {
+/* Tastenhöhe aus dem wirklich freien Platz (Safe Areas abgezogen), damit sich nichts überlappt.
+ * 424 px = Höhe von Kopfzeile, Spielerkarten, Mitte und Abständen; geteilt durch 7 Tastenreihen. */
+@supports (height: 100dvh) {
+  .game {
+    --key-h: clamp(44px, (100dvh - env(safe-area-inset-top) - max(12px, env(safe-area-inset-bottom)) - 424px) / 7, 64px);
+  }
+}
+
+/* Wenig Höhe (iPhone in Safari mit eingeblendeten Leisten, kleine iPhones): Anzeige kompakter, Tasten bleiben 44 px */
+@media (max-height: 750px) and (orientation: portrait) {
+  .game {
+    --game-top: 4px;
+  }
+
+  .game__players {
+    padding-top: 2px;
+  }
+
+  .pcard {
+    padding: 6px 12px 4px;
+  }
+
+  .pcard__rest,
+  .pcard--active .pcard__rest {
+    font-size: 2.4rem;
+  }
+
   .pcard__last {
-    margin-top: 4px;
-    padding-top: 4px;
+    margin-top: 3px;
+    padding-top: 3px;
+  }
+
+  .game__middle {
+    gap: 4px;
+    padding-block: 4px;
+  }
+
+  .checkout {
+    min-height: 34px;
   }
 
   .turn__slot,
   .turn__sum {
-    height: 46px;
+    height: 42px;
+  }
+
+  .pad {
+    gap: 5px;
+    padding-top: 8px;
+    padding-bottom: max(8px, env(safe-area-inset-bottom));
   }
 }
 
+@media (max-height: 655px) and (orientation: portrait) {
+  .game {
+    --key-h: 40px;
+  }
+
+  .key--mult {
+    height: var(--key-h);
+  }
+}
+
+/* Sehr wenig Höhe (iPhone SE in Safari): Average und Beschriftung der letzten Aufnahme entfallen */
+@media (max-height: 610px) and (orientation: portrait) {
+  .game {
+    --key-h: 36px;
+  }
+
+  .pcard__rest,
+  .pcard--active .pcard__rest {
+    font-size: 2.1rem;
+  }
+
+  .pcard__meta,
+  .pcard__last-label {
+    display: none;
+  }
+
+  .checkout {
+    min-height: 30px;
+  }
+
+  .turn__slot,
+  .turn__sum {
+    height: 38px;
+  }
+}
 /* iPhone quer: Anzeige links, Eingabe rechts */
 @media (orientation: landscape) and (max-height: 520px) {
   .game {
-    --key-h: clamp(34px, 9.5vh, 44px);
+    --key-h: clamp(34px, (100vh - max(8px, env(safe-area-inset-bottom)) - 46px) / 7, 46px);
+    --game-top: 4px;
     display: grid;
     grid-template-columns: minmax(0, 1fr) minmax(0, 1.15fr);
     grid-template-rows: auto auto minmax(0, 1fr);
-    max-width: none;
-    padding-left: env(safe-area-inset-left);
-    padding-right: env(safe-area-inset-right);
+    max-width: none; /* seitliche Safe Areas kommen von .app__main */
   }
 
   .game__bar,
@@ -456,9 +562,40 @@
     display: none;
   }
 
+  .pcard__last {
+    margin-top: 4px;
+    padding-top: 4px;
+  }
+
   .turn__slot,
   .turn__sum {
     height: 42px;
+  }
+}
+
+/* iPhone quer in Safari mit eingeblendeten Leisten */
+@media (orientation: landscape) and (max-height: 360px) {
+  .pcard__rest,
+  .pcard--active .pcard__rest {
+    font-size: 2rem;
+  }
+
+  .game__status {
+    font-size: var(--fs-xs);
+    line-height: 1.2;
+  }
+
+  .pcard__last-label {
+    display: none;
+  }
+
+  .checkout {
+    min-height: 34px;
+  }
+
+  .turn__slot,
+  .turn__sum {
+    height: 38px;
   }
 }
 
@@ -471,7 +608,7 @@
     grid-template-rows: auto auto minmax(0, 1fr);
     column-gap: var(--s-5);
     max-width: 1180px;
-    padding: env(safe-area-inset-top) var(--s-5) var(--s-5);
+    padding: calc(env(safe-area-inset-top) + var(--game-top)) var(--s-5) var(--s-5);
   }
 
   .game__bar,
@@ -507,7 +644,7 @@
 }
 
 .qp-preview .key[aria-pressed="true"] {
-  box-shadow: 0 0 0 3px var(--c-accent-strong);
+  box-shadow: 0 0 0 3px var(--c-accent-line);
 }
 
 .qp-fixed {
@@ -528,4 +665,135 @@
 
 .qp-picker .pad__row--two {
   grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+
+/* =====================================================================
+ * Erscheinungsbild: Auswahl der vier Designs mit kleiner Vorschau.
+ * Die Vorschau setzt data-theme und nutzt damit die echten Farben aus variables.css.
+ * ===================================================================== */
+
+.themes {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--s-3);
+}
+
+.theme-option {
+  display: flex;
+  flex-direction: column;
+  gap: var(--s-2);
+  min-width: 0;
+  padding: 10px;
+  border: 0;
+  border-radius: var(--r-lg);
+  background: var(--c-surface);
+  text-align: left;
+  cursor: pointer;
+}
+
+.theme-option[aria-checked="true"] {
+  box-shadow: 0 0 0 3px var(--c-accent-line);
+}
+
+.theme-option__meta {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--s-1);
+  min-height: 28px;
+}
+
+.theme-option__name {
+  display: block;
+  font-size: var(--fs-md);
+  font-weight: 650;
+}
+
+.theme-option__hint {
+  display: block;
+  color: var(--c-text-3);
+  font-size: var(--fs-xs);
+}
+
+.theme-option__check {
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: 24px;
+  height: 24px;
+  border-radius: var(--r-pill);
+  box-shadow: inset 0 0 0 1.5px var(--c-border-strong);
+  color: transparent;
+}
+
+.theme-option[aria-checked="true"] .theme-option__check {
+  background: var(--c-accent-strong);
+  box-shadow: none;
+  color: var(--c-on-accent);
+}
+
+.theme-mini {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 8px;
+  overflow: hidden;
+  border-radius: var(--r-md);
+  background: var(--c-bg);
+  box-shadow: inset 0 0 0 1px var(--c-border);
+  color: var(--c-text);
+}
+
+.theme-mini__players,
+.theme-mini__keys {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 6px;
+}
+
+.theme-mini__player {
+  padding: 3px 6px;
+  border-radius: 7px;
+  background: var(--c-inactive-bg);
+  color: var(--c-text-3);
+  font-size: 1rem;
+  font-weight: 750;
+}
+
+.theme-mini__player--active {
+  background: var(--c-active-bg);
+  box-shadow: 0 0 0 1.5px var(--c-accent-line);
+  color: var(--c-active-text);
+}
+
+.theme-mini__checkout {
+  height: 8px;
+  border-radius: 4px;
+  background: var(--c-checkout-bg);
+  box-shadow: inset 24px 0 0 var(--c-checkout-text);
+}
+
+.theme-mini__keys {
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+}
+
+.theme-mini__key {
+  height: 16px;
+  border-radius: 5px;
+  background: var(--c-key);
+  box-shadow: var(--shadow-key);
+}
+
+.theme-mini__key--on {
+  background: var(--c-accent-strong);
+}
+
+.theme-mini__key--soft {
+  background: var(--c-accent-soft-2);
+}
+
+@media (min-width: 700px) {
+  .themes {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+  }
 }

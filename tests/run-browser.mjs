@@ -248,7 +248,7 @@ try {
     { name: 'PC 1440x900', w: 1440, h: 900, mobile: false, mode: 'sidebar' },
     { name: 'PC groß 1920x1080', w: 1920, h: 1080, mobile: false, mode: 'sidebar' },
   ];
-  const ALL_ROUTES = ['start', 'spielen', 'training', 'statistik', 'einstellungen', 'schnellwahl', 'design'];
+  const ALL_ROUTES = ['start', 'spielen', 'training', 'statistik', 'einstellungen', 'erscheinungsbild', 'schnellwahl', 'design'];
 
   for (const vp of VIEWPORTS) {
     const ctx = await browser.newContext({ viewport: { width: vp.w, height: vp.h }, deviceScaleFactor: vp.mobile ? 2 : 1, isMobile: vp.mobile, hasTouch: vp.mobile });
@@ -513,6 +513,8 @@ try {
   const GAME_VPS = [
     { name: 'iPhone 390x844', w: 390, h: 844, mobile: true, minKey: 44 },
     { name: 'iPhone SE 375x667', w: 375, h: 667, mobile: true, minKey: 44 },
+    { name: 'iPhone 15 in Safari 393x659', w: 393, h: 659, mobile: true, minKey: 44 },
+    { name: 'iPhone SE in Safari 375x547', w: 375, h: 547, mobile: true, minKey: 36 },
     { name: 'iPhone mini 360x780', w: 360, h: 780, mobile: true, minKey: 44 },
     { name: 'iPhone Pro Max 430x932', w: 430, h: 932, mobile: true, minKey: 44 },
     { name: 'iPhone quer 844x390', w: 844, h: 390, mobile: true, minKey: 34 },
@@ -555,9 +557,15 @@ try {
         await page.locator(`.key--num[data-num="${id.slice(1)}"]`).click();
       }
       const size = await page.evaluate(() => parseFloat(getComputedStyle(document.querySelector('.pcard__rest')).fontSize));
-      assert(size >= 38, `Restpunktzahl nur ${size}px`);
+      assert(size >= (vp.h < 611 && vp.h > vp.w ? 33 : 38), `Restpunktzahl nur ${size}px`);
       const over = await page.evaluate(() => [...document.querySelectorAll('.pcard, .pcard__last-row')].some((e) => e.scrollWidth > e.clientWidth + 1));
       eq(over, false, 'Überlauf in Spielerkarte');
+      const gap = await page.evaluate(() => {
+        const top = (s) => document.querySelector(s).getBoundingClientRect().top;
+        const bottom = (s) => Math.max(...[...document.querySelectorAll(s)].map((e) => e.getBoundingClientRect().bottom));
+        return top('.checkout') - bottom('.pcard');
+      });
+      assert(gap >= -0.5, `Checkout-Leiste überlappt die Spielerkarten um ${-gap} px`);
       if (SHOTS) await page.screenshot({ path: join(SHOTS, `spiel__${vp.name.replace(/[^a-z0-9]+/gi, '_')}.png`) });
     });
     await ctx.close();
@@ -792,6 +800,61 @@ try {
       });
       await page.waitForTimeout(250);
       eq(await page.locator('.topbar').evaluate((e) => getComputedStyle(e).opacity), '1', 'nach dem Scrollen');
+    });
+    await ctx.close();
+  }
+
+  // ============================================================ I. Erscheinungsbild
+  console.log('\nI. Erscheinungsbild (iPhone 390x844)');
+  {
+    const ctx = await browser.newContext({ viewport: { width: 390, height: 844 }, deviceScaleFactor: 2, isMobile: true, hasTouch: true });
+    const page = await ctx.newPage();
+    watch(page, 'I');
+    const theme = () => page.evaluate(() => document.documentElement.dataset.theme);
+    const activeBg = () => page.locator('.pcard--active').evaluate((e) => getComputedStyle(e).backgroundColor);
+    await page.goto(`${BASE}#/einstellungen`);
+    await page.waitForSelector('[data-page-title]');
+    await check('Standard ist Green; Einstellungen › Erscheinungsbild zeigt vier Designs mit Vorschau', async () => {
+      eq(await theme(), 'green', 'Design');
+      await page.getByRole('link', { name: /Erscheinungsbild/ }).click();
+      await page.waitForSelector('.theme-option');
+      eq(await page.locator('.theme-option__name').allInnerTexts(), ['Green', 'Dark', 'Blue', 'Red'], 'Designs');
+      eq(await page.locator('.theme-mini').count(), 4, 'Vorschauen');
+    });
+    await check('Antippen wechselt sofort und bleibt nach dem Neuladen erhalten', async () => {
+      for (const [id, bg] of [['dark', 'rgb(33, 33, 33)'], ['blue', 'rgb(242, 243, 245)'], ['red', 'rgb(242, 243, 245)']]) {
+        await page.locator(`[data-theme-id="${id}"]`).click();
+        eq(await theme(), id, 'Design');
+        eq(await page.evaluate(() => getComputedStyle(document.body).backgroundColor), bg, 'Hintergrund');
+        await page.reload();
+        await page.waitForSelector('.theme-option');
+        eq(await theme(), id, 'nach Neuladen');
+        eq(await page.locator('.theme-option[aria-checked="true"]').getAttribute('data-theme-id'), id, 'Auswahl');
+      }
+    });
+    await check('Aktiver Spieler: Fläche passt zum Design und wechselt mit dem Spieler', async () => {
+      const seen = new Set();
+      for (const id of ['green', 'dark', 'blue', 'red']) {
+        await page.evaluate(() => (location.hash = '#/erscheinungsbild'));
+        await page.locator(`[data-theme-id="${id}"]`).click();
+        await page.evaluate(() => (location.hash = '#/spiel/501/2/0'));
+        await page.waitForSelector('.pcard--active[data-player="0"]');
+        const bg = await activeBg();
+        seen.add(bg);
+        for (let i = 0; i < 3; i++) await page.locator('.key--miss').click();
+        eq(await page.locator('.pcard--active').getAttribute('data-player'), '1', 'aktiver Spieler');
+        eq(await activeBg(), bg, 'Fläche beim Gast');
+      }
+      eq(seen.size, 4, 'unterschiedliche Flächen');
+    });
+    await check('Standard wiederherstellen; ungültiger gespeicherter Wert führt zu Green', async () => {
+      await page.evaluate(() => (location.hash = '#/erscheinungsbild'));
+      await page.getByRole('button', { name: /wiederherstellen/ }).click();
+      eq(await theme(), 'green', 'Design');
+      await page.evaluate(() => localStorage.setItem('darts.settings.theme', 'kaputt'));
+      await page.reload();
+      await page.waitForSelector('[data-page-title]');
+      eq(await theme(), 'green', 'nach ungültigem Wert');
     });
     await ctx.close();
   }

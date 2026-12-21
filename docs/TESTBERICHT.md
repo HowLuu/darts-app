@@ -1,3 +1,35 @@
+# Testbericht Version 0.3.0 (Phase 1b, Optik und mobile Bedienung)
+
+Stand: 2026-12-22. Getestet unter Windows 10 in Chromium (eingebetteter Browser) und Google Chrome.
+**Es gab keinen Test auf einem iPhone oder iPad und keinen Test in Safari.** Bildschirmgrößen und Safe Areas wurden nachgestellt.
+
+## Durchgeführt
+
+| Test | Umfang | Ergebnis |
+|---|---|---|
+| Spielbildschirm ohne Überlappung | 20 Größen (iPhone SE bis Pro Max als App und in Safari-Höhe, hoch und quer, iPad, PC) mit nachgestellten Safe Areas, je 1 und 2 Spieler und 6 Spielzustände: 240 Messungen | bestanden |
+| Seiten ohne seitlichen Überlauf | 8 Seiten in 20 Größen; Unterseiten in den schmalen Größen nochmals mit abgeschalteter Animation | bestanden |
+| Tab-Leiste | alle Beschriftungen vollständig, Spalten gleich breit, ab 320 px Breite | bestanden |
+| Erscheinungsbild | vier Designs, sofortiger Wechsel, erneutes Laden, ungültiger Wert führt zu Green | bestanden |
+| Ablauf im Spiel | Trefferart, Spielerwechsel mit Hervorhebung, Rückgängig über Spielerwechsel, Checkout-Hilfe | bestanden |
+| `tests/run-logic.mjs` | im Browser mit nachgebildeten Node-Modulen ausgeführt | 41 bestanden |
+| `tests/run-static.mjs` | ebenso (inkl. Kontrast ≥ 4,5:1 in allen vier Designs) | 172 bestanden, Syntaxprüfung ausgenommen |
+| Service Worker | Google Chrome: Dateien im Cache, Offline-Betrieb „Bereit“ | bestanden |
+| Offline-Start | Google Chrome bei gestopptem Server | bestanden |
+
+## Nicht durchgeführt
+
+- `tests/run-browser.mjs` wurde erweitert, aber **nicht ausgeführt** (Node.js und Playwright sind auf diesem PC nicht installiert).
+- Safari/iOS, echte Safe Areas, Dynamic Island, Touch-Bedienung, Start vom Home-Bildschirm.
+- Update von 0.2.0 auf 0.3.0 auf einem Gerät mit bereits installierter App.
+
+## Einschränkungen
+
+- Sehr niedrige Bildschirme (iPhone SE in Safari): Tasten 36 px hoch, Average und die Beschriftung „Letzte Aufnahme“ sind dort ausgeblendet. iPhone mini in Safari und SE als App: Tasten 40 px. Sonst im Hochformat mindestens 44 px.
+- Der Startbildschirm der installierten App (kurz vor dem Laden) bleibt in jedem Design hell.
+- Schnellwahl gilt weiterhin nur, solange die App geöffnet ist.
+
+---
 # Testbericht Phase 1b (Version 0.2.0)
 
 Stand: 2026-12-21. Getestet wurde automatisiert in einer Linux-Umgebung mit **Google Chrome** (Playwright) und Node 22.

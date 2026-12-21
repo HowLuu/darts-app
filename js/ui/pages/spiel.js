@@ -58,7 +58,7 @@ export function render(ctx) {
     return h(
       'div',
       { class: `pcard${active || winner ? ' pcard--active' : ''}`, 'data-player': String(i) },
-      h('div', { class: 'pcard__head' }, h('span', null, names[i]), h('span', null, `${t.legsShort} ${winner ? 1 : 0}`)),
+      h('div', { class: 'pcard__head' }, h('span', { class: 'pcard__name' }, names[i]), h('span', null, `${t.legsShort} ${winner ? 1 : 0}`)),
       h('div', { class: 'pcard__rest', 'data-rest': '' }, String(X01.displayRest(game, i))),
       h('div', { class: 'pcard__meta' }, `Ø ${fmtAvg(X01.average(game, i))} · ${game.darts[i]} ${t.dartsShort}`),
       h(
@@ -129,7 +129,7 @@ export function render(ctx) {
     game = next;
     mult = 1; // Double/Triple gelten nur für einen Dart
     if (event.type === 'bust') status = { text: fill(t.bustMsg, { name: names[game.active] }), bad: true };
-    else if (event.type === 'win') status = { text: fill(t.winMsg, { dart: segmentLabel(code) }), bad: false };
+    else if (event.type === 'win') status = { text: fill(t.winMsg, { dart: segmentLabel(code) }), bad: false, good: true };
     else if (event.type === 'turn') status = { text: fill(t.next, { name: names[game.active] }), bad: false };
     else status = { text: '', bad: false };
     update();
@@ -179,7 +179,7 @@ export function render(ctx) {
     );
 
     statusEl.textContent = status.text;
-    statusEl.className = `game__status${status.bad ? ' game__status--bad' : ''}`;
+    statusEl.className = `game__status${status.bad ? ' game__status--bad' : ''}${status.good ? ' game__status--good' : ''}`;
 
     // Tastenfeld: Trefferart und dynamische Beschriftung S1–S20 / D1–D20 / T1–T20
     const done = game.winner !== null;

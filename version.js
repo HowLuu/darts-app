@@ -6,9 +6,9 @@
  */
 globalThis.DARTS_APP = Object.freeze({
   name: 'Darts',
-  version: '0.2.0',
+  version: '0.3.0',
   phase: '1b',
   phaseName: 'Mobile First',
   conceptVersion: '1.0',
-  buildDate: '2026-12-21',
+  buildDate: '2026-12-22',
 });

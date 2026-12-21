@@ -1,5 +1,23 @@
 # Änderungen
 
+## 0.3.0 – Phase 1b: Optik und mobile Bedienung (2026-12-22)
+
+Neu
+- Vier Erscheinungsbilder unter Einstellungen › Erscheinungsbild: Green (Standard), Dark, Blue, Red. Mit kleiner Vorschau, Wechsel sofort beim Antippen, Auswahl bleibt auf dem Gerät gespeichert, Standard jederzeit wiederherstellbar.
+- Aktiver Spieler im Spiel deutlich hervorgehoben: farbige Fläche und Rahmen, Name und Restpunktzahl in kräftiger Akzentfarbe. Der andere Spieler bleibt neutral grau.
+
+Geändert
+- Tab-Leiste: fünf gleich breite Spalten, Schriftgröße passt sich an, „Einstellungen“ wird nicht mehr abgeschnitten.
+- Seitentitel sitzen deutlich höher (die unsichtbare kleine Titelleiste belegt keinen Platz mehr).
+- Spielbildschirm: Abstand zwischen Statusleiste/Dynamic Island und „Beenden / Vorschau / Neu“, Titel genau mittig.
+- Spielbildschirm: Tastenhöhe richtet sich nach dem wirklich freien Platz. Karten, Checkout-Hilfe und Tastenfeld überlappen auf niedrigen Bildschirmen (Safari mit eingeblendeten Leisten) nicht mehr.
+- Querformat iPhone: seitliche Safe Area wurde doppelt gerechnet, behoben; Tasten dort höher.
+- Orange (Checkout), Erfolg und Bust haben eigene Farben, unabhängig vom Akzent.
+
+Technik
+- Alle Farben zentral in `css/variables.css` über `data-theme`. `js/theme-boot.js` lädt die Auswahl vor dem ersten Zeichnen, `js/state/theme.js` ist die Schnittstelle für die App (in Phase 4 auf IndexedDB umstellbar).
+- Spiellogik unverändert (Phase 2 nicht begonnen).
+
 ## 0.2.0 – Phase 1b: Mobile First (2026-12-21)
 
 Grundlage: freigegebene iPhone-Design-Vorschau und Konzept-Ergänzung „Mobile First“.

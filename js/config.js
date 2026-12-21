@@ -24,6 +24,7 @@ export const DEFAULT_ROUTE = 'start';
 /** Unterseiten ohne eigenen Navigationspunkt: welcher Punkt ist dabei aktiv? */
 export const PARENT_ROUTE = {
   design: 'einstellungen',
+  erscheinungsbild: 'einstellungen',
   schnellwahl: 'einstellungen',
   spiel: 'spielen',
 };

@@ -6,7 +6,7 @@
   display: flex;
   flex-direction: column;
   gap: 2px;
-  margin: var(--s-2) var(--s-1) var(--s-4);
+  margin: var(--s-1) var(--s-1) var(--s-4);
 }
 
 .page-header__sub {
@@ -69,7 +69,7 @@
 
 .btn--primary {
   background: var(--c-accent-strong);
-  color: var(--c-white);
+  color: var(--c-on-accent);
 }
 
 .btn--soft {
@@ -124,8 +124,9 @@
 
 /* Auf dem Toast (dunkler Hintergrund) */
 .toast .btn {
-  background: var(--c-white);
-  color: var(--c-text);
+  background: var(--c-toast-text);
+  color: var(--c-toast-bg);
+  box-shadow: none;
   min-height: 40px;
   padding: 0 var(--s-4);
   font-size: var(--fs-sm);
@@ -171,7 +172,7 @@
   height: 48px;
   border-radius: 14px;
   background: var(--c-accent-soft);
-  color: var(--c-accent-strong);
+  color: var(--c-accent-line);
 }
 
 .stack {
@@ -251,7 +252,7 @@
 }
 
 .segmented__option[aria-checked="true"] {
-  background: var(--c-surface);
+  background: var(--c-segment-on);
   color: var(--c-text);
   box-shadow: 0 1px 3px rgb(0 0 0 / 14%);
 }
@@ -277,7 +278,7 @@
   margin-bottom: var(--s-1);
   border-radius: var(--r-pill);
   background: var(--c-accent-soft);
-  color: var(--c-accent-strong);
+  color: var(--c-accent-line);
 }
 
 .empty__title {
@@ -329,7 +330,7 @@ a.list__row:active {
 
 @media (hover: hover) {
   a.list__row:hover {
-    background: #f7f8f9;
+    background: var(--c-hover);
   }
 }
 
@@ -358,14 +359,14 @@ a.list__row:active {
 }
 
 .list__value--ok {
-  color: var(--c-accent-text);
+  color: var(--c-success);
   font-weight: 600;
 }
 
 .list__chevron {
   display: flex;
   flex: none;
-  color: #a3abb4;
+  color: var(--c-icon-muted);
 }
 
 /* ---------- Liste mit Haken ---------- */
@@ -402,5 +403,5 @@ a.list__row:active {
   z-index: 5;
   margin: var(--s-4) calc(-1 * var(--s-4)) calc(-1 * var(--s-7));
   padding: var(--s-3) var(--s-4) var(--s-4);
-  background: linear-gradient(rgb(242 243 245 / 0%), var(--c-bg) 28%);
+  background: linear-gradient(var(--c-bg-clear), var(--c-bg) 28%);
 }
