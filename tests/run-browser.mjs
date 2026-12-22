@@ -409,7 +409,7 @@ try {
       await page.waitForFunction(() => document.querySelector('[data-value="offline"]')?.textContent === 'Bereit');
       const text = await page.locator('.page').innerText();
       assert(text.includes(version), 'Version fehlt');
-      assert(text.includes('Phase 1b – Mobile First'), 'Entwicklungsstand fehlt');
+      assert(text.includes('Phase 2 – Spiellogik'), 'Entwicklungsstand fehlt');
       eq(await page.locator('[data-value="online"]').innerText(), 'Online', 'Verbindung');
       eq(await page.locator('[data-value="installed"]').innerText(), 'Nein, im Browser', 'Installation');
     });

@@ -1,9 +1,10 @@
 # Darts – Scoreboard & Training
 
 Persönliche Darts-App (Dartszähler, Training, Statistik). Läuft im Browser, ohne Server und ohne Cloud.
-**Stand: Version 0.3.1 – Phase 1b (Mobile First).** Die App ist auf das iPhone ausgerichtet und hat vier Erscheinungsbilder.
-Der Spielbildschirm ist eine **bedienbare Vorschau**: Er rechnet schon (Rest, Bust, Checkout, Average, Rückgängig),
-speichert aber nichts. Die getestete Spiellogik folgt in Phase 2. Konzept: Version 1.0 mit Ergänzung „Mobile First“.
+**Stand: Version 0.4.0 – Phase 2 (Spiellogik).** Die App ist auf das iPhone ausgerichtet und hat vier Erscheinungsbilder.
+Die Spiellogik (Regeln, Best of, Feste Legs, Rückgängig, Korrektur, Checkout-Tabelle, Statistik) ist fertig und getestet, aber noch
+nicht mit der Oberfläche verbunden. Der Spielbildschirm bleibt bis Phase 3 eine **bedienbare Vorschau** mit eigener, einfacher
+Rechenlogik und speichert nichts. Konzept: Version 1.0 mit Ergänzung „Mobile First“.
 
 ## App starten
 
@@ -19,7 +20,12 @@ Das schwarze Fenster offen lassen, solange du die App benutzt.
 Wichtig: Über das WLAN gibt es **keinen Offline-Betrieb** (dafür braucht Safari https). In den Einstellungen steht dann
 „Offline-Betrieb: Nur über HTTPS oder localhost“ – das ist in diesem Fall richtig. Offline auf dem iPhone kommt mit GitHub Pages in Phase 7.
 
-## So prüfst du Phase 1b (ca. 10 Minuten, am besten auf dem iPhone)
+## So prüfst du Phase 2 (ca. 1 Minute, am PC)
+
+**Doppelklick auf `start-tests.bat`.** Der Browser öffnet eine Testseite, oben steht „135 bestanden, 0 fehlgeschlagen“.
+Das schwarze Fenster danach schließen.
+
+## So prüfst du die Oberfläche aus Phase 1b (ca. 10 Minuten, am besten auf dem iPhone)
 
 Navigation und Design
 - [ ] Einstellungen › Erscheinungsbild: Green, Dark, Blue und Red antippen; Auswahl bleibt nach dem Neustart der App.
@@ -51,19 +57,23 @@ Bitte melde mir alles, was unpraktisch, zu klein, abgeschnitten oder falsch bere
 ## Ordnerstruktur
 
 ```
-index.html, version.js, manifest.webmanifest, service-worker.js, start.bat, start-iphone.bat
+index.html, version.js, manifest.webmanifest, service-worker.js, start.bat, start-iphone.bat, start-tests.bat
 css/        Design-System (variables, base, layout, components, pages)
 js/app.js   Einstieg: Navigation, Seitenwechsel, Update-Hinweis
 js/config.js, js/texts/de.js     Einstellungen und alle deutschen Texte
 js/ui/      Bausteine (dom, icons, components, nav, router, segments) und pages/ (9 Seiten)
 js/theme-boot.js, js/state/theme.js   Erscheinungsbild (dauerhaft gespeichert)
 js/state/   quickpicks.js – Schnellwahl-Einstellung (bis Phase 4 nur im Arbeitsspeicher)
-js/preview/ x01-preview.js – VORLÄUFIGE Rechenlogik des Spielbildschirms (wird in Phase 2 ersetzt)
-js/core/, js/data/               leer, für Spiellogik (Phase 2) und Speicherung (Phase 4)
+js/preview/ x01-preview.js – VORLÄUFIGE Rechenlogik des Spielbildschirms (wird in Phase 3 ersetzt)
+js/core/    Spiellogik ohne Oberfläche und Speicherung:
+            segments (Treffer), model (Datensätze), x01 (Regeln, Ablauf, Rückgängig), correction (Korrektur),
+            checkout-table und checkout (Checkout-Hilfe), stats (Statistik und Kontrollsummen)
+js/data/                         leer, für die Speicherung (Phase 4)
 js/pwa/     Service-Worker-Anbindung
 assets/icons/                    App-Icons
 tools/      serve.py (lokaler Server, --lan für iPhone), serve.ps1, make_icons.py
-tests/      run-static.mjs, run-logic.mjs (nur Node), run-browser.mjs (Node + Playwright + Chrome)
+tests/      index.html (Testseite im Browser), core/ (Tests der Spiellogik), run-core.mjs, run-static.mjs, run-logic.mjs (nur Node),
+            run-browser.mjs (Node + Playwright + Chrome)
 docs/       CHANGELOG.md, TESTBERICHT.md
 ```
 
@@ -75,4 +85,6 @@ Hast du Version 0.1.0 schon im Browser geöffnet, erscheint beim nächsten Öffn
 
 ## Tests (optional, nur für die Entwicklung)
 
-`node tests/run-static.mjs`, `node tests/run-logic.mjs` (ohne Zusatzprogramme) und `node tests/run-browser.mjs` (braucht Playwright und Chrome).
+Ohne Zusatzprogramme: `start-tests.bat` (Spiellogik und bestehende Logik-Prüfungen im Browser).
+
+Mit Node: `node tests/run-core.mjs`, `node tests/run-static.mjs`, `node tests/run-logic.mjs` und `node tests/run-browser.mjs` (braucht Playwright und Chrome).

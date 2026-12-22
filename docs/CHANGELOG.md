@@ -1,5 +1,31 @@
 # Änderungen
 
+## 0.4.0 – Phase 2: Spiellogik und Datenkern (2026-12-22)
+
+In der App ändert sich fast nichts: Der Spielbildschirm benutzt bis Phase 3 weiter die Vorschau-Logik. Die neue Spiellogik liegt fertig und getestet daneben.
+
+Neu im Kern (`js/core/`, ohne Oberfläche und ohne Speicherung)
+- X01-Regeln (301/501, Straight In, Double Out): Bust, Checkout, automatisches Ende der Aufnahme nach dem dritten Dart, Spielerwechsel.
+- Spielformate: Best of 1/3/5/7 zu zweit; Feste Legs 1–10 zu zweit und solo. Feste Legs werden immer alle gespielt, Gleichstand ist ein Unentschieden. Solo hat keinen Sieger. Der Anwurf wechselt nach jedem Leg, das nächste Leg wird bewusst gestartet.
+- Rückgängig über Aufnahmen, Spieler, Legs und das Matchende bis zum ersten Dart, solange das Spiel nicht geschlossen ist.
+- Korrektur beliebiger Darts als Entwurf (Treffer oder Ziel ändern, entfernen, einfügen) mit Vorschau der Folgen. Widersprüche verhindern das Übernehmen, es wird nie automatisch etwas gelöscht.
+- Checkout-Tabelle mit 285 Einträgen für 3, 2 und 1 Dart (Grundlage: Finish-Liste von dartn.de, mit den abgestimmten Änderungen). Der angezeigte Weg bleibt nur, wenn exakt das vorgeschlagene Feld getroffen wurde.
+- Statistikfunktionen nach Konzept 8.5, 8.7 und 8.8 samt Kontrollsummen.
+
+Architekturentscheidungen
+- Maßgeblich sind nur die einzelnen Darts. Rest, Bust, Aufnahmen, Legs, Ergebnis und Statistik werden immer daraus neu berechnet.
+- Jeder Dart behält seine ID, auch wenn sich seine Reihenfolge ändert. Entfernte Darts bleiben markiert erhalten und stehen im Korrekturprotokoll.
+- Vorschau und Kern sind getrennt. Gemeinsam sind nur die Trefferfelder und Punktwerte (`js/core/segments.js`), `js/ui/segments.js` enthält nur noch die Beschriftungen.
+
+Geändert
+- Hinweis zu Spielbeginn: „Vorschau bis Phase 3.“ Der frühere Text nannte Phase 2 und war auf dem iPhone-Format zu lang für eine Zeile.
+
+Tests
+- 94 neue Prüfungen des Kerns (`tests/core/`), `tests/run-core.mjs` für Node.
+- Neue Testseite im Browser: Doppelklick auf `start-tests.bat`, ohne Node oder andere Programme.
+
+Bewusst noch nicht enthalten: Anbindung an den Spielbildschirm (Phase 3), Speicherung sowie Pausieren, Fortsetzen und Abbrechen (Phase 4).
+
 ## 0.3.1 – Korrektur gegen die iOS-Unschärfe am oberen Rand (2026-12-22)
 
 - Neu: 11 px hoher, vollständig durchsichtiger und nicht antippbarer Streifen am oberen Rand (`.ios-top-strip` in `css/layout.css`, ein Element in `index.html`). Nur in der installierten App auf iPhone und iPad im Hochformat. Er verdeckt nichts, auch nicht beim Scrollen: Die Hintergrundfarbe ist nur angegeben und wird wegen `background-clip: text` nicht gezeichnet.

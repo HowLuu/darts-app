@@ -1,3 +1,57 @@
+# Testbericht Version 0.4.0 (Phase 2, Spiellogik und Datenkern)
+
+Stand: 2026-12-22. Getestet am Windows-PC. **Kein Test auf einem iPhone oder iPad und keiner in Safari.** Nichts ist veröffentlicht.
+
+## Durchgeführt
+
+| Test | Umgebung | Ergebnis |
+|---|---|---|
+| Kern (`tests/core/`) | eingebetteter Browser (Chromium) | 94 bestanden, 0 fehlgeschlagen |
+| Bestehende Prüfungen der Vorschau (`tests/run-logic.mjs`) | auf der Testseite, Node-Teile ersetzt | 41 bestanden |
+| `tests/run-static.mjs` | eingebetteter Browser, Node-Module nachgebildet | 171 bestanden; die Syntaxprüfung braucht Node und war wirkungslos |
+| Gegenprobe: 32 absichtlich eingebaute Fehler im Kern | eingebetteter Browser | 31 sofort erkannt. Für den 32. fehlte eine Prüfung; sie ist ergänzt und erkennt ihn |
+| Spielbildschirm (Vorschau) bei 390 x 844 | eingebetteter Browser, Eingaben per Skript | 180, Rückgängig über Spielerwechsel, Checkout-Hilfe, Triple und Double, 141 mit T20 T19 D12: wie bisher |
+| Offline-Speicher mit den neuen Dateien | Google Chrome 158 (unsichtbar gestartet) | Status „Bereit“ |
+| Start bei gestopptem Server | Google Chrome 158 | Einstellungen und Spielbildschirm laden, Version 0.4.0 |
+| `start-tests.bat` | Windows, öffnete Opera | Server startet, Testseite öffnet sich |
+
+## Was die Kern-Tests abdecken
+
+| Regel | Prüfung |
+|---|---|
+| Treffer | alle 63 Felder mit Punkten und Double; ungültige Kürzel abgelehnt |
+| Bust und Checkout | jeder Rest 2–180 mit jedem Treffer (11.277 Fälle); Rest 50, 25, 2, 170; Bust und Checkout mit Dart 1, 2 und 3; danach kein weiterer Dart |
+| Best of 1/3/5/7 | jede mögliche Reihenfolge der Legsieger; klarstes und knappstes Ergebnis ganz durchgespielt; solo abgelehnt |
+| Feste Legs | 3 Legs mit allen acht Reihenfolgen (kein Ende bei 2:0); jede Anzahl 1–10; 0 und 11 abgelehnt; Unentschieden bei 2, 4, 6, 8, 10 |
+| Solo | 1, 2, 3 und 10 Legs, beendet ohne Sieg oder Niederlage |
+| Anwurf und Legwechsel | Wechsel nach jedem Leg bei beiden ersten Spielern; kein Dart vor dem Start des nächsten Legs |
+| Gesamtablauf | 300 Zufallsspiele, nach jedem Dart gegen eine zweite, einfache Rechnung verglichen; Neuberechnung ändert nichts |
+| Rückgängig | vier ganze Spiele und 60 Zufallsspiele Schritt für Schritt bis zum ersten Dart; nach Bust, Checkout, Legwechsel und Matchende; gesperrt nach dem Schließen |
+| Korrektur | Treffer und Ziel ändern, entfernen, einfügen; Bust und Checkout entstehen und verschwinden; Legsieger wechselt in beiden Formaten; Widersprüche blockieren; Abbrechen ändert nichts; IDs, Zeiten und Protokoll; 200 zufällige Korrekturen |
+| Checkout-Tabelle | alle 285 Einträge rechnerisch; genau die 162/102/21 möglichen Reste haben einen Weg; geänderte Wege einzeln |
+| Checkout-Hilfe | exakter Treffer behält den Weg; jeder andere Treffer führt zur Neuberechnung (alle Reste 2–230, alle Treffer) |
+| Statistik | vier Rechenbeispiele aus Konzept 8.8; Grenzen aller Kategorien; Doppelchancen für jeden Rest; Siege, Niederlagen, Unentschieden, Solo; leere Daten |
+| Kontrollsummen | laufende, pausierte, beendete und abgebrochene Spiele, Training, Rückgängig, Papierkorb, Computergegner; eingebaute Fehler werden erkannt |
+| Trennung | Kern ohne Oberfläche und Speicher; App benutzt daraus nur die Trefferfelder |
+
+Zur Regel „gleiche Punktzahl, anderes Feld“: Mit der jetzigen Tabelle führt die Neuberechnung dabei zu demselben sichtbaren Weg.
+Geprüft wurde sie deshalb zusätzlich mit einer eigenen kleinen Tabelle, in der man den Unterschied sieht.
+
+## Nicht durchgeführt
+
+- iPhone, iPad, Safari.
+- Update einer installierten App von 0.3.1 auf 0.4.0.
+- `tests/run-core.mjs` in Node (Node fehlt auf diesem PC). Das Skript lief nur im Browser mit nachgebildetem Dateizugriff.
+- `tests/run-browser.mjs` (Node und Playwright fehlen). Dort wurde nur der erwartete Entwicklungsstand angepasst.
+- Im eingebetteten Browser lässt sich der Service Worker nicht registrieren; dafür wurde Google Chrome benutzt.
+
+## Einschränkungen
+
+- Der Spielbildschirm benutzt den neuen Kern noch nicht (Phase 3). Seine Checkout-Hilfe zeigt daher noch die vereinfachten Wege.
+- Die Korrektur kann keine ganze fehlende Aufnahme einfügen, nur einzelne Darts in vorhandene Aufnahmen. Braucht eine Korrektur zusätzliche Aufnahmen, bleibt sie blockiert.
+- Pausieren und Abbrechen sind im Datenmodell vorgesehen, die Bedienung dafür folgt in Phase 4.
+
+---
 # Testbericht Version 0.3.1 (Streifen gegen die iOS-Unschärfe)
 
 Stand: 2026-12-22. **Auf dem echten iPhone von Lukas erfolgreich getestet**, dazu automatisierte Messungen am PC.

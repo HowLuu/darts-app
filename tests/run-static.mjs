@@ -326,8 +326,8 @@ check('Dark nur nach Auswahl: keine prefers-color-scheme: dark-Regeln', () => {
 // ---------------------------------------------------------------- Windows
 console.log('\nWindows-Startskripte');
 
-check('start.bat, start-iphone.bat und serve.ps1: nur ASCII, Windows-Zeilenenden', () => {
-  for (const f of ['start.bat', 'start-iphone.bat', 'tools/serve.ps1']) {
+check('start.bat, start-iphone.bat, start-tests.bat und serve.ps1: nur ASCII, Windows-Zeilenenden', () => {
+  for (const f of ['start.bat', 'start-iphone.bat', 'start-tests.bat', 'tools/serve.ps1']) {
     const b = readFileSync(join(ROOT, f));
     assert([...b].every((c) => c < 128), `${f}: Nicht-ASCII-Zeichen`);
     assert(b.toString().includes('\r\n') && !/[^\r]\n/.test(b.toString()), `${f}: Zeilenenden nicht durchgehend CRLF`);

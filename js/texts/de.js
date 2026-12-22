@@ -82,7 +82,7 @@ export const T = {
     miss: 'Miss',
     undo: 'Rückgängig',
     undoLabel: 'Rückgängig: letzten Dart entfernen',
-    hello: 'Vorschau – die getestete Spiellogik folgt in Phase 2. {name} beginnt.',
+    hello: 'Vorschau bis Phase 3. {name} beginnt.',
     next: '{name} ist dran.',
     bustMsg: 'Bust! Die Aufnahme zählt 0 Punkte. {name} ist dran.',
     winMsg: 'Leg gewonnen mit {dart}!',
