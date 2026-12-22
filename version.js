@@ -6,7 +6,7 @@
  */
 globalThis.DARTS_APP = Object.freeze({
   name: 'Darts',
-  version: '0.3.0',
+  version: '0.3.1',
   phase: '1b',
   phaseName: 'Mobile First',
   conceptVersion: '1.0',

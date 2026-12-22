@@ -1,7 +1,7 @@
 # Darts – Scoreboard & Training
 
 Persönliche Darts-App (Dartszähler, Training, Statistik). Läuft im Browser, ohne Server und ohne Cloud.
-**Stand: Version 0.3.0 – Phase 1b (Mobile First).** Die App ist auf das iPhone ausgerichtet und hat vier Erscheinungsbilder.
+**Stand: Version 0.3.1 – Phase 1b (Mobile First).** Die App ist auf das iPhone ausgerichtet und hat vier Erscheinungsbilder.
 Der Spielbildschirm ist eine **bedienbare Vorschau**: Er rechnet schon (Rest, Bust, Checkout, Average, Rückgängig),
 speichert aber nichts. Die getestete Spiellogik folgt in Phase 2. Konzept: Version 1.0 mit Ergänzung „Mobile First“.
 

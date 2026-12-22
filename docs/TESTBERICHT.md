@@ -1,3 +1,23 @@
+# Testbericht Version 0.3.1 (Streifen gegen die iOS-Unschärfe)
+
+Stand: 2026-12-22. Getestet unter Windows in Chromium (eingebetteter Browser). **Kein Test auf einem iPhone oder iPad.**
+Die iOS-Bedingung wurde für die Messungen künstlich erfüllt. Ob die Unschärfe verschwindet, zeigt nur das iPhone.
+
+| Test | Umfang | Ergebnis |
+|---|---|---|
+| PC-Browser unverändert | 12 Fenstergrößen mit den echten Regeln: Streifen ist nicht vorhanden (`display: none`) | bestanden |
+| Hochformat, iOS nachgestellt | 8 Größen, 10 Ansichten, obere Safe Area 0 und 59 px (160 Fälle): Streifen 11 px hoch, volle Breite, leer, `background-clip: text` | bestanden |
+| Querformat, iOS nachgestellt | 4 Größen, 10 Ansichten, Safe Area 0 und 59 px (80 Fälle): kein Streifen | bestanden |
+| Layout unverändert | alle 240 Fälle mit und ohne Streifen, wo möglich auch um 24 und 120 px gescrollt (458 Vergleiche): Position und Größe aller Elemente gleich, auch der unteren Menüleiste | bestanden |
+| Nichts verdeckt, auch beim Scrollen | Startseite 402 x 812, um 24 px gescrollt, Streifen zur Kontrolle grell eingefärbt: nichts von ihm zu sehen | bestanden |
+| Tippflächen | Tasten, die in den Streifen ragen, bleiben auch dort antippbar (geprüft, bevor der Streifen durchsichtig wurde; die Regel dafür ist unverändert) | bestanden |
+| `tests/run-static.mjs` | im Browser mit nachgebildeten Node-Modulen | 172 bestanden, Syntaxprüfung ausgenommen |
+| `tests/run-logic.mjs` | ebenso | 41 bestanden |
+
+Nicht durchgeführt: Safari/iOS und installierte App, Wirkung gegen die Unschärfe, `tests/run-browser.mjs` (Node.js und Playwright fehlen),
+Service Worker, Offline-Betrieb und Update von 0.3.0 auf 0.3.1 (im eingebetteten Browser ließ sich der Service Worker nicht registrieren).
+
+---
 # Testbericht Version 0.3.0 (Phase 1b, Optik und mobile Bedienung)
 
 Stand: 2026-12-22. Getestet unter Windows 10 in Chromium (eingebetteter Browser) und Google Chrome.
