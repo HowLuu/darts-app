@@ -51,16 +51,40 @@ const eq = (got, want, what) => assert(JSON.stringify(got) === JSON.stringify(wa
 
 // ---------------------------------------------------------------- Server
 function startServer(dir, port) {
-  const proc = spawn('python3', [join(dir, 'tools/serve.py'), '--port', String(port), '--no-browser'], { stdio: ['ignore', 'pipe', 'pipe'] });
+  // -u: Python gibt die Startmeldung sofort aus, statt sie in einem Zwischenspeicher zurückzuhalten
+  const proc = spawn('python3', ['-u', join(dir, 'tools/serve.py'), '--port', String(port), '--no-browser'], { stdio: ['ignore', 'pipe', 'pipe'] });
+  // Ausgaben immer auslesen, sonst bleibt der Server stehen, sobald die Leitung voll ist. Das Ende reicht für Fehlermeldungen.
+  let log = '';
+  const collect = (chunk) => {
+    log = (log + chunk).slice(-4000);
+  };
+  proc.stdout.setEncoding('utf8').on('data', collect);
+  proc.stderr.setEncoding('utf8').on('data', collect);
   return new Promise((resolveStart, reject) => {
-    const timer = setTimeout(() => reject(new Error('Server startet nicht')), 8000);
-    proc.stdout.on('data', (d) => {
-      if (String(d).includes('läuft')) {
-        clearTimeout(timer);
-        resolveStart(proc);
-      }
+    let started = false;
+    const fail = (reason) => {
+      clearTimeout(timer);
+      reject(new Error(`${reason}\nAusgabe des Servers:\n${log.trim() || '(keine)'}`));
+    };
+    const timer = setTimeout(() => {
+      proc.kill();
+      fail('Server startet nicht innerhalb von 8 Sekunden');
+    }, 8000);
+    proc.stdout.on('data', () => {
+      if (started || !log.includes('läuft')) return;
+      started = true;
+      clearTimeout(timer);
+      resolveStart(proc);
     });
-    proc.on('error', reject);
+    proc.on('error', (err) => fail(`Server lässt sich nicht starten: ${err.message}`));
+    // "close" kommt erst, wenn alle Ausgaben gelesen sind
+    proc.on('close', (code, signal) => {
+      if (proc.killed) return; // absichtlich beendet
+      const reason = `Server abgestürzt (Code ${code ?? signal})`;
+      if (!started) return fail(reason);
+      console.error(`\n${reason}\nAusgabe des Servers:\n${log.trim()}`);
+      process.exit(1); // ohne Server würden alle weiteren Prüfungen nur noch ablaufen
+    });
   });
 }
 
