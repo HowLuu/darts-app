@@ -182,6 +182,13 @@
   background: var(--c-accent-soft);
 }
 
+/* Schmale iPhones: etwas mehr Breite je Tab, damit „Einstellungen“ auch mit breiter Schrift ganz hineinpasst */
+@media (max-width: 389px) {
+  .nav__list {
+    padding-inline: var(--s-1);
+  }
+}
+
 /* Niedrige Fenster (iPhone quer): flachere Leiste, Beschriftung neben dem Icon */
 @media (max-height: 479px) {
   .nav {

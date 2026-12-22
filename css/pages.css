@@ -515,6 +515,20 @@
     display: none;
   }
 
+  /* Die letzte Aufnahme muss in eine Zeile passen, eine zweite würde die Checkout-Hilfe überdecken */
+  .pcard__darts {
+    gap: 2px;
+  }
+
+  .dchip {
+    padding-inline: 3px;
+    font-size: var(--fs-2xs);
+  }
+
+  .pcard__sum {
+    font-size: 1rem;
+  }
+
   .checkout {
     min-height: 30px;
   }

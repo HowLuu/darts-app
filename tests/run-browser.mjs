@@ -340,8 +340,8 @@ try {
         await page.evaluate((r) => {
           location.hash = `#/${r}`;
         }, id);
-        await page.waitForFunction((r) => location.hash === `#/${r}`, id);
-        await page.waitForTimeout(280); // Einblend-Animation abwarten
+        // Erst messen, wenn diese Seite angezeigt wird und ihre Einblend-Animation wirklich beendet ist
+        await page.waitForFunction((r) => document.body.dataset.route === r && document.getAnimations().every((a) => a.playState === 'finished'), id);
         const m = await page.evaluate(() => {
           const main = document.getElementById('main');
           return { docW: document.documentElement.scrollWidth, innerW: innerWidth, mainSW: main.scrollWidth, mainCW: main.clientWidth, h1: !!document.querySelector('h1') };
