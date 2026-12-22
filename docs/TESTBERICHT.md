@@ -1,7 +1,21 @@
 # Testbericht Version 0.3.1 (Streifen gegen die iOS-Unschärfe)
 
-Stand: 2026-12-22. Getestet unter Windows in Chromium (eingebetteter Browser). **Kein Test auf einem iPhone oder iPad.**
-Die iOS-Bedingung wurde für die Messungen künstlich erfüllt. Ob die Unschärfe verschwindet, zeigt nur das iPhone.
+Stand: 2026-12-22. **Auf dem echten iPhone von Lukas erfolgreich getestet**, dazu automatisierte Messungen am PC.
+
+## Test auf dem iPhone (durchgeführt von Lukas)
+
+iOS 27.2.1, veröffentlichte Version 0.3.1, App vom Home-Bildschirm gestartet.
+
+| Test | Ergebnis |
+|---|---|
+| Schrift im oberen Bereich | scharf, nicht mehr verschwommen |
+| Scrollen | verhält sich weiterhin normal |
+| Kleine Titelleiste | erscheint wie vorgesehen, sobald der große Seitentitel nach oben verschwunden ist |
+| Untere Menüleiste | unverändert, funktioniert einwandfrei |
+
+## Messungen am PC
+
+Chromium unter Windows (eingebetteter Browser). Die iOS-Bedingung wurde dafür künstlich erfüllt.
 
 | Test | Umfang | Ergebnis |
 |---|---|---|
@@ -14,8 +28,8 @@ Die iOS-Bedingung wurde für die Messungen künstlich erfüllt. Ob die Unschärf
 | `tests/run-static.mjs` | im Browser mit nachgebildeten Node-Modulen | 172 bestanden, Syntaxprüfung ausgenommen |
 | `tests/run-logic.mjs` | ebenso | 41 bestanden |
 
-Nicht durchgeführt: Safari/iOS und installierte App, Wirkung gegen die Unschärfe, `tests/run-browser.mjs` (Node.js und Playwright fehlen),
-Service Worker, Offline-Betrieb und Update von 0.3.0 auf 0.3.1 (im eingebetteten Browser ließ sich der Service Worker nicht registrieren).
+Nicht durchgeführt: iPad, `tests/run-browser.mjs` (Node.js und Playwright fehlen), Service Worker und Offline-Betrieb am PC (im
+eingebetteten Browser ließ sich der Service Worker nicht registrieren). Nicht eigens festgehalten: Offline-Betrieb und Ablauf des Updates auf dem iPhone.
 
 ---
 # Testbericht Version 0.3.0 (Phase 1b, Optik und mobile Bedienung)

@@ -1,9 +1,9 @@
 # Änderungen
 
-## 0.3.1 – Versuch gegen die iOS-Unschärfe am oberen Rand (2026-12-22)
+## 0.3.1 – Korrektur gegen die iOS-Unschärfe am oberen Rand (2026-12-22)
 
 - Neu: 11 px hoher, vollständig durchsichtiger und nicht antippbarer Streifen am oberen Rand (`.ios-top-strip` in `css/layout.css`, ein Element in `index.html`). Nur in der installierten App auf iPhone und iPad im Hochformat. Er verdeckt nichts, auch nicht beim Scrollen: Die Hintergrundfarbe ist nur angegeben und wird wegen `background-clip: text` nicht gezeichnet.
-- Anlass: In der App vom Home-Bildschirm (iOS 27.2.1) ist die Schrift oben leicht unscharf, in Safari nicht. Wahrscheinliche Ursache ist ein Effekt von iOS. Ob der Streifen hilft, ist auf dem iPhone noch nicht geprüft.
+- Anlass: In der App vom Home-Bildschirm (iOS 27.2.1) ist die Schrift oben leicht unscharf, in Safari nicht. Wahrscheinliche Ursache ist ein Effekt von iOS. Test auf dem iPhone am 2026-12-22 erfolgreich: Mit dem Streifen ist die Schrift oben scharf.
 - Unverändert: Safari, PC, Querformat, untere Menüleiste, Abstände und Safe Areas, Spiellogik, Checkout-Hilfe.
 - Entfernen: den markierten Block in `css/layout.css` und das Element in `index.html` löschen, Version erhöhen.
 
