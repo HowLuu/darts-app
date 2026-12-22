@@ -1,5 +1,5 @@
 /*
- * Statische Tests für Phase 1. Brauchen nur Node.js (kein Browser, keine Pakete).
+ * Statische Tests. Brauchen nur Node.js (kein Browser, keine Pakete).
  * Aufruf im Projektordner:  node tests/run-static.mjs
  *
  * Geprüft wird: Dateien und Verweise, Service-Worker-Dateiliste, Manifest und Icons,
@@ -31,8 +31,10 @@ function check(name, fn) {
 function assert(cond, msg) {
   if (!cond) throw new Error(msg);
 }
+/** Alle Dateien des Projekts, ohne Git-Verwaltung, GitHub-Ablauf und Testprogramme. */
+const SKIP = ['.git', '.github', 'node_modules'];
 function walk(dir) {
-  return readdirSync(dir).flatMap((name) => {
+  return readdirSync(dir).filter((name) => !SKIP.includes(name)).flatMap((name) => {
     const full = join(dir, name);
     return statSync(full).isDirectory() ? walk(full) : [full];
   });

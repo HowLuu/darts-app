@@ -20,7 +20,7 @@
 </style>
 </head>
 <body>
-<h1>Tests der Spiellogik</h1>
+<h1>Tests der Darts-App</h1>
 <p id="summary" role="status">Tests laufen …</p>
 <div id="list"></div>
 <script type="module">
@@ -87,6 +87,7 @@
   const started = performance.now();
   try {
     const { runAll, setReader } = await import('./core/all.js');
+    await import('./ui/all.js');
     setReader(readText);
     await runAll(show);
     await runLogic();

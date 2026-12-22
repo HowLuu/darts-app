@@ -1,11 +1,13 @@
 /*
- * Browser-Tests für Phase 1 und 1b (nur für die Entwicklung; die App selbst braucht das nicht).
- * Voraussetzungen: Node.js, Playwright (npm i playwright) und ein installierter Chrome.
- * Aufruf im Projektordner:  node tests/run-browser.mjs
+ * Browser-Tests der ganzen App (nur für die Entwicklung; die App selbst braucht das nicht).
+ * Laufen automatisch bei GitHub in Chromium und WebKit: .github/workflows/tests.yml
+ * Von Hand: Node.js, Python 3 und Playwright (npm i playwright), dann  node tests/run-browser.mjs
+ *   BROWSER=chromium oder webkit nimmt den Browser von Playwright; ohne Angabe wird ein installierter Chrome benutzt.
  *   Optional: CHROME_PATH=... für einen anderen Chrome, SHOTS=ordner für Bildschirmfotos.
  *
- * Was NICHT geprüft werden kann: iOS-Safari (WebKit), Safe Areas (Notch), echte Touch-Bedienung,
- * Installation auf dem Home-Bildschirm. Das folgt in Phase 7 auf dem iPhone/iPad.
+ * WebKit von Playwright ist näher an Safari als Chrome, ersetzt aber kein iPhone. NICHT geprüft werden iOS-Safari,
+ * Safe Areas (Notch), echte Touch-Bedienung und die Installation auf dem Home-Bildschirm.
+ * Service Worker, Offline-Betrieb und Update-Ablauf laufen nur in Chromium (Abschnitte C und D).
  */
 import { spawn } from 'node:child_process';
 import { cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
@@ -16,14 +18,17 @@ import { fileURLToPath } from 'node:url';
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const require = createRequire(import.meta.url);
-let chromium;
+let playwright;
 try {
-  ({ chromium } = require('playwright'));
+  playwright = require('playwright');
 } catch {
-  ({ chromium } = require('/opt/npm-tools/node_modules/playwright'));
+  playwright = require('/opt/npm-tools/node_modules/playwright');
 }
 
-const CHROME = process.env.CHROME_PATH || ['/usr/bin/google-chrome', 'C:/Program Files/Google/Chrome/Application/chrome.exe'].find(existsSync);
+const BROWSER = process.env.BROWSER || 'chromium';
+if (!['chromium', 'webkit'].includes(BROWSER)) throw new Error(`Unbekannter Browser: ${BROWSER}`);
+const isChromium = BROWSER === 'chromium';
+const CHROME = process.env.CHROME_PATH || (process.env.BROWSER ? undefined : ['/usr/bin/google-chrome', 'C:/Program Files/Google/Chrome/Application/chrome.exe'].find(existsSync));
 const SHOTS = process.env.SHOTS || '';
 if (SHOTS) mkdirSync(SHOTS, { recursive: true });
 
@@ -63,7 +68,8 @@ const APP_VERSION = readFileSync(join(ROOT, 'version.js'), 'utf8').match(/versio
 const PORT = 8765;
 const BASE = `http://localhost:${PORT}/`;
 const server = await startServer(ROOT, PORT);
-const browser = await chromium.launch({ executablePath: CHROME, args: ['--no-sandbox'] });
+const browser = await playwright[BROWSER].launch(isChromium ? { executablePath: CHROME, args: ['--no-sandbox'] } : {});
+console.log(`Browser: ${BROWSER} ${browser.version()}`);
 
 const problems = []; // Konsolenfehler, Seitenfehler, fehlgeschlagene Anfragen
 function watch(page, label) {
@@ -82,6 +88,24 @@ const ROUTES = [
 ];
 
 try {
+  // ============================================================ T. Testseite
+  console.log('\nT. Testseite (tests/index.html): Spiellogik und Oberfläche');
+  {
+    const ctx = await browser.newContext({ viewport: { width: 1440, height: 1200 } });
+    const page = await ctx.newPage();
+    await page.goto(`${BASE}tests/index.html`);
+    await page.waitForFunction(() => globalThis.TEST_RESULTS, null, { timeout: 180000 });
+    const results = await page.evaluate(() => globalThis.TEST_RESULTS);
+    await check('Testseite ist vollständig gelaufen (Spiellogik, Oberfläche, bestehende Prüfungen)', async () => {
+      assert(results.length >= 150, `nur ${results.length} Prüfungen`);
+      assert(results.some((r) => r.suite.startsWith('Oberfläche')), 'Oberflächentests fehlen');
+    });
+    for (const r of results) {
+      await check(`${r.suite}: ${r.name}`, async () => assert(r.ok, r.message));
+    }
+    await ctx.close();
+  }
+
   // ============================================================ A. Navigation (Desktop)
   console.log('\nA. Navigation und Seiten (Desktop 1440x900)');
   {
@@ -358,8 +382,8 @@ try {
   }
 
   // ============================================================ C. PWA
-  console.log('\nC. PWA: Manifest, Installierbarkeit, Service Worker, Offline');
-  {
+  console.log(`\nC. PWA: Manifest, Installierbarkeit, Service Worker, Offline${isChromium ? '' : ' – nur in Chromium, übersprungen'}`);
+  if (isChromium) {
     const ctx = await browser.newContext({ viewport: { width: 1280, height: 800 } });
     const page = await ctx.newPage();
     watch(page, 'C');
@@ -434,10 +458,10 @@ try {
   }
 
   // ============================================================ D. Update-Ablauf
-  console.log('\nD. Update-Ablauf (neue Version erscheint, wird angeboten und übernommen)');
-  {
+  console.log(`\nD. Update-Ablauf (neue Version erscheint, wird angeboten und übernommen)${isChromium ? '' : ' – nur in Chromium, übersprungen'}`);
+  if (isChromium) {
     const tmp = mkdtempSync(join(tmpdir(), 'darts-update-'));
-    cpSync(ROOT, tmp, { recursive: true, filter: (src) => !src.includes('node_modules') });
+    cpSync(ROOT, tmp, { recursive: true, filter: (src) => !/[\\/](node_modules|\.git)([\\/]|$)/.test(src) });
     const updPort = 8766;
     const updServer = await startServer(tmp, updPort);
     const url = `http://localhost:${updPort}/`;

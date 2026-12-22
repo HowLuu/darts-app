@@ -1,0 +1,124 @@
+/*
+ * Bedient die echte App in einem Rahmen mit fester Größe (nur im Browser, tests/index.html).
+ * Der Rahmen stellt nur die Fenstergröße nach, kein iPhone: keine Safe Areas, keine Touch-Bedienung, kein Safari.
+ */
+
+const FRAME_URL = new URL('./frame.html', import.meta.url).href;
+const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
+
+export async function waitFor(condition, what, timeout = 5000) {
+  const end = performance.now() + timeout;
+  for (;;) {
+    const value = condition();
+    if (value) return value;
+    if (performance.now() > end) throw new Error(`Zeit abgelaufen: ${what}`);
+    await sleep(5);
+  }
+}
+
+/** Öffnet die App, führt fn aus und räumt auf. Fehler in der App lassen den Test scheitern. */
+export async function withApp({ width = 390, height = 844, hash = '#/start' }, fn) {
+  const frame = document.createElement('iframe');
+  frame.title = 'App im Test';
+  // Sichtbar für den Browser (sonst bremst er den Rahmen), aber nicht für dich
+  frame.style.cssText = `position:fixed;top:0;left:0;width:${width}px;height:${height}px;border:0;opacity:0;pointer-events:none`;
+  frame.src = FRAME_URL + hash;
+  document.body.append(frame);
+  const errors = [];
+  try {
+    await waitFor(() => frame.contentDocument?.querySelector('#main [data-page-title]'), 'App startet');
+    const win = frame.contentWindow;
+    win.addEventListener('error', (e) => errors.push(e.message));
+    win.addEventListener('unhandledrejection', (e) => errors.push(String(e.reason)));
+    const consoleError = win.console.error;
+    win.console.error = (...args) => {
+      errors.push(args.map(String).join(' '));
+      consoleError.apply(win.console, args);
+    };
+    const style = win.document.createElement('style');
+    style.textContent = '*, *::before, *::after { animation: none !important; transition: none !important; }';
+    win.document.head.append(style);
+
+    await fn(createApp(win));
+    if (errors.length) throw new Error(`Fehler in der App: ${errors.slice(0, 3).join(' | ')}`);
+  } finally {
+    frame.remove();
+  }
+}
+
+function createApp(win) {
+  const doc = win.document;
+  const all = (selector) => [...doc.querySelectorAll(selector)];
+  const one = (selector) => {
+    const el = doc.querySelector(selector);
+    if (!el) throw new Error(`Nicht gefunden: ${selector}`);
+    return el;
+  };
+  const text = (el) => el.innerText.replace(/\s+/g, ' ').trim();
+
+  const app = {
+    win,
+    doc,
+    all,
+    one,
+    text: (selector) => text(one(selector)),
+    texts: (selector) => all(selector).map(text),
+    visible: (selector) => all(selector).some((el) => el.getClientRects().length > 0),
+    click: (selector) => one(selector).click(),
+    /** Klickt das Bedienelement mit genau dieser Beschriftung (oder passend zu einem Muster). */
+    press(label) {
+      const match = (el) => (label instanceof RegExp ? label.test(text(el)) : text(el) === label);
+      const el = all('a, button').find((e) => match(e) && e.getClientRects().length > 0);
+      if (!el) throw new Error(`Keine Taste „${label}“`);
+      el.click();
+    },
+    /** Wartet nach action auf den Aufbau der Seite route. */
+    async navigate(route, action) {
+      const before = doc.querySelector('#main').firstElementChild;
+      action();
+      await waitFor(() => doc.body.dataset.route === route && doc.querySelector('#main').firstElementChild !== before, `Seite ${route}`);
+    },
+    go: (hash) => app.navigate(hash.split('/')[1], () => (win.location.hash = hash)),
+  };
+  return app;
+}
+
+/** Öffnet ein neues Spiel. Einzige Stelle, die weiß, wie die App ein Spiel startet. */
+export const startGame = (app, { start = 501, players = 2, first = 0 } = {}) => app.go(`#/spiel/${start}/${players}/${first}`);
+
+/** Bedienung und Anzeige des Spielbildschirms. */
+export function gameOf(app) {
+  const card = (i) => `.pcard[data-player="${i}"]`;
+  const game = {
+    /** Tippt Darts so ein wie ein Spieler: Trefferart wählen, dann die Zahl. Nie über die Schnellwahl. */
+    tap(codes) {
+      for (const code of codes.split(' ')) {
+        if (code === 'MISS') app.click('.key--miss');
+        else if (code === 'BULL') app.click('[data-key="bull"]');
+        else if (code === 'BULLSEYE') app.click('[data-key="bullseye"]');
+        else {
+          if (code[0] !== 'S') game.mult({ D: 2, T: 3 }[code[0]]);
+          app.click(`.key--num[data-num="${code.slice(1)}"]`);
+        }
+      }
+    },
+    mult: (m) => app.click(`.key--mult[data-mult="${m}"]`),
+    undo: (times = 1) => {
+      for (let i = 0; i < times; i++) app.click('.key--undo');
+    },
+    selectedMult: () => app.text('.key--mult[aria-checked="true"]'),
+    numbers: () => app.texts('.key--num'),
+    quick: () => app.texts('.pad__row:first-child .key'),
+    rests: () => app.texts('.pcard__rest'),
+    slots: () => app.texts('.turn__slot strong'),
+    sum: () => app.text('.turn__sum strong'),
+    active: () => app.all('.pcard--active').map((el) => Number(el.dataset.player)),
+    last: (i) => ({ darts: app.texts(`${card(i)} .dchip`), sum: app.text(`${card(i)} [data-last-sum]`) }),
+    meta: (i) => app.one(`${card(i)} .pcard__meta`).textContent,
+    status: () => app.text('.game__status'),
+    route: () => app.texts('.checkout__step'),
+    checkoutShown: () => app.all('.checkout--on').length === 1,
+    locked: () => app.all('.game .key:not(.key--undo)').every((k) => k.disabled),
+  };
+  return game;
+}

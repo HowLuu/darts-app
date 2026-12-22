@@ -1,0 +1,23 @@
+<!doctype html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<title>Darts – Testrahmen</title>
+<!--
+  Lädt die echte App (index.html) in den Rahmen der Oberflächentests, aber ohne Service Worker.
+  Sonst würden die Tests nach dem ersten Lauf die gespeicherte statt der aktuellen Fassung prüfen.
+-->
+<script>
+  delete Navigator.prototype.serviceWorker;
+  const request = new XMLHttpRequest();
+  request.open('GET', '../../index.html', false);
+  request.send();
+  // Verweise zeigen vom Ordner tests/ui aus; Sprungmarken (#main) bleiben, wie sie sind
+  const html = request.responseText.replace(/(href|src)="(?!#|https?:|data:)/g, '$1="../../');
+  document.open();
+  document.write(html);
+  document.close();
+</script>
+</head>
+<body></body>
+</html>

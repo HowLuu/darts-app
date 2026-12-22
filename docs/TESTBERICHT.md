@@ -1,3 +1,20 @@
+# Testbericht Phase 3, Schritt 1 (Testgrundlage, App unverändert 0.4.0)
+
+Stand: 2026-12-22. Getestet am Windows-PC im eingebetteten Browser (Chromium). **Kein Test auf iPhone oder iPad, keiner in Safari oder WebKit.**
+
+| Test | Ergebnis |
+|---|---|
+| Testseite: 94 Spiellogik, 26 Oberfläche (neu), 41 bestehende Prüfungen | 161 bestanden, 0 fehlgeschlagen |
+| Gegenprobe: vier absichtliche Layout- und Farbfehler, nur im Testrahmen eingespielt | alle vier erkannt |
+| `tests/run-static.mjs` mit nachgebildeten Node-Modulen | 172 bestanden; die Syntaxprüfung braucht Node und war wirkungslos |
+| `tests/run-browser.mjs` mit nachgebildeter Playwright-Bedienung, ohne Abschnitte T (Testseite), C (PWA, Offline) und D (Update) | 136 bestanden, 8 ohne Aussage (siehe unten) |
+
+Die 8: Zwei Prüfungen brauchen eine echte Tastatur. Bei sechs stand die Animation still, weil der eingebettete Browser keine Bilder zeichnete.
+Mit beendeter Animation stimmten der seitliche Überlauf (nachgeprüft bei 390 px) und die kleine Titelleiste.
+
+Nicht durchgeführt: der GitHub-Ablauf (`.github/workflows/tests.yml`), alle Skripte in echtem Node, Playwright, WebKit, Offline-Betrieb und Update-Ablauf.
+
+---
 # Testbericht Version 0.4.0 (Phase 2, Spiellogik und Datenkern)
 
 Stand: 2026-12-22. Getestet am Windows-PC. **Kein Test auf einem iPhone oder iPad und keiner in Safari.** Nichts ist veröffentlicht.

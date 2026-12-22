@@ -22,7 +22,7 @@ Wichtig: Über das WLAN gibt es **keinen Offline-Betrieb** (dafür braucht Safar
 
 ## So prüfst du Phase 2 (ca. 1 Minute, am PC)
 
-**Doppelklick auf `start-tests.bat`.** Der Browser öffnet eine Testseite, oben steht „135 bestanden, 0 fehlgeschlagen“.
+**Doppelklick auf `start-tests.bat`.** Der Browser öffnet eine Testseite, oben steht nach etwa 20 Sekunden „161 bestanden, 0 fehlgeschlagen“.
 Das schwarze Fenster danach schließen.
 
 ## So prüfst du die Oberfläche aus Phase 1b (ca. 10 Minuten, am besten auf dem iPhone)
@@ -72,8 +72,9 @@ js/data/                         leer, für die Speicherung (Phase 4)
 js/pwa/     Service-Worker-Anbindung
 assets/icons/                    App-Icons
 tools/      serve.py (lokaler Server, --lan für iPhone), serve.ps1, make_icons.py
-tests/      index.html (Testseite im Browser), core/ (Tests der Spiellogik), run-core.mjs, run-static.mjs, run-logic.mjs (nur Node),
-            run-browser.mjs (Node + Playwright + Chrome)
+tests/      index.html (Testseite im Browser), core/ (Tests der Spiellogik), ui/ (Tests der Oberfläche),
+            run-core.mjs, run-static.mjs, run-logic.mjs (nur Node), run-browser.mjs (Node + Python + Playwright)
+.github/    workflows/tests.yml – automatische Tests bei GitHub in Chromium und WebKit
 docs/       CHANGELOG.md, TESTBERICHT.md
 ```
 
@@ -85,6 +86,8 @@ Hast du Version 0.1.0 schon im Browser geöffnet, erscheint beim nächsten Öffn
 
 ## Tests (optional, nur für die Entwicklung)
 
-Ohne Zusatzprogramme: `start-tests.bat` (Spiellogik und bestehende Logik-Prüfungen im Browser).
+Ohne Zusatzprogramme: `start-tests.bat` (Spiellogik, Oberfläche und bestehende Logik-Prüfungen im Browser).
+
+Bei GitHub: nach jedem Push automatisch (Reiter „Actions“). WebKit ersetzt keinen Test auf dem iPhone.
 
 Mit Node: `node tests/run-core.mjs`, `node tests/run-static.mjs`, `node tests/run-logic.mjs` und `node tests/run-browser.mjs` (braucht Playwright und Chrome).

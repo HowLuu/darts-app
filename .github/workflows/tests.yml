@@ -1,0 +1,52 @@
+# Automatische Tests bei jedem Push, in Chromium und WebKit. Veröffentlicht nichts und ändert nichts im Repository.
+# Vor einer Veröffentlichung muss der Lauf auf dem eigenen Zweig bestanden sein, erst danach folgt main.
+name: Tests
+
+on:
+  push:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  tests:
+    name: ${{ matrix.browser }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        browser: [chromium, webkit]
+    steps:
+      # Windows-Zeilenenden wie auf dem PC; die Startskripte (.bat) werden darauf geprüft
+      - run: git config --global core.autocrlf true
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          package-manager-cache: false
+
+      - name: Spiellogik
+        run: node tests/run-core.mjs
+      - name: Bestehende Logik-Prüfungen
+        if: ${{ !cancelled() }}
+        run: node tests/run-logic.mjs
+      - name: Statische Prüfungen
+        if: ${{ !cancelled() }}
+        run: node tests/run-static.mjs
+
+      # Playwright gibt es nur hier für die Tests; die App selbst bleibt ohne Bibliotheken
+      - name: Browser einrichten
+        id: browser
+        if: ${{ !cancelled() }}
+        run: |
+          npm install --no-save --no-package-lock playwright@1.66.1
+          npx playwright install --with-deps ${{ matrix.browser }}
+      - name: Oberfläche
+        if: ${{ !cancelled() && steps.browser.outcome == 'success' }}
+        run: node tests/run-browser.mjs
+        env:
+          BROWSER: ${{ matrix.browser }}
