@@ -96,6 +96,12 @@ const browser = await playwright[BROWSER].launch(isChromium ? { executablePath: 
 console.log(`Browser: ${BROWSER} ${browser.version()}`);
 
 const problems = []; // Konsolenfehler, Seitenfehler, fehlgeschlagene Anfragen
+/** Startet über „Neues Spiel“ ein Spiel mit den vorausgewählten Einstellungen (501, zwei Spieler, Best of 3). */
+async function openGame(page) {
+  await page.goto(`${BASE}#/spielen`);
+  await page.getByRole('link', { name: /Spiel starten/ }).click();
+  await page.waitForSelector('.game .key--num');
+}
 function watch(page, label) {
   page.on('console', (m) => ['error', 'warning'].includes(m.type()) && problems.push(`${label} console.${m.type()}: ${m.text()}`));
   page.on('pageerror', (e) => problems.push(`${label} pageerror: ${e.message}`));
@@ -556,10 +562,11 @@ try {
     await ctx.close();
   }
 
-  // ============================================================ G. Spielbildschirm (Vorschau)
+  // ============================================================ G. Spielbildschirm
   console.log('\nG. Spielbildschirm: Layout ohne Scrollen auf allen Geräten');
   const GAME_VPS = [
     { name: 'iPhone 390x844', w: 390, h: 844, mobile: true, minKey: 44 },
+    { name: 'iPhone SE alt 320x568', w: 320, h: 568, mobile: true, minKey: 36 },
     { name: 'iPhone SE 375x667', w: 375, h: 667, mobile: true, minKey: 44 },
     { name: 'iPhone 15 in Safari 393x659', w: 393, h: 659, mobile: true, minKey: 44 },
     { name: 'iPhone SE in Safari 375x547', w: 375, h: 547, mobile: true, minKey: 36 },
@@ -574,7 +581,7 @@ try {
     const ctx = await browser.newContext({ viewport: { width: vp.w, height: vp.h }, deviceScaleFactor: vp.mobile ? 2 : 1, isMobile: vp.mobile, hasTouch: vp.mobile });
     const page = await ctx.newPage();
     watch(page, `G ${vp.name}`);
-    await page.goto(`${BASE}#/spiel/501/2/0`);
+    await openGame(page);
     await page.waitForSelector('.game .key--num');
     await page.waitForTimeout(150);
     await check(`${vp.name}: Vollbild ohne Navigation, kein Scrollen, alle Tasten sichtbar und ≥ ${vp.minKey} px`, async () => {
@@ -648,7 +655,7 @@ try {
     };
     const undo = () => page.locator('.key--undo').click();
 
-    await page.goto(`${BASE}#/spiel/501/2/0`);
+    await openGame(page);
     await page.waitForSelector('.key--num');
 
     await check('Start: Single ist ausgewählt, Zahlentasten zeigen S1–S20', async () => {
@@ -721,7 +728,7 @@ try {
       eq(await page.locator('.checkout--on').count(), 0, 'bei 501');
       await tap('T20', 'T20', 'T20', 'MISS', 'MISS', 'MISS', 'T20', 'T20', 'T20', 'MISS', 'MISS', 'MISS');
       eq(await rests(), ['141', '501'], 'Rest');
-      eq(await page.locator('.checkout__step').allInnerTexts(), ['T20', 'T19', 'D12'], 'Weg');
+      eq(await page.locator('.checkout__step').allInnerTexts(), ['T17', 'T18', 'D18'], 'Weg');
       const bg = await page.locator('.checkout').evaluate((e) => getComputedStyle(e).backgroundColor);
       eq(bg, 'rgb(253, 238, 221)', 'orange Hinterlegung');
       const fg = await page.locator('.checkout__step').first().evaluate((e) => getComputedStyle(e).color);
@@ -756,9 +763,15 @@ try {
       eq(await rests(), ['0', '501'], 'Rest');
       eq(await lastOf(0), { darts: ['S20', 'D20'], sum: '60' }, 'nur zwei Darts');
     });
-    await check('"Neu" startet das Leg neu', async () => {
+    await check('"Neu" fragt nach: Abbrechen ändert nichts, "Neu starten" beginnt neu', async () => {
       await page.getByRole('button', { name: 'Neu', exact: true }).click();
+      eq(await rests(), ['0', '501'], 'Rest während der Abfrage');
+      await page.getByRole('button', { name: 'Abbrechen' }).click();
+      eq([await rests(), await page.locator('.pad__ask').count()], [['0', '501'], 0], 'nach Abbrechen');
+      await page.getByRole('button', { name: 'Neu', exact: true }).click();
+      await page.getByRole('button', { name: 'Neu starten' }).click();
       eq(await rests(), ['501', '501'], 'Rest');
+      eq(await page.locator('.game__title').innerText(), '501 · Best of 3', 'Einstellungen');
       eq(await page.locator('.dchip').count(), 0, 'keine letzte Aufnahme');
     });
     await check('"Beenden" führt zurück zu "Spielen", die Tab-Leiste ist wieder da', async () => {
@@ -800,7 +813,7 @@ try {
       eq(await page.locator('.qp-preview button').allInnerTexts(), ['T18', 'Bullseye', 'D20', 'T19'], 'nach Tausch');
     });
     await check('Neue Schnellwahl erscheint im Spielbildschirm und erfasst den richtigen Dart', async () => {
-      await page.goto(`${BASE}#/spiel/501/2/0`); // gleiche Sitzung (Hash-Wechsel, kein Neuladen)
+      await openGame(page); // gleiche Sitzung (Hash-Wechsel, kein Neuladen)
       await page.waitForSelector('.game .key--quick');
       eq(await page.locator('.pad__row').first().locator('.key').allInnerTexts(), ['T18', '50', 'D20', 'T19', 'Miss'], 'Schnellwahl im Spiel');
       await page.locator('.key--quick').nth(1).click();
@@ -827,7 +840,7 @@ try {
       await page.waitForSelector('.game .pcard');
       eq(await page.locator('.pcard').count(), 1, 'Spieler');
       eq(await page.locator('.pcard__rest').innerText(), '301', 'Rest');
-      eq(await page.locator('.game__title').innerText(), '301 · Vorschau', 'Titel');
+      eq(await page.locator('.game__title').innerText(), '301 · 3 Legs', 'Titel');
     });
     await check('Spiel einrichten: 2 Spieler, Gast beginnt → Gast ist aktiv', async () => {
       await page.evaluate(() => (location.hash = '#/spielen'));
@@ -886,7 +899,7 @@ try {
       for (const id of ['green', 'dark', 'blue', 'red']) {
         await page.evaluate(() => (location.hash = '#/erscheinungsbild'));
         await page.locator(`[data-theme-id="${id}"]`).click();
-        await page.evaluate(() => (location.hash = '#/spiel/501/2/0'));
+        await openGame(page);
         await page.waitForSelector('.pcard--active[data-player="0"]');
         const bg = await activeBg();
         seen.add(bg);

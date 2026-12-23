@@ -25,17 +25,25 @@ export function createMatchStore(env = defaultEnv) {
     return event;
   }
 
+  /**
+   * Neues Spiel, ersetzt das bisherige. Ungültige Einstellungen lösen im Kern einen Fehler aus; das bisherige Spiel bleibt.
+   * @param {{players: number, startScore?: number, format: {type: string, legs: number}, first?: number}} options
+   *   first: Index des Spielers mit dem ersten Anwurf
+   */
+  function start({ players, startScore, format, first = 0 }) {
+    const playerIds = PLAYER_IDS.slice(0, players);
+    // Unbekannter Index: als Text weitergeben, damit der Kern ablehnt und nicht still Spieler 1 beginnt
+    match = createMatch({ playerIds, startScore, format, firstPlayerId: playerIds[first] ?? String(first) }, env);
+    return { type: 'started' };
+  }
+
   return {
-    /**
-     * Neues Spiel, ersetzt das bisherige. Ungültige Einstellungen lösen im Kern einen Fehler aus; das bisherige Spiel bleibt.
-     * @param {{players: number, startScore?: number, format: {type: string, legs: number}, first?: number}} options
-     *   first: Index des Spielers mit dem ersten Anwurf
-     */
-    start({ players, startScore, format, first = 0 }) {
-      const playerIds = PLAYER_IDS.slice(0, players);
-      // Unbekannter Index: als Text weitergeben, damit der Kern ablehnt und nicht still Spieler 1 beginnt
-      match = createMatch({ playerIds, startScore, format, firstPlayerId: playerIds[first] ?? String(first) }, env);
-      return { type: 'started' };
+    start,
+    /** Neues Spiel mit den Einstellungen des bisherigen. Es beginnt derselbe Spieler wie zuvor. */
+    restart() {
+      if (!match) return { type: 'rejected', reason: 'noMatch' };
+      const { players, settings } = match.session;
+      return start({ players: players.length, startScore: settings.startScore, format: { ...settings.format }, first: PLAYER_IDS.indexOf(settings.firstPlayerId) });
     },
     /** Erfasst nur den geworfenen Dart, nie ein Ziel. */
     throwDart: (code) => run((state) => throwDart(state, code, {}, env)),

@@ -3,8 +3,8 @@
 Persönliche Darts-App (Dartszähler, Training, Statistik). Läuft im Browser, ohne Server und ohne Cloud.
 **Stand: Version 0.4.0 – Phase 2 (Spiellogik).** Die App ist auf das iPhone ausgerichtet und hat vier Erscheinungsbilder.
 Die Spiellogik (Regeln, Best of, Feste Legs, Rückgängig, Korrektur, Checkout-Tabelle, Statistik) ist fertig und getestet. „Neues Spiel“
-übergibt ihr die Auswahl, der Spielbildschirm benutzt sie noch nicht. Er bleibt bis Phase 3 eine **bedienbare Vorschau** mit eigener, einfacher
-Rechenlogik und speichert nichts. Konzept: Version 1.0 mit Ergänzung „Mobile First“.
+und der Spielbildschirm benutzen sie (Phase 3, in Arbeit). Zurzeit endet ein Spiel nach dem ersten Leg, und es wird noch nichts gespeichert:
+Beim Neuladen geht das laufende Spiel verloren. Konzept: Version 1.0 mit Ergänzung „Mobile First“.
 
 ## App starten
 
@@ -22,7 +22,7 @@ Wichtig: Über das WLAN gibt es **keinen Offline-Betrieb** (dafür braucht Safar
 
 ## So prüfst du Phase 2 (ca. 1 Minute, am PC)
 
-**Doppelklick auf `start-tests.bat`.** Der Browser öffnet eine Testseite, oben steht nach etwa 20 Sekunden „202 bestanden, 0 fehlgeschlagen“.
+**Doppelklick auf `start-tests.bat`.** Der Browser öffnet eine Testseite, oben steht nach etwa 20 Sekunden „216 bestanden, 0 fehlgeschlagen“.
 Das schwarze Fenster danach schließen.
 
 ## So prüfst du die Oberfläche aus Phase 1b (ca. 10 Minuten, am besten auf dem iPhone)
@@ -35,7 +35,7 @@ Navigation und Design
 
 Spiel einrichten
 - [ ] Spielen: 301/501, Solo/2 Spieler, Best of (1, 3, 5, 7) oder Leg-Anzahl (1 bis 10), erster Anwurf. Bei Solo gibt es nur die Leg-Anzahl.
-- [ ] „Spiel starten“ öffnet den Spielbildschirm. Er ist noch eine Vorschau und zählt nur ein Leg.
+- [ ] „Spiel starten“ öffnet den Spielbildschirm mit deinen Einstellungen im Titel, z. B. „501 · Best of 3“.
 
 Spielbildschirm (ohne Tab-Leiste, nichts scrollt)
 - [ ] Zahlentasten zeigen S1–S20. Triple antippen → sofort T1–T20. Nach einem Dart springt die Auswahl auf Single zurück (S1–S20).
@@ -45,7 +45,9 @@ Spielbildschirm (ohne Tab-Leiste, nichts scrollt)
 - [ ] Rückgängig: erst die Darts der laufenden Aufnahme, dann die vorige Aufnahme – auch über den Spielerwechsel hinweg.
 - [ ] Ab Rest 170 erscheint der Checkout-Weg in Orange.
 - [ ] Bust (z. B. überwerfen): Darts rot durchgestrichen, „Bust“, Rest bleibt.
-- [ ] Checkout: Rest zeigt **0** und „Leg gewonnen mit …“, keine negative Zahl.
+- [ ] Checkout: Rest zeigt **0** und „Leg gewonnen mit …“, keine negative Zahl. Die Tasten sind gesperrt, Rückgängig geht.
+- [ ] „Neu“ fragt nach. „Abbrechen“ ändert nichts, „Neu starten“ beginnt mit denselben Einstellungen.
+- [ ] „Beenden“ und dann im Browser zurück: Das Spiel steht noch genau so da.
 - [ ] iPhone quer: Anzeige links, Tasten rechts.
 
 Schnellwahl
@@ -62,12 +64,11 @@ index.html, version.js, manifest.webmanifest, service-worker.js, start.bat, star
 css/        Design-System (variables, base, layout, components, pages)
 js/app.js   Einstieg: Navigation, Seitenwechsel, Update-Hinweis
 js/config.js, js/texts/de.js     Einstellungen und alle deutschen Texte
-js/ui/      Bausteine (dom, icons, components, nav, router, segments) und pages/ (9 Seiten)
+js/ui/      Bausteine (dom, icons, components, nav, router, segments, match-text) und pages/ (9 Seiten)
 js/theme-boot.js, js/state/theme.js   Erscheinungsbild (dauerhaft gespeichert)
 js/state/   quickpicks.js – Schnellwahl-Einstellung (bis Phase 4 nur im Arbeitsspeicher)
             match-setup.js – Auswahl für ein neues Spiel, startet match.js, enthält den Schnellstart (siehe unten)
-            match.js – laufendes Spiel, ruft js/core/ auf; match-view.js – Anzeigewerte daraus (noch nicht im Spielbildschirm)
-js/preview/ x01-preview.js – VORLÄUFIGE Rechenlogik des Spielbildschirms (wird in Phase 3 ersetzt)
+            match.js – laufendes Spiel, ruft js/core/ auf; match-view.js – alle Anzeigewerte des Spielbildschirms
 js/core/    Spiellogik ohne Oberfläche und Speicherung:
             segments (Treffer), model (Datensätze), x01 (Regeln, Ablauf, Rückgängig), correction (Korrektur),
             checkout-table und checkout (Checkout-Hilfe), stats (Statistik und Kontrollsummen)
@@ -75,7 +76,8 @@ js/data/                         leer, für die Speicherung (Phase 4)
 js/pwa/     Service-Worker-Anbindung
 assets/icons/                    App-Icons
 tools/      serve.py (lokaler Server, --lan für iPhone), serve.ps1, make_icons.py
-tests/      index.html (Testseite im Browser), core/ (Spiellogik), state/ (Spielzustand), ui/ (Oberfläche),
+tests/      index.html (Testseite im Browser), core/ (Spiellogik), state/ (Spielzustand; x01-preview.js ist die
+            alte Vorschau-Rechnung, nur noch als Vergleich), ui/ (Oberfläche),
             run-core.mjs, run-static.mjs, run-logic.mjs (nur Node), run-browser.mjs (Node + Python + Playwright)
 .github/    workflows/tests.yml – automatische Tests bei GitHub in Chromium und WebKit
 docs/       CHANGELOG.md, TESTBERICHT.md
@@ -87,7 +89,7 @@ docs/       CHANGELOG.md, TESTBERICHT.md
 `matchSetup.startQuick()`. Um ihn wieder anzubieten:
 1. In `js/texts/de.js` einen Text für die Taste ergänzen.
 2. In `js/ui/pages/start.js` neben „Neues Spiel“ eine Taste mit der Adresse des Spielbildschirms einfügen
-   (zurzeit `#/spiel/501/2/0`) und bei ihrem Klick (`addEventListener`) `matchSetup.startQuick()` aufrufen.
+   (`#/spiel`) und bei ihrem Klick (`addEventListener`) `matchSetup.startQuick()` aufrufen.
 
 Andere Einstellungen: nur `QUICK_START` ändern. Dasselbe Objekt bestimmt auch die Vorauswahl von Startwert, Spielern, Formatart
 und erstem Anwurf auf „Neues Spiel“.

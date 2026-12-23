@@ -1,6 +1,6 @@
 /* Oberfläche: Seiten, Spiel einrichten, Schnellwahl. */
 import { eq, ok, suite, test } from '../core/harness.js';
-import { gameOf, withApp } from './app.js';
+import { gameOf, startGame, storeOf, withApp } from './app.js';
 
 const PAGES = [
   ['start', 'Darts'],
@@ -30,8 +30,6 @@ function press(app, control, option) {
   key.click();
 }
 const startLabel = (app) => app.text('.action-bar .btn');
-/** Spielzustand der App im Rahmen (eigene Fassung, unabhängig von der Testseite). */
-const storeOf = async (app) => (await app.win.eval(`import('${new URL('../../js/state/match.js', import.meta.url).href}')`)).matchStore;
 
 suite('Oberfläche: Seiten und Spiel einrichten', () => {
   test('Tab-Leiste führt zu allen fünf Seiten und markiert die aktive', () =>
@@ -90,7 +88,7 @@ suite('Oberfläche: Seiten und Spiel einrichten', () => {
       eq(startLabel(app), 'Spiel starten · 301 · 4 Legs');
     }));
 
-  test('Alle 76 gültigen Kombinationen über die Seite: angeboten, im Spielzustand richtig, Vorschau passt dazu', () =>
+  test('Alle 76 gültigen Kombinationen über die Seite: angeboten, im Spielzustand und auf dem Spielbildschirm richtig', () =>
     withApp({ hash: '#/spielen' }, async (app) => {
       const store = await storeOf(app);
       let count = 0;
@@ -113,7 +111,9 @@ suite('Oberfläche: Seiten und Spiel einrichten', () => {
                 const view = store.getView();
                 const format = { type: type === 'Best of' ? 'bestOf' : 'fixedLegs', legs: Number(legs) };
                 eq([view.startScore, view.players.length, view.format, view.activePlayerId], [Number(startScore), solo ? 1 : 2, format, `player-${first + 1}`], name);
-                eq([gameOf(app).rests(), gameOf(app).active()], [Array(solo ? 1 : 2).fill(startScore), [first]], `${name}: Vorschau`);
+                const title = `${startScore} · ${type === 'Best of' ? `Best of ${legs}` : `${legs} ${legs === '1' ? 'Leg' : 'Legs'}`}`;
+                eq([app.text('.game__title'), gameOf(app).rests(), gameOf(app).active()], [title, Array(solo ? 1 : 2).fill(startScore), [first]], `${name}: Spielbildschirm`);
+                eq([app.win.location.hash, gameOf(app).status()], ['#/spiel', first ? 'Gast beginnt.' : 'Du beginnst.'], `${name}: Adresse und Meldung`);
                 await app.go('#/spielen');
                 count++;
               }
@@ -124,7 +124,7 @@ suite('Oberfläche: Seiten und Spiel einrichten', () => {
       eq(count, 76, 'Kombinationen');
     }));
 
-  test('Zufall: Spielzustand und Vorschau haben denselben ersten Werfer, einmal ausgelost', () =>
+  test('Zufall: Spielzustand und Spielbildschirm haben denselben ersten Werfer, einmal ausgelost', () =>
     withApp({ hash: '#/spielen' }, async (app) => {
       const store = await storeOf(app);
       const original = app.win.Math.random;
@@ -177,7 +177,7 @@ suite('Oberfläche: Seiten und Spiel einrichten', () => {
   test('Geänderte Schnellwahl erscheint im Spiel und erfasst den richtigen Dart', () =>
     withApp({ hash: '#/schnellwahl' }, async (app) => {
       app.press('Bullseye (50)'); // ersetzt Taste 1
-      await app.go('#/spiel/501/2/0');
+      await startGame(app);
       const game = gameOf(app);
       eq(game.quick(), ['50', 'S20', 'T19', 'D20', 'Miss'], 'Schnellwahl');
       app.click('.key--quick');

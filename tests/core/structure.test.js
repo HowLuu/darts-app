@@ -1,4 +1,4 @@
-/* Trennung von Kern, Vorschau und Oberfläche. */
+/* Trennung von Kern, Spielzustand und Oberfläche. */
 import { eq, ok, readText, suite, test } from './harness.js';
 
 const CORE = ['segments', 'model', 'x01', 'correction', 'checkout-table', 'checkout', 'stats'].map((n) => `js/core/${n}.js`);
@@ -27,6 +27,19 @@ suite('Aufbau', () => {
       'js/state/match.js > ../core/x01.js',
       'js/ui/segments.js > ../core/segments.js',
     ]);
+  });
+  test('Keine App-Datei benutzt die alte Vorschau, sie wird nicht mehr ausgeliefert', async () => {
+    const list = await readText('service-worker.js');
+    ok(!list.includes('preview'), 'Vorschau in der Dateiliste');
+    const files = [...list.matchAll(/'\.\/([^']+\.(?:js|html))'/g)].map((m) => m[1]);
+    ok(files.length > 30, 'Dateiliste nicht gefunden');
+    for (const file of files) ok(!/x01-preview|js\/preview|parseGameParams/.test(await readText(file)), file);
+  });
+  test('Der Spielbildschirm enthält keine Spielregel und kennt nur den Spielzustand', async () => {
+    const source = code(await readText('js/ui/pages/spiel.js'));
+    const states = importsOf(source).filter((spec) => /state|core/.test(spec));
+    eq(states, ['../../state/match.js', '../../state/quickpicks.js']);
+    for (const rule of [/\b(170|180|301|501)\b/, /isDouble|parseSegment|suggestRoute|suggestCheckout/, /\.rest\s*[-+<>=]/, /getMatch/]) ok(!rule.test(source), `Regel im Spielbildschirm: ${rule}`);
   });
   test('Alle Dateien des Kerns sind für den Offline-Betrieb eingetragen', async () => {
     const list = await readText('service-worker.js');

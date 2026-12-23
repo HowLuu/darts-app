@@ -3,9 +3,12 @@
  * Alle Werte kommen aus dem Kern (replay, liveTotals, suggestRoute); hier werden sie nur zusammengestellt.
  */
 
-import { suggestRoute } from '../core/checkout.js';
+import { CHECKOUT_ENTRIES, suggestRoute } from '../core/checkout.js';
 import { liveTotals } from '../core/stats.js';
 import { replay, startNextLeg } from '../core/x01.js';
+
+/** Höchster Rest in der Checkout-Tabelle des Kerns. */
+const HIGHEST_CHECKOUT = Math.max(...CHECKOUT_ENTRIES.map((e) => e.rest));
 
 const segments = (turn) => turn.darts.map((d) => d.segmentKey);
 
@@ -31,6 +34,7 @@ function checkoutRoute(view) {
 
 /**
  * phase: playing, legFinished (wartet auf "Nächstes Leg") oder matchFinished.
+ * checkoutInRange: Checkout-Hilfe anzeigen. Ist checkout dabei leer, geht es mit den restlichen Darts nicht.
  * players[].average und .darts gelten für das Match, players[].leg für das aktuelle Leg (ungerundet, null ohne Darts).
  */
 export function buildMatchView(match) {
@@ -48,6 +52,7 @@ export function buildMatchView(match) {
     hasDarts: view.legs.some((l) => l.turns.length > 0),
     turn: { darts: view.currentTurn ? segments(view.currentTurn) : [], points: view.currentTurn?.points ?? 0 },
     checkout: checkoutRoute(view),
+    checkoutInRange: view.activePlayerId !== null && view.rests[view.activePlayerId] <= HIGHEST_CHECKOUT,
     players: players.map(({ playerId }) => {
       const { darts, average } = liveTotals(match, playerId);
       const leg = liveTotals(match, playerId, view.leg.id);

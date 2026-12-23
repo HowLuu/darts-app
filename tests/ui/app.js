@@ -83,8 +83,16 @@ function createApp(win) {
   return app;
 }
 
-/** Öffnet ein neues Spiel. Einzige Stelle, die weiß, wie die App ein Spiel startet. */
-export const startGame = (app, { start = 501, players = 2, first = 0 } = {}) => app.go(`#/spiel/${start}/${players}/${first}`);
+/** Spielzustand der App im Rahmen (eigene Fassung, unabhängig von der Testseite). */
+export const storeOf = async (app) => (await app.win.eval(`import('${new URL('../../js/state/match.js', import.meta.url).href}')`)).matchStore;
+
+/** Startet ein Spiel im Spielzustand und öffnet den Spielbildschirm. */
+export async function startGame(app, { start = 501, players = 2, first = 0, format = { type: 'fixedLegs', legs: 1 } } = {}) {
+  const store = await storeOf(app);
+  store.start({ startScore: start, players, first, format });
+  await app.go('#/spiel');
+  return store;
+}
 
 /** Bedienung und Anzeige des Spielbildschirms. */
 export function gameOf(app) {

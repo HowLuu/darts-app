@@ -1,9 +1,10 @@
-/* Neues Spiel einrichten. Bis Schritt 4 von Phase 3 führt "Spiel starten" in die Spielbildschirm-Vorschau. */
+/* Neues Spiel einrichten und starten. */
 
 import { FORMAT, matchSetup, PLAYER_COUNTS, RANDOM, START_SCORES } from '../../state/match-setup.js';
-import { fill, T } from '../../texts/de.js';
+import { T } from '../../texts/de.js';
 import { h } from '../dom.js';
 import { button, pageHeader, section, sectionFoot, segmented } from '../components.js';
+import { formatText, playerName } from '../match-text.js';
 
 export const title = T.spielen.navTitle;
 
@@ -54,23 +55,19 @@ export function render() {
   // ---------- Erster Anwurf ----------
   const firstSection = section(
     t.first,
-    control(t.first, [[0, 'Du'], [1, 'Gast'], [RANDOM, t.random]], first, matchSetup.setFirst),
+    control(t.first, [[0, playerName(0)], [1, playerName(1)], [RANDOM, t.random]], first, matchSetup.setFirst),
   );
 
   function refresh() {
     const setup = matchSetup.get();
     refreshFormat(setup);
     firstSection.hidden = setup.players === 1;
-    const { type, legs } = setup.format;
-    const formatText = type === FORMAT.bestOf ? `${t.bestOf} ${legs}` : fill(legs === 1 ? t.oneLeg : t.manyLegs, { n: legs });
-    startBtn.textContent = `${t.startButton} · ${setup.startScore} · ${formatText}`;
+    startBtn.textContent = `${t.startButton} · ${setup.startScore} · ${formatText(setup.format)}`;
   }
 
   startBtn.addEventListener('click', (event) => {
     try {
-      const game = matchSetup.start();
-      // Die Vorschau liest ihre Einstellungen bis Schritt 4 aus der Adresse
-      startBtn.setAttribute('href', `#/spiel/${game.startScore}/${game.players}/${game.first}`);
+      matchSetup.start(); // danach öffnet der Link den Spielbildschirm
     } catch (err) {
       event.preventDefault(); // vom Kern abgelehnt: auf der Seite bleiben
       console.error('Spiel konnte nicht gestartet werden:', err);
@@ -85,7 +82,7 @@ export function render() {
     section(t.players, control(t.players, PLAYER_COUNTS.map((n) => [n, playerNames[n]]), players, matchSetup.setPlayers)),
     formatSection,
     firstSection,
-    h('div', { class: 'action-bar' }, startBtn, h('p', { class: 'section__foot' }, t.previewNote)),
+    h('div', { class: 'action-bar' }, startBtn, h('p', { class: 'section__foot' }, t.stageNote)),
   );
   refresh();
   return page;

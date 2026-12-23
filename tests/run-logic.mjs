@@ -1,7 +1,7 @@
 /*
  * Logik-Tests für Phase 1b (nur Node, keine Zusatzprogramme):  node tests/run-logic.mjs
- * Geprüft werden Treffer-Kürzel, Schnellwahl-Speicher und die VORLÄUFIGE Rechenlogik der Spielbildschirm-Vorschau.
- * (Die endgültige Spiellogik mit eigenen Tests entsteht in Phase 2.)
+ * Geprüft werden Treffer-Kürzel, Schnellwahl-Speicher und die alte Rechenlogik der Vorschau (tests/state/x01-preview.js).
+ * Sie gehört nicht mehr zur App und dient nur noch als Vergleich. Die Spiellogik selbst prüft tests/run-core.mjs.
  */
 import { dirname, join } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
@@ -11,8 +11,7 @@ const load = (p) => import(pathToFileURL(join(ROOT, p)));
 
 const S = await load('js/ui/segments.js');
 const Q = await load('js/state/quickpicks.js');
-const X = await load('js/preview/x01-preview.js');
-const { parseGameParams } = await load('js/ui/pages/spiel.js');
+const X = await load('tests/state/x01-preview.js');
 
 let passed = 0;
 const failed = [];
@@ -243,12 +242,6 @@ check('Mit weniger Darts: 100 mit 1 Dart nicht möglich, mit 2 Darts T20 D20', (
   eq(X.suggestCheckout(100, 2), ['T20', 'D20']);
 });
 check('Außerhalb 2–170 kein Vorschlag (0, 1, 171, 501)', () => eq([0, 1, 171, 501].map((r) => X.suggestCheckout(r).length), [0, 0, 0, 0]));
-
-console.log('\nSpielbildschirm: Adresse auswerten');
-check('#/spiel/301/1/0 → 301, Solo', () => eq(parseGameParams(['301', '1', '0']), { start: 301, players: 1, first: 0 }));
-check('#/spiel/501/2/1 → 501, 2 Spieler, Gast beginnt', () => eq(parseGameParams(['501', '2', '1']), { start: 501, players: 2, first: 1 }));
-check('Ungültige Angaben → 501, 2 Spieler, Du beginnt', () => eq(parseGameParams(['999', 'x', '7']), { start: 501, players: 2, first: 0 }));
-check('Ohne Angaben → Standard', () => eq(parseGameParams([]), { start: 501, players: 2, first: 0 }));
 
 console.log(`\n${passed} Prüfungen bestanden, ${failed.length} fehlgeschlagen.`);
 if (failed.length) {

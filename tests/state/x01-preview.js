@@ -1,6 +1,9 @@
 /*
  * VORLÄUFIGE Rechenlogik für die Spielbildschirm-Vorschau (Phase 1b).
  *
+ * Seit Phase 3, Schritt 4 nicht mehr Teil der App. Unabhängiger Vergleich für tests/state/match.test.js und
+ * tests/run-logic.mjs, wird in Schritt 9 gelöscht. Der Rest der Datei ist unverändert.
+ *
  * Zweck: Bedienung, Anzeige und Rückgängig auf dem iPhone ausprobieren.
  * Diese Datei speichert nichts und kennt kein Best of. In Phase 2 entsteht die getestete
  * Spiellogik in js/core/; danach wird der Spielbildschirm daran angebunden und diese Datei entfernt.
@@ -10,7 +13,7 @@
  * Alle Funktionen sind rein: Sie verändern den übergebenen Zustand nie, sondern geben einen neuen zurück.
  */
 
-import { parseSegment, points, BULLSEYE } from '../ui/segments.js';
+import { parseSegment, points, BULLSEYE } from '../../js/ui/segments.js';
 
 /**
  * @param {{start?: number, names?: string[], first?: number}} [opts]

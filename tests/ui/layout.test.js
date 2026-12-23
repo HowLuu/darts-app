@@ -1,9 +1,10 @@
 /* Oberfläche: Spielbildschirm und Seiten in festen Größen (ohne Safe Areas). */
 import { eq, ok, suite, test } from '../core/harness.js';
-import { gameOf, startGame, withApp } from './app.js';
+import { gameOf, startGame, storeOf, withApp } from './app.js';
 
 // [Name, Breite, Höhe, kleinste Tastenhöhe]
 const GAME_SIZES = [
+  ['iPhone SE alt 320 x 568', 320, 568, 36],
   ['iPhone 390 x 844', 390, 844, 44],
   ['iPhone Pro Max 430 x 932', 430, 932, 44],
   ['iPhone mini 360 x 780', 360, 780, 44],
@@ -40,6 +41,18 @@ function checkGame(app, minKey, state) {
   for (const el of app.all('.pcard, .pcard__last-row, .checkout, .turn__slot')) {
     ok(el.scrollWidth <= el.clientWidth + 1, `${state}: Inhalt läuft über in .${el.classList[0]}`);
   }
+  if (innerWidth <= 340) {
+    for (const el of app.all('.game .key')) ok(el.scrollWidth <= el.clientWidth + 1, `${state}: Taste „${el.textContent}“ läuft über`);
+    for (const el of app.all('.turn__slot, .turn__sum')) ok(el.scrollHeight <= el.clientHeight + 1, `${state}: „${el.textContent}“ unten abgeschnitten`);
+  }
+  // Kopfzeile: Beenden, Titel und Neu stehen nebeneinander, jeder Text ganz sichtbar
+  const parts = app.all('.game__bar > *');
+  parts.forEach((el, i) => {
+    ok(el.scrollWidth <= el.clientWidth + 1, `${state}: „${el.textContent}“ abgeschnitten`);
+    if (i > 0) ok(box(parts[i - 1]).right <= box(el).left + 0.5, `${state}: „${parts[i - 1].textContent}“ überlappt „${el.textContent}“`);
+  });
+  ok(box(parts[0]).left >= 0 && box(parts.at(-1)).right <= innerWidth + 0.5, `${state}: Kopfzeile ragt heraus`);
+  ok(box(parts[1]).height <= 30, `${state}: Titel mehrzeilig`);
   // Von oben nach unten darf sich nichts überlappen
   const column = ['.game__bar', '.game__players', '.checkout', '.turn', '.game__status'].map((s) => [s, box(app.one(s))]);
   if (box(app.one('.pad')).left < 10) column.push(['.pad', box(app.one('.pad'))]);
@@ -47,6 +60,30 @@ function checkGame(app, minKey, state) {
     const overlap = column[i - 1][1].bottom - column[i][1].top;
     ok(overlap <= 0.5, `${state}: ${column[i - 1][0]} überlappt ${column[i][0]} um ${overlap.toFixed(1)} px`);
   }
+}
+
+/** Sicherheitsabfrage: liegt ganz im Tastenfeld, Texte und Tasten vollständig und groß genug. */
+function checkAsk(app, state) {
+  const box = (el) => el.getBoundingClientRect();
+  const pad = box(app.one('.pad'));
+  const items = app.all('.pad__ask-title, .pad__ask p, .pad__ask .btn');
+  eq(items.length, 4, `${state}: Titel, Text, zwei Tasten`);
+  for (const el of items) {
+    const r = box(el);
+    ok(r.top >= pad.top - 0.5 && r.bottom <= pad.bottom + 0.5 && r.left >= 0 && r.right <= app.win.innerWidth, `${state}: „${el.textContent}“ ragt heraus`);
+    ok(el.scrollWidth <= el.clientWidth + 1, `${state}: „${el.textContent}“ abgeschnitten`);
+    if (el.matches('.btn')) ok(r.height >= 44, `${state}: Taste nur ${r.height.toFixed(1)} px hoch`);
+  }
+}
+
+/** Längste mögliche Anzeigen, unabhängig davon, wie man sie erspielt. */
+function longest(view, format) {
+  view.format = format;
+  view.turn = { darts: ['BULLSEYE', 'BULLSEYE'], points: 100 };
+  view.checkout = ['BULLSEYE'];
+  view.checkoutInRange = true;
+  for (const p of view.players) Object.assign(p, { legsWon: 10, darts: 1234, average: 100.5, lastTurn: { darts: ['T20', 'T20', 'T20'], points: 180, bust: false, checkout: false } });
+  return view;
 }
 
 suite('Oberfläche: Layout', () => {
@@ -59,11 +96,28 @@ suite('Oberfläche: Layout', () => {
           checkGame(app, minKey, state);
           await app.go('#/spielen');
         }
+        for (const format of [{ type: 'bestOf', legs: 7 }, { type: 'fixedLegs', legs: 10 }]) {
+          const store = await storeOf(app);
+          const real = store.getView;
+          store.getView = () => longest(real(), format);
+          await startGame(app);
+          for (const theme of ['green', 'dark', 'blue', 'red']) {
+            app.doc.documentElement.dataset.theme = theme; // nur im Rahmen
+            const state = `längste Werte, ${format.type}, ${theme}`;
+            checkGame(app, minKey, state);
+            app.press('Neu');
+            checkGame(app, minKey, `${state}, Sicherheitsabfrage`);
+            checkAsk(app, state);
+            app.press('Abbrechen');
+          }
+          store.getView = real;
+          await app.go('#/spielen');
+        }
       }));
   }
 
   test('Neues Spiel: Starttaste erreichbar, nichts läuft über, in allen Größen, Formaten und Erscheinungsbildern', async () => {
-    for (const [name, width, height] of [['iPhone SE alt 320 x 568', 320, 568], ...GAME_SIZES]) {
+    for (const [name, width, height] of GAME_SIZES) {
       await withApp({ width, height, hash: '#/spielen' }, async (app) => {
         for (const theme of ['green', 'dark', 'blue', 'red']) {
           app.doc.documentElement.dataset.theme = theme; // nur im Rahmen
@@ -115,6 +169,11 @@ suite('Oberfläche: Layout', () => {
         app.doc.documentElement.dataset.theme = theme; // nur im Rahmen, deine Auswahl bleibt unberührt
         ok(background(0) !== background(1), theme);
         seen.add(background(0));
+        const [active, other] = [background(0), background(1)];
+        gameOf(app).tap('MISS MISS MISS');
+        eq([background(0), background(1)], [other, active], `${theme}: nach dem Spielerwechsel`);
+        gameOf(app).undo(3);
+        eq([background(0), background(1)], [active, other], `${theme}: nach Rückgängig`);
       }
       eq(seen.size, 4, 'verschiedene Flächen');
     }));

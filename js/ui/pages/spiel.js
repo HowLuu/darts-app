@@ -1,66 +1,71 @@
 /*
- * Spielbildschirm (Vollbild, ohne Tab-Leiste, ohne Scrollen).
+ * Spielbildschirm (Vollbild, ohne Tab-Leiste, ohne Scrollen). Adresse: #/spiel
  *
- * Phase 1b: Bedienbare VORSCHAU mit vorläufiger Rechenlogik (js/preview/x01-preview.js).
- * Es wird nichts gespeichert. In Phase 2/3 wird derselbe Bildschirm an die getestete Spiellogik angebunden.
+ * Er nimmt Eingaben entgegen, gibt sie an den Spielzustand (js/state/match.js) weiter und zeigt dessen Anzeigewerte.
+ * Hier steht keine Spielregel: Rest, Bust, Checkout, Spielerwechsel und Checkout-Weg kommen fertig aus getView(),
+ * die Meldungen richten sich nach dem Ereignis des Kerns.
  *
- * Adresse: #/spiel/<Startwert>/<Spielerzahl>/<erster Spieler>, z. B. #/spiel/501/2/0
+ * Ohne Spiel (z. B. nach dem Neuladen) öffnet sich "Neues Spiel". "Nächstes Leg" folgt in Schritt 5 von Phase 3.
  */
 
-import * as X01 from '../../preview/x01-preview.js';
+import { matchStore } from '../../state/match.js';
 import { getQuickPicks, subscribeQuickPicks } from '../../state/quickpicks.js';
 import { fill, T } from '../../texts/de.js';
+import { button } from '../components.js';
 import { h } from '../dom.js';
 import { icon } from '../icons.js';
+import { formatText, playerName, starterText, turnText } from '../match-text.js';
 import { BULL, BULLSEYE, MISS, points, segmentCode, segmentLabel, segmentShort } from '../segments.js';
 
 export const title = T.game.title;
 
-const fmtAvg = (v) => (v === null ? '–' : v.toFixed(1).replace('.', ','));
-
-/** Liest Startwert, Spielerzahl und ersten Spieler aus der Adresse; ungültige Werte → Standard. */
-export function parseGameParams(rest = []) {
-  const start = [301, 501].includes(Number(rest[0])) ? Number(rest[0]) : 501;
-  const players = Number(rest[1]) === 1 ? 1 : 2;
-  const first = players === 2 && Number(rest[2]) === 1 ? 1 : 0;
-  return { start, players, first };
-}
+const fmtAvg = (v) => (v === null ? '–' : v.toFixed(2).replace('.', ','));
 
 export function render(ctx) {
   const t = T.game;
-  const params = parseGameParams(ctx.rest);
-  const names = params.players === 1 ? ['Du'] : ['Du', 'Gast'];
-  const newGame = () => X01.createGame({ start: params.start, names, first: params.first });
+  let view = matchStore.getView();
+  if (!view) {
+    location.replace('#/spielen');
+    return h('div');
+  }
 
-  let game = newGame();
   let mult = 1; // 1 = Single (Standard), 2 = Double, 3 = Triple – gilt nur für den nächsten Dart
-  let status = { text: fill(t.hello, { name: names[params.first] }), bad: false };
+  let status = statusOf(view);
+
+  const indexOf = (playerId) => view.players.findIndex((p) => p.id === playerId);
+
+  /** Meldung zum aktuellen Stand (Spielbeginn, Rückkehr zum Spiel, gewonnenes Leg). */
+  function statusOf({ players, activePlayerId, legWinnerId, hasDarts }) {
+    const at = (id) => players.findIndex((p) => p.id === id);
+    if (legWinnerId !== null) return { text: fill(t.winMsg, { dart: segmentLabel(players[at(legWinnerId)].lastTurn.darts.at(-1)) }), good: true };
+    return { text: hasDarts ? turnText(at(activePlayerId)) : starterText(at(activePlayerId)) };
+  }
 
   // ---------- Kopfzeile ----------
+  const restartBtn = h('button', { class: 'game__bar-btn', type: 'button', onClick: () => askRestart(true) }, t.restart);
   const bar = h(
     'div',
     { class: 'game__bar' },
     h('a', { class: 'game__bar-btn', href: '#/spielen' }, icon('close', { size: 20 }), t.quit),
-    h('span', { class: 'game__title' }, `${params.start} · ${t.preview}`),
-    h('button', { class: 'game__bar-btn', type: 'button', onClick: () => restart() }, t.restart),
+    h('span', { class: 'game__title' }, `${view.startScore} · ${formatText(view.format)}`),
+    restartBtn,
   );
   // Seitentitel für Screenreader und Fokus beim Seitenwechsel (unsichtbar)
   const heading = h('h1', { class: 'visually-hidden', tabindex: '-1', 'data-page-title': '' }, t.title);
 
   // ---------- Spielerkarten ----------
-  const playersEl = h('div', { class: `game__players${names.length === 1 ? ' game__players--solo' : ''}` });
+  const playersEl = h('div', { class: `game__players${view.players.length === 1 ? ' game__players--solo' : ''}` });
 
-  function playerCard(i) {
-    const active = i === game.active && game.winner === null;
-    const winner = game.winner === i;
-    const last = X01.lastTurn(game, i);
-    const lastClass = ['pcard__last', last?.bust ? 'pcard__last--bust' : '', last?.win ? 'pcard__last--win' : ''].filter(Boolean).join(' ');
+  function playerCard(player, i) {
+    const highlighted = player.id === view.activePlayerId || player.id === view.legWinnerId;
+    const last = player.lastTurn;
+    const lastClass = ['pcard__last', last?.bust ? 'pcard__last--bust' : '', last?.checkout ? 'pcard__last--win' : ''].filter(Boolean).join(' ');
     return h(
       'div',
-      { class: `pcard${active || winner ? ' pcard--active' : ''}`, 'data-player': String(i) },
-      h('div', { class: 'pcard__head' }, h('span', { class: 'pcard__name' }, names[i]), h('span', null, `${t.legsShort} ${winner ? 1 : 0}`)),
-      h('div', { class: 'pcard__rest', 'data-rest': '' }, String(X01.displayRest(game, i))),
-      h('div', { class: 'pcard__meta' }, `Ø ${fmtAvg(X01.average(game, i))} · ${game.darts[i]} ${t.dartsShort}`),
+      { class: `pcard${highlighted ? ' pcard--active' : ''}`, 'data-player': String(i) },
+      h('div', { class: 'pcard__head' }, h('span', { class: 'pcard__name' }, playerName(i)), h('span', null, `${t.legsShort} ${player.legsWon}`)),
+      h('div', { class: 'pcard__rest', 'data-rest': '' }, String(player.rest)),
+      h('div', { class: 'pcard__meta' }, `Ø ${fmtAvg(player.average)} · ${player.darts} ${t.dartsShort}`),
       h(
         'div',
         { class: lastClass, 'data-last': '' },
@@ -69,7 +74,7 @@ export function render(ctx) {
           'div',
           { class: 'pcard__last-row' },
           h('span', { class: 'pcard__darts' }, last ? last.darts.map((c) => h('span', { class: 'dchip' }, segmentShort(c))) : t.lastNone),
-          h('strong', { class: 'pcard__sum', 'data-last-sum': '' }, last ? (last.bust ? t.bust : String(last.total)) : ''),
+          h('strong', { class: 'pcard__sum', 'data-last-sum': '' }, last ? (last.bust ? t.bust : String(last.points)) : ''),
         ),
       ),
     );
@@ -117,63 +122,80 @@ export function render(ctx) {
   );
   const pad = h('div', { class: 'pad' }, quickRow, multRow, numRow, extraRow);
 
-  // ---------- Aktionen ----------
+  // ---------- Sicherheitsabfrage für "Neu", liegt über den ausgeblendeten Tasten ----------
+  const cancelBtn = button({ label: t.restartCancel, variant: 'secondary', onClick: () => askRestart(false) });
+  const askEl = h(
+    'div',
+    { class: 'pad__ask', role: 'group', 'aria-label': t.restartAsk },
+    h('strong', { class: 'pad__ask-title' }, t.restartAsk),
+    h('p', null, t.restartText),
+    h('div', { class: 'pad__ask-actions' }, cancelBtn, button({ label: t.restartConfirm, variant: 'primary', onClick: () => restart() })),
+  );
+
+  function askRestart(open) {
+    pad.classList.toggle('pad--ask', open);
+    if (open) pad.append(askEl);
+    else askEl.remove();
+    (open ? cancelBtn : restartBtn).focus({ preventScroll: true });
+  }
+
+  // ---------- Aktionen: Spielzustand aufrufen, Anzeigewerte neu holen ----------
   function setMult(m) {
     mult = m;
     update();
   }
 
   function hit(code) {
-    const { game: next, event } = X01.throwDart(game, code);
-    if (event.type === 'ignored') return;
-    game = next;
+    const event = matchStore.throwDart(code);
+    if (event.type === 'rejected') return;
+    view = matchStore.getView();
     mult = 1; // Double/Triple gelten nur für einen Dart
-    if (event.type === 'bust') status = { text: fill(t.bustMsg, { name: names[game.active] }), bad: true };
-    else if (event.type === 'win') status = { text: fill(t.winMsg, { dart: segmentLabel(code) }), bad: false, good: true };
-    else if (event.type === 'turn') status = { text: fill(t.next, { name: names[game.active] }), bad: false };
-    else status = { text: '', bad: false };
+    if (event.type === 'dart') status = { text: '' };
+    else if (event.type === 'bust') status = { text: `${t.bustMsg} ${turnText(indexOf(view.activePlayerId))}`, bad: true };
+    else status = statusOf(view); // Aufnahme voll, Leg oder Match gewonnen
     update();
   }
 
   function undo() {
-    const { game: next, event } = X01.undo(game);
-    game = next;
+    const event = matchStore.undo();
+    view = matchStore.getView();
     mult = 1;
-    if (event.type === 'dart') status = { text: t.undoDart, bad: false };
-    else if (event.type === 'reopen') status = { text: fill(t.undoReopen, { name: names[event.player] }), bad: false };
-    else status = { text: t.undoNone, bad: false };
+    if (event.type === 'rejected') status = { text: t.undoNone };
+    else if (event.reopened) status = { text: fill(t.undoReopen, { name: playerName(indexOf(event.playerId)) }) };
+    else status = { text: t.undoDart };
     update();
   }
 
   function restart() {
-    game = newGame();
+    matchStore.restart();
+    view = matchStore.getView();
     mult = 1;
-    status = { text: fill(t.hello, { name: names[params.first] }), bad: false };
+    status = statusOf(view);
+    askRestart(false);
     update();
   }
 
   // ---------- Anzeige aktualisieren ----------
   function update() {
-    playersEl.replaceChildren(...names.map((_, i) => playerCard(i)));
+    const playing = view.phase === 'playing';
+    playersEl.replaceChildren(...view.players.map(playerCard));
 
     // Laufende Aufnahme
     slots.forEach((slot, i) => {
-      const code = game.current[i];
-      slot.className = `turn__slot${code ? '' : ' turn__slot--empty'}${i === game.current.length && game.winner === null ? ' turn__slot--next' : ''}`;
-      slot.replaceChildren(h('strong', null, code ? segmentLabel(code) : '–'), h('span', null, code ? String(points(code)) : `${t.dart} ${i + 1}`));
+      const code = view.turn.darts[i];
+      const label = code ? segmentLabel(code) : '–';
+      slot.className = `turn__slot${code ? '' : ' turn__slot--empty'}${label.length > 5 ? ' turn__slot--long' : ''}${playing && i === view.turn.darts.length ? ' turn__slot--next' : ''}`;
+      slot.replaceChildren(h('strong', null, label), h('span', null, code ? String(points(code)) : `${t.dart} ${i + 1}`));
     });
-    sumEl.textContent = String(X01.currentTotal(game));
+    sumEl.textContent = String(view.turn.points);
 
-    // Checkout-Hilfe (orange), nur wenn ein Finish überhaupt möglich ist (Rest 2–170)
-    const rest = X01.displayRest(game, game.active);
-    const route = game.winner === null ? X01.suggestCheckout(rest, 3 - game.current.length) : [];
-    const show = game.winner === null && rest >= 2 && rest <= 170;
-    checkoutEl.className = `checkout${show ? ' checkout--on' : ''}`;
+    // Checkout-Hilfe (orange)
+    checkoutEl.className = `checkout${view.checkoutInRange ? ' checkout--on' : ''}`;
     checkoutEl.replaceChildren(
-      ...(show
+      ...(view.checkoutInRange
         ? [
             h('span', { class: 'checkout__label' }, t.checkout),
-            ...(route.length ? route.map((c) => h('span', { class: 'checkout__step' }, segmentLabel(c))) : [h('span', { class: 'checkout__none' }, t.checkoutNone)]),
+            ...(view.checkout.length ? view.checkout.map((c) => h('span', { class: 'checkout__step' }, segmentLabel(c))) : [h('span', { class: 'checkout__none' }, t.checkoutNone)]),
           ]
         : []),
     );
@@ -181,15 +203,10 @@ export function render(ctx) {
     statusEl.textContent = status.text;
     statusEl.className = `game__status${status.bad ? ' game__status--bad' : ''}${status.good ? ' game__status--good' : ''}`;
 
-    // Tastenfeld: Trefferart und dynamische Beschriftung S1–S20 / D1–D20 / T1–T20
-    const done = game.winner !== null;
+    // Tastenfeld: Trefferart und dynamische Beschriftung S1–S20 / D1–D20 / T1–T20. Rückgängig bleibt immer möglich.
     multButtons.forEach((b) => b.setAttribute('aria-checked', String(Number(b.dataset.mult) === mult)));
-    numButtons.forEach((b, i) => {
-      b.textContent = segmentCode(i + 1, mult);
-      b.disabled = done;
-    });
-    pad.querySelectorAll('.key--quick, .key--miss, [data-key]').forEach((b) => (b.disabled = done));
-    multButtons.forEach((b) => (b.disabled = done));
+    numButtons.forEach((b, i) => (b.textContent = segmentCode(i + 1, mult)));
+    pad.querySelectorAll('.key:not(.key--undo)').forEach((b) => (b.disabled = !playing));
   }
 
   buildQuickRow();

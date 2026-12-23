@@ -1,3 +1,35 @@
+# Testbericht Phase 3, Schritt 4 (Spielbildschirm am Spielzustand, Version weiterhin 0.4.0)
+
+Stand: 2026-12-23. Getestet am Windows-PC. **Kein Test auf iPhone oder iPad, keiner in Safari oder WebKit.**
+
+| Test | Umgebung | Ergebnis |
+|---|---|---|
+| Testseite: 97 Spiellogik und Aufbau (2 neu), 36 Spielzustand (2 neu), 46 Oberfläche (14 neu), 37 bestehende Prüfungen | Google Chrome 158, unsichtbar gestartet | 216 bestanden, 0 fehlgeschlagen |
+| Dieselbe Testseite mit breiter Schrift (Verdana) | Google Chrome 158, Wegwerfkopie | 216 bestanden, 0 fehlgeschlagen |
+| `tests/run-core.mjs` | Node | 133 bestanden, 0 fehlgeschlagen |
+| `tests/run-logic.mjs` | Node | 37 bestanden, 0 fehlgeschlagen |
+| `tests/run-static.mjs` | Node | 172 bestanden, 0 fehlgeschlagen |
+| Gegenprobe: 17 absichtliche Fehler in Bildschirm, Spielzustand und Layout | Google Chrome 158, Wegwerfkopie | alle 17 erkannt |
+| Offline-Speicher und Start bei gestopptem Server | Google Chrome 158 | 48 von 48 Dateien gespeichert, Spiel startet und zählt |
+
+**300 Vergleichsspiele:** Spielzustand und alte Vorschau stimmen nach jeder Eingabe überein, auch bei Bust, Checkout und Rückgängig.
+Dazu kommen 40 Zufallsspiele über die Tasten: Die Anzeige stimmt nach jedem Tipp mit dem Kern überein, und Rückgängig stellt jeden früheren Stand her.
+
+**Keine Spiellogik im Bildschirm:** Er zeigt auch unmögliche Werte unverändert an. Rest 0 allein ist kein Leg-Gewinn, ihn meldet nur der Kern.
+
+**Layout:** 11 Größen des Spielbildschirms einschließlich 320 x 568, längste Werte und Sicherheitsabfrage in allen vier Erscheinungsbildern,
+gemessen ohne Safe Areas. Dafür geändert in `css/pages.css`: Kopfzeile (Tasten nie schmaler als ihr Text), Average-Zeile bleibt einzeilig,
+„Bullseye“ in der Aufnahme bis 380 px Breite etwas kleiner, bis 340 px Breite Titel, Aufnahme und Bullseye-Taste etwas kleiner, Sicherheitsabfrage.
+
+**Bewusst geändert:** Die Checkout-Hilfe benutzt die geprüfte Tabelle aus Phase 2. Bei drei Darts sind 113 Wege anders als bisher,
+z. B. 141 mit T17 T18 D18 statt T20 T19 D12. Die vier Prüfungen der alten Adresse (`#/spiel/501/2/0`) entfallen; stattdessen ist geprüft,
+dass solche Adressen „Neues Spiel“ öffnen.
+
+Bekannt: Bei 375 x 547 (iPhone SE in Safari) ist die kleine Zeile „Dart 1“ und „Aufnahme“ unten knapp, wie schon in 0.4.0.
+
+Nicht durchgeführt: `tests/run-browser.mjs` (angepasst, braucht Playwright, läuft bei GitHub nach dem Push), WebKit, Update einer installierten App.
+
+---
 # Testbericht Phase 3, Schritt 3 (Neues Spiel und Spielformate, Version weiterhin 0.4.0)
 
 Stand: 2026-12-23. Getestet am Windows-PC. **Kein Test auf iPhone oder iPad, keiner in Safari oder WebKit.**

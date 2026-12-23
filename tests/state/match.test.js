@@ -4,10 +4,10 @@ import { createDraft, addChange, applyDraft } from '../../js/core/correction.js'
 import { ALL_SEGMENTS } from '../../js/core/segments.js';
 import { liveAverage } from '../../js/core/stats.js';
 import { replay } from '../../js/core/x01.js';
-import * as Preview from '../../js/preview/x01-preview.js';
 import { buildMatchView } from '../../js/state/match-view.js';
 import { createMatchStore, PLAYER_IDS } from '../../js/state/match.js';
 import { bestOf, dartsTo, deepFreeze, eq, fixed, makeEnv, near, ok, random, randomDart, suite, test, throws } from '../core/harness.js';
+import * as Preview from './x01-preview.js';
 
 const [P1, P2] = PLAYER_IDS;
 const LEG_301 = 'T20 T20 T20 T20 T7 D20'.split(' '); // sechs Darts, danach Checkout
@@ -89,6 +89,23 @@ suite('Spielzustand: Spiel starten und verlassen', () => {
     eq(store.leave().type, 'closed');
     eq([store.getMatch(), store.getView(), store.undo()], [null, null, { type: 'rejected', reason: 'noMatch' }]);
   });
+  test('Neustart: gleiche Einstellungen und gleicher erster Werfer, neues leeres Spiel, auch mitten im Spiel und nach dem Ende', () => {
+    const empty = createMatchStore(makeEnv());
+    refused(empty, empty.restart, 'noMatch');
+    for (const options of [{ format: bestOf(5), first: 1 }, { format: fixed(4), startScore: 301 }, { players: 1, format: fixed(2), startScore: 301 }]) {
+      const store = newStore(options);
+      const fresh = JSON.stringify(store.getView());
+      const id = store.getMatch().session.id;
+      hit(store, 'T20 S5');
+      eq(store.restart().type, 'started');
+      eq([JSON.stringify(store.getView()), store.getMatch().darts.length], [fresh, 0], JSON.stringify(options));
+      ok(store.getMatch().session.id !== id, 'dieselbe Spiel-ID');
+    }
+    const done = newStore({ startScore: 301 });
+    winLeg(done, P1);
+    done.restart();
+    eq([done.getView().phase, done.getView().hasDarts], ['playing', false], 'nach dem Matchende');
+  });
   test('Zwei Spielzustände beeinflussen sich nicht', () => {
     const [one, two] = [newStore(), newStore()];
     hit(one, 'T20');
@@ -129,6 +146,15 @@ suite('Spielzustand: Eingabe und Anzeigewerte', () => {
     const done = soloAt(40);
     hit(done, 'D20');
     eq(done.getView().checkout, [], 'nach dem Checkout');
+  });
+  test('Checkout-Hilfe erscheint von Rest 170 bis 2, auch ohne möglichen Weg, nie darüber und nie nach dem Checkout', () => {
+    for (const [rest, shown] of [[301, false], [171, false], [170, true], [169, true], [40, true], [2, true]]) eq(soloAt(rest).getView().checkoutInRange, shown, `Rest ${rest}`);
+    const store = soloAt(180);
+    hit(store, 'S10');
+    eq([store.getView().checkoutInRange, store.getView().checkout], [true, []], '170 mit zwei Darts');
+    const done = soloAt(40);
+    hit(done, 'D20');
+    eq(done.getView().checkoutInRange, false, 'nach dem Checkout');
   });
   test('Kein Zielfeld: Jeder Dart hat ein leeres Ziel', () => {
     const store = newStore();
@@ -320,7 +346,7 @@ suite('Spielzustand: Nichts ändert sich unbemerkt', () => {
 });
 
 suite('Spielzustand: Zufallsspiele', () => {
-  test('300 Spiele mit einem Leg: Anzeige stimmt nach jeder Eingabe mit der heutigen Vorschau überein', () => {
+  test('300 Spiele mit einem Leg: Anzeige stimmt nach jeder Eingabe mit der alten Vorschau überein', () => {
     let undos = 0;
     let busts = 0;
     let checkouts = 0;

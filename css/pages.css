@@ -71,7 +71,7 @@
 
 .game__bar {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
+  grid-template-columns: minmax(max-content, 1fr) auto minmax(max-content, 1fr); /* Tasten nie schmaler als ihr Text */
   align-items: center;
   flex: none;
   min-height: 44px;
@@ -173,6 +173,7 @@
 }
 
 .pcard__meta {
+  white-space: nowrap; /* eine Zeile, auch mit vierstelliger Dartzahl */
   font-size: var(--fs-xs);
   color: var(--c-text-3);
 }
@@ -361,6 +362,43 @@
   background: var(--c-surface-3);
 }
 
+/* Sicherheitsabfrage: Die Tasten bleiben unsichtbar stehen, damit sich nichts verschiebt */
+.pad--ask {
+  position: relative;
+}
+
+.pad--ask .pad__row {
+  visibility: hidden;
+}
+
+.pad__ask {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: var(--s-3);
+  padding: 0 var(--s-5);
+  text-align: center;
+}
+
+.pad__ask-title {
+  font-size: var(--fs-lg);
+}
+
+.pad__ask-actions {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--s-3);
+  width: 100%;
+  max-width: 420px;
+}
+
+.pad__ask-actions .btn {
+  padding: 0 var(--s-2);
+}
+
 .pad__row {
   display: grid;
   grid-template-columns: repeat(5, minmax(0, 1fr));
@@ -538,6 +576,43 @@
     height: 38px;
   }
 }
+
+/* Schmale iPhones: nur das lange Wort Bullseye in der Aufnahme etwas kleiner, damit es auch mit breiter Schrift passt */
+@media (max-width: 380px) {
+  .turn__slot--long strong {
+    font-size: 0.875rem;
+  }
+}
+
+/* Sehr schmal (320 px, altes iPhone SE): „Best of 7“ in der Kopfzeile und „Bullseye“ in der Aufnahme brauchen den Platz */
+@media (max-width: 340px) {
+  .game__bar {
+    padding: 0;
+  }
+
+  .game__title {
+    font-size: var(--fs-xs);
+    white-space: nowrap;
+  }
+
+  .turn {
+    gap: 4px;
+  }
+
+  .turn__slot,
+  .turn__sum {
+    line-height: 1.2;
+  }
+
+  .turn__slot--long strong {
+    font-size: 0.8125rem;
+  }
+
+  .key[data-key='bullseye'] {
+    font-size: 0.875rem;
+  }
+}
+
 /* iPhone quer: Anzeige links, Eingabe rechts */
 @media (orientation: landscape) and (max-height: 520px) {
   .game {
