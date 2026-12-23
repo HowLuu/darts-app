@@ -239,6 +239,16 @@
   background: var(--c-surface-2);
 }
 
+/* Fünf Tasten je Zeile (z. B. Leg-Anzahl 1 bis 10) */
+.segmented--wrap {
+  grid-auto-flow: row;
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+}
+
+.segmented + .segmented {
+  margin-top: var(--s-2);
+}
+
 .segmented__option {
   min-height: 40px;
   padding: 0 var(--s-2);

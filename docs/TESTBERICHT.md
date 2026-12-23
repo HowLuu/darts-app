@@ -1,3 +1,30 @@
+# Testbericht Phase 3, Schritt 3 (Neues Spiel und Spielformate, Version weiterhin 0.4.0)
+
+Stand: 2026-12-23. Getestet am Windows-PC. **Kein Test auf iPhone oder iPad, keiner in Safari oder WebKit.**
+
+| Test | Umgebung | Ergebnis |
+|---|---|---|
+| Testseite: 95 Spiellogik, 34 Spielzustand (10 neu), 32 Oberfläche (6 neu), 41 bestehende Prüfungen | Google Chrome 158, unsichtbar gestartet | 202 bestanden, 0 fehlgeschlagen |
+| Dieselbe Testseite mit breiter Schrift (Verdana) | Google Chrome 158, Wegwerfkopie | 202 bestanden, 0 fehlgeschlagen |
+| `tests/run-core.mjs` | Node | 129 bestanden, 0 fehlgeschlagen |
+| `tests/run-logic.mjs` | Node | 41 bestanden, 0 fehlgeschlagen |
+| `tests/run-static.mjs` | Node | 172 bestanden, 0 fehlgeschlagen |
+| Gegenprobe: 16 absichtliche Fehler in Auswahl, Übergabe und Seite | Node und Google Chrome 158, Wegwerfkopie | alle 16 erkannt |
+| Offline-Speicher und Start bei gestopptem Server | Google Chrome 158 | 48 von 48 Dateien gespeichert, Seiten und neue Datei laden |
+
+**Spielformate:** 120 Kombinationen geprüft. Die 76 gültigen kommen richtig im Spielzustand an, geprüft ohne Oberfläche und durch Antippen
+auf der Seite. Die 44 übrigen sind nicht wählbar und werden vom Kern abgelehnt. „Zufall“ wird genau einmal ausgelost.
+
+**Layout von „Neues Spiel“:** 11 Größen (320 x 568 bis 1440 x 900), vier Erscheinungsbilder, je Best of, Leg-Anzahl und Solo. „Spiel starten“
+bleibt immer sichtbar, nichts läuft seitlich über. Gescrollt wird auf kleinen Geräten, höchstens: 100 px bei 375 x 667, 220 px bei 375 x 547,
+210 px bei 320 x 568, 336 px bei 844 x 390 (quer). Ab 390 x 844 hochkant, auf iPad und PC gar nicht. Gemessen ohne Safe Areas.
+
+**Angepasst, weil sich die Seite bewusst ändert:** Der Test des Schnellstarts prüft jetzt, dass die Startseite nur „Neues Spiel“ anbietet; der
+technische Schnellstart wird ohne Oberfläche geprüft. `tests/run-browser.mjs` erwartet bei Solo „3 Legs“ statt „Best of 3“.
+
+Nicht durchgeführt: `tests/run-browser.mjs` (braucht Playwright, läuft bei GitHub nach dem Push), WebKit, Update einer installierten App.
+
+---
 # Testbericht Phase 3, Schritt 2 (Spielzustand, sichtbare App unverändert 0.4.0)
 
 Stand: 2026-12-23. Getestet am Windows-PC. **Kein Test auf iPhone oder iPad, keiner in Safari oder WebKit.**

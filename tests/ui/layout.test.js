@@ -62,6 +62,38 @@ suite('Oberfläche: Layout', () => {
       }));
   }
 
+  test('Neues Spiel: Starttaste erreichbar, nichts läuft über, in allen Größen, Formaten und Erscheinungsbildern', async () => {
+    for (const [name, width, height] of [['iPhone SE alt 320 x 568', 320, 568], ...GAME_SIZES]) {
+      await withApp({ width, height, hash: '#/spielen' }, async (app) => {
+        for (const theme of ['green', 'dark', 'blue', 'red']) {
+          app.doc.documentElement.dataset.theme = theme; // nur im Rahmen
+          app.press('2 Spieler');
+          for (const choice of ['Best of', 'Leg-Anzahl', 'Solo']) {
+            app.press(choice);
+            const at = `${name}, ${theme}, ${choice}`;
+            const main = app.one('#main');
+            const nav = app.one('#nav').getBoundingClientRect();
+            const bottom = nav.top > 0 ? nav.top : height; // Tab-Leiste unten oder Seitenleiste links
+            for (const top of [0, main.scrollHeight]) {
+              main.scrollTop = top;
+              const btn = app.one('.action-bar .btn').getBoundingClientRect();
+              ok(btn.top >= 0 && btn.bottom <= bottom + 0.5, `${at}: Starttaste nicht erreichbar`);
+            }
+            main.scrollTop = main.scrollHeight;
+            const lastControl = app.all('.segmented').filter((el) => el.getClientRects().length).at(-1).getBoundingClientRect();
+            ok(lastControl.bottom <= app.one('.action-bar .btn').getBoundingClientRect().top, `${at}: letzte Auswahl verdeckt`);
+            ok(main.scrollWidth <= main.clientWidth && app.doc.documentElement.scrollWidth <= width, `${at}: seitlicher Überlauf`);
+            for (const el of app.all('.segmented__option, .action-bar .btn').filter((x) => x.getClientRects().length)) {
+              const box = el.getBoundingClientRect();
+              ok(el.scrollWidth <= el.clientWidth + 1, `${at}: „${el.textContent}“ abgeschnitten`);
+              ok(box.height >= 39.5 && box.width >= 44, `${at}: „${el.textContent}“ nur ${box.width.toFixed(0)} x ${box.height.toFixed(0)} px`);
+            }
+          }
+        }
+      });
+    }
+  });
+
   test('Alle Seiten ohne seitlichen Überlauf bei 320, 390, 820 und 1440 px Breite', async () => {
     for (const [width, height] of [[320, 568], [390, 844], [820, 1180], [1440, 900]]) {
       await withApp({ width, height, hash: '#/start' }, async (app) => {

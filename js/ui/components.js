@@ -73,11 +73,12 @@ export function button({ label, variant = 'secondary', size, href, onClick, disa
 
 /**
  * Umschalter (iOS "Segmented Control").
- * @param {{label: string, options: Array<[string|number, string]>, value: any, onChange: Function}} opts
+ * @param {{label: string, options: Array<[string|number, string]>, value: any, onChange: Function, wrap?: boolean}} opts
+ *   wrap: fünf Tasten je Zeile statt aller in einer Zeile
  * @returns {HTMLElement & {setValue: Function}}
  */
-export function segmented({ label, options, value, onChange }) {
-  const el = h('div', { class: 'segmented', role: 'radiogroup', 'aria-label': label });
+export function segmented({ label, options, value, onChange, wrap = false }) {
+  const el = h('div', { class: `segmented${wrap ? ' segmented--wrap' : ''}`, role: 'radiogroup', 'aria-label': label });
   const buttons = options.map(([v, text]) =>
     h('button', { class: 'segmented__option', type: 'button', role: 'radio', 'data-value': String(v), onClick: () => select(v, true) }, text),
   );

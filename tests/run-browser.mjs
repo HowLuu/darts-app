@@ -819,7 +819,8 @@ try {
       await page.getByRole('radio', { name: 'Solo' }).click();
       eq(await page.getByText('Erster Anwurf').isVisible(), false, 'Anwurf bei Solo ausgeblendet');
       const startBtn = page.getByRole('link', { name: /Spiel starten/ });
-      eq(await startBtn.innerText(), 'Spiel starten · 301 · Best of 3', 'Beschriftung');
+      eq(await startBtn.innerText(), 'Spiel starten · 301 · 3 Legs', 'Beschriftung');
+      eq(await page.getByRole('radio', { name: 'Best of' }).count(), 0, 'Best of bei Solo');
       const box = await startBtn.boundingBox();
       assert(box.y + box.height <= 844 - 50 + 1, 'Start-Button wird von der Tab-Leiste verdeckt');
       await startBtn.click();

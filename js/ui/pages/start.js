@@ -13,10 +13,7 @@ export function render() {
     pageHeader(T.app.name),
     card(
       {
-        actions: [
-          button({ label: t.newGame, variant: 'primary', size: 'lg', block: true, href: '#/spielen' }),
-          button({ label: t.quickGame, variant: 'soft', block: true, href: '#/spiel/501/2/0' }),
-        ],
+        actions: [button({ label: t.newGame, variant: 'primary', size: 'lg', block: true, href: '#/spielen' })],
       },
       h(
         'div',
