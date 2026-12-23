@@ -87,6 +87,7 @@
   const started = performance.now();
   try {
     const { runAll, setReader } = await import('./core/all.js');
+    await import('./state/all.js');
     await import('./ui/all.js');
     setReader(readText);
     await runAll(show);

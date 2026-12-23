@@ -38,6 +38,8 @@ const PRECACHE = [
   './js/core/checkout-table.js',
   './js/core/checkout.js',
   './js/core/stats.js',
+  './js/state/match.js',
+  './js/state/match-view.js',
   './js/state/quickpicks.js',
   './js/state/theme.js',
   './js/preview/x01-preview.js',

@@ -4,6 +4,7 @@
  */
 import { readFile } from 'node:fs/promises';
 import { runAll, setReader } from './core/all.js';
+import './state/all.js';
 
 setReader((path) => readFile(new URL(`../${path}`, import.meta.url), 'utf8'));
 

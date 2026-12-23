@@ -1,4 +1,27 @@
+# Testbericht Phase 3, Schritt 2 (Spielzustand, sichtbare App unverändert 0.4.0)
+
+Stand: 2026-12-23. Getestet am Windows-PC. **Kein Test auf iPhone oder iPad, keiner in Safari oder WebKit.**
+
+| Test | Umgebung | Ergebnis |
+|---|---|---|
+| Testseite: 95 Spiellogik, 24 Spielzustand (neu), 26 Oberfläche, 41 bestehende Prüfungen | Google Chrome 158, unsichtbar gestartet | 186 bestanden, 0 fehlgeschlagen |
+| `tests/run-core.mjs` | Node | 119 bestanden, 0 fehlgeschlagen |
+| `tests/run-logic.mjs` | Node | 41 bestanden, 0 fehlgeschlagen |
+| `tests/run-static.mjs` | Node | 172 bestanden, 0 fehlgeschlagen |
+| Gegenprobe: 19 absichtliche Fehler in Spielzustand, Anzeigewerten und Auswertung | Node, Wegwerfkopie | alle 19 erkannt |
+| Offline-Speicher und Start bei gestopptem Server | Google Chrome 158 | 47 von 47 Dateien gespeichert, Spielbildschirm und neue Dateien laden |
+
+In den 119 und 186 enthalten: 300 Zufallsspiele gegen die Vorschau und 60 Zufallsspiele mit mehreren Legs gegen den Kern, beide mit Rückgängig.
+
+Nicht durchgeführt: `tests/run-browser.mjs` (braucht Playwright, läuft bei GitHub nach dem Push), WebKit, Update einer installierten App.
+
+---
 # Testbericht Phase 3, Schritt 1 (Testgrundlage, App unverändert 0.4.0)
+
+**Nachtrag, 2026-12-22:** Der [GitHub-Lauf](https://github.com/HowLuu/darts-app/actions/runs/51112052988) zu `ea77818` ist in Chromium und WebKit bestanden:
+Spiellogik, bestehende Prüfungen, statische Prüfungen und Oberfläche, in Chromium auch Offline-Betrieb und Update. Zwei frühere Läufe
+schlugen fehl (Start des Testservers, danach Layout mit breiter Schrift); beides ist behoben. WebKit ersetzt keinen Test auf dem iPhone.
+Der folgende Bericht beschreibt den Stand vor diesen Läufen.
 
 Stand: 2026-12-22. Getestet am Windows-PC im eingebetteten Browser (Chromium). **Kein Test auf iPhone oder iPad, keiner in Safari oder WebKit.**
 

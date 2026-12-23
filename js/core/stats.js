@@ -37,13 +37,18 @@ export function isDoubleChance(rest) {
 
 const isClosedTurn = (turn) => turn.status === 'complete' || turn.status === 'bust' || turn.status === 'checkout';
 
-/** Average im laufenden Spiel: nur abgeschlossene Aufnahmen. */
+/** Punkte, Darts und Average im laufenden Spiel: nur abgeschlossene Aufnahmen. Mit legId nur für dieses Leg. */
+export function liveTotals(match, playerId, legId = null) {
+  const legs = replay(match).legs.filter((l) => legId === null || l.id === legId);
+  const turns = legs.flatMap((l) => l.turns).filter((t) => t.playerId === playerId && isClosedTurn(t));
+  const points = turns.reduce((sum, t) => sum + t.points, 0);
+  const darts = turns.reduce((sum, t) => sum + t.darts.length, 0);
+  return { points, darts, average: average(points, darts) };
+}
+
+/** Average im laufenden Spiel. */
 export function liveAverage(match, playerId) {
-  const turns = replay(match).legs.flatMap((l) => l.turns).filter((t) => t.playerId === playerId && isClosedTurn(t));
-  return average(
-    turns.reduce((sum, t) => sum + t.points, 0),
-    turns.reduce((sum, t) => sum + t.darts.length, 0),
-  );
+  return liveTotals(match, playerId).average;
 }
 
 function countDoubleChances(turn) {

@@ -22,7 +22,7 @@ Wichtig: Über das WLAN gibt es **keinen Offline-Betrieb** (dafür braucht Safar
 
 ## So prüfst du Phase 2 (ca. 1 Minute, am PC)
 
-**Doppelklick auf `start-tests.bat`.** Der Browser öffnet eine Testseite, oben steht nach etwa 20 Sekunden „161 bestanden, 0 fehlgeschlagen“.
+**Doppelklick auf `start-tests.bat`.** Der Browser öffnet eine Testseite, oben steht nach etwa 20 Sekunden „186 bestanden, 0 fehlgeschlagen“.
 Das schwarze Fenster danach schließen.
 
 ## So prüfst du die Oberfläche aus Phase 1b (ca. 10 Minuten, am besten auf dem iPhone)
@@ -64,6 +64,7 @@ js/config.js, js/texts/de.js     Einstellungen und alle deutschen Texte
 js/ui/      Bausteine (dom, icons, components, nav, router, segments) und pages/ (9 Seiten)
 js/theme-boot.js, js/state/theme.js   Erscheinungsbild (dauerhaft gespeichert)
 js/state/   quickpicks.js – Schnellwahl-Einstellung (bis Phase 4 nur im Arbeitsspeicher)
+            match.js – laufendes Spiel, ruft js/core/ auf; match-view.js – Anzeigewerte daraus (beide noch ohne Oberfläche)
 js/preview/ x01-preview.js – VORLÄUFIGE Rechenlogik des Spielbildschirms (wird in Phase 3 ersetzt)
 js/core/    Spiellogik ohne Oberfläche und Speicherung:
             segments (Treffer), model (Datensätze), x01 (Regeln, Ablauf, Rückgängig), correction (Korrektur),
@@ -72,7 +73,7 @@ js/data/                         leer, für die Speicherung (Phase 4)
 js/pwa/     Service-Worker-Anbindung
 assets/icons/                    App-Icons
 tools/      serve.py (lokaler Server, --lan für iPhone), serve.ps1, make_icons.py
-tests/      index.html (Testseite im Browser), core/ (Tests der Spiellogik), ui/ (Tests der Oberfläche),
+tests/      index.html (Testseite im Browser), core/ (Spiellogik), state/ (Spielzustand), ui/ (Oberfläche),
             run-core.mjs, run-static.mjs, run-logic.mjs (nur Node), run-browser.mjs (Node + Python + Playwright)
 .github/    workflows/tests.yml – automatische Tests bei GitHub in Chromium und WebKit
 docs/       CHANGELOG.md, TESTBERICHT.md
@@ -86,7 +87,7 @@ Hast du Version 0.1.0 schon im Browser geöffnet, erscheint beim nächsten Öffn
 
 ## Tests (optional, nur für die Entwicklung)
 
-Ohne Zusatzprogramme: `start-tests.bat` (Spiellogik, Oberfläche und bestehende Logik-Prüfungen im Browser).
+Ohne Zusatzprogramme: `start-tests.bat` (Spiellogik, Spielzustand, Oberfläche und bestehende Logik-Prüfungen im Browser).
 
 Bei GitHub: nach jedem Push automatisch (Reiter „Actions“). WebKit ersetzt keinen Test auf dem iPhone.
 

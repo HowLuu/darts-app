@@ -1,0 +1,402 @@
+/* Spielzustand und Anzeigewerte (js/state/match.js, js/state/match-view.js). */
+import { suggestRoute } from '../../js/core/checkout.js';
+import { createDraft, addChange, applyDraft } from '../../js/core/correction.js';
+import { ALL_SEGMENTS } from '../../js/core/segments.js';
+import { liveAverage } from '../../js/core/stats.js';
+import { replay } from '../../js/core/x01.js';
+import * as Preview from '../../js/preview/x01-preview.js';
+import { buildMatchView } from '../../js/state/match-view.js';
+import { createMatchStore, PLAYER_IDS } from '../../js/state/match.js';
+import { bestOf, dartsTo, deepFreeze, eq, fixed, makeEnv, near, ok, random, randomDart, suite, test, throws } from '../core/harness.js';
+
+const [P1, P2] = PLAYER_IDS;
+const LEG_301 = 'T20 T20 T20 T20 T7 D20'.split(' '); // sechs Darts, danach Checkout
+
+/** Eigener Spielzustand mit fester Uhr. Der Spielstand wird nach jeder Aktion eingefroren. */
+function newStore(options = {}) {
+  const store = createMatchStore(makeEnv());
+  store.start({ players: 2, startScore: 501, format: fixed(1), ...options });
+  deepFreeze(store.getMatch());
+  return store;
+}
+const soloStore = (options = {}) => newStore({ players: 1, startScore: 301, ...options });
+
+/** Wirft Darts, jeder muss angenommen werden. Liefert das letzte Ereignis. */
+function hit(store, codes) {
+  let event = null;
+  for (const code of typeof codes === 'string' ? codes.split(' ') : codes) {
+    event = store.throwDart(code);
+    ok(event.type !== 'rejected', `${code} abgelehnt: ${event.reason}`);
+    deepFreeze(store.getMatch());
+  }
+  return event;
+}
+/** Spielt das laufende Leg (301) so, dass winner gewinnt. Der andere wirft nur Miss. */
+function winLeg(store, winner) {
+  const codes = [...LEG_301];
+  let event;
+  do event = hit(store, [store.getView().activePlayerId === winner ? codes.shift() : 'MISS']);
+  while (event.type !== 'leg' && event.type !== 'match');
+  return event;
+}
+/** Solo-Spiel, in dem der Spieler zu Beginn einer Aufnahme genau diesen Rest hat. */
+function soloAt(rest, options) {
+  const store = soloStore(options);
+  hit(store, dartsTo(301, rest));
+  return store;
+}
+const player = (store, id = P1) => store.getView().players.find((p) => p.id === id);
+const darts = (store, id) => player(store, id).lastTurn?.darts.join(' ') ?? null;
+/** Führt eine Aktion aus, die abgelehnt werden muss, und prüft, dass der Spielstand derselbe bleibt. */
+function refused(store, action, reason) {
+  const before = store.getMatch();
+  const copy = JSON.stringify(before);
+  eq(action(), { type: 'rejected', reason });
+  ok(store.getMatch() === before, `${reason}: Spielstand wurde ersetzt`);
+  eq(JSON.stringify(store.getMatch()), copy, reason);
+}
+
+suite('Spielzustand: Spiel starten und verlassen', () => {
+  test('Ohne Spiel gibt es keine Anzeigewerte, alle Aktionen werden abgelehnt', () => {
+    const store = createMatchStore(makeEnv());
+    eq([store.getView(), store.getMatch()], [null, null]);
+    for (const action of [() => store.throwDart('T20'), store.undo, store.startNextLeg, store.leave]) eq(action(), { type: 'rejected', reason: 'noMatch' });
+  });
+  test('Neues Spiel: Startwerte, erster Anwurf, letzte Aufnahme leer', () => {
+    const view = newStore({ format: bestOf(3), first: 1 }).getView();
+    eq([view.phase, view.startScore, view.format, view.legNumber, view.activePlayerId, view.hasDarts], ['playing', 501, bestOf(3), 1, P2, false]);
+    eq(view.turn, { darts: [], points: 0 });
+    for (const p of view.players) eq([p.rest, p.legsWon, p.darts, p.average, p.leg, p.lastTurn], [501, 0, 0, null, { darts: 0, average: null }, null]);
+    eq([view.legWinnerId, view.nextStarterId, view.result, view.checkout], [null, null, null, []]);
+  });
+  test('Ungültige Einstellungen lehnt der Kern ab, das bisherige Spiel bleibt', () => {
+    const store = newStore();
+    hit(store, 'T20');
+    const before = store.getMatch();
+    const wrong = [{ players: 1, format: bestOf(3) }, { players: 2, format: bestOf(2) }, { players: 2, format: fixed(11) }, { players: 2, format: fixed(0) }, { players: 0, format: fixed(1) }, { players: 2, format: fixed(1), startScore: 701 }, { players: 2, format: fixed(1), first: 2 }, { players: 1, format: fixed(1), first: 1 }];
+    for (const options of wrong) throws(() => store.start(options), JSON.stringify(options));
+    ok(store.getMatch() === before, 'Spiel wurde ersetzt');
+  });
+  test('Laufendes Spiel verlassen: Spiel bleibt und läuft weiter', () => {
+    const store = newStore();
+    hit(store, 'T20 S5');
+    refused(store, store.leave, 'notFinished');
+    eq(hit(store, 'S1').type, 'turn');
+  });
+  test('Beendetes Match verlassen: Spiel ist entfernt, kein Rückgängig mehr', () => {
+    const store = soloStore();
+    winLeg(store, P1);
+    eq(store.leave().type, 'closed');
+    eq([store.getMatch(), store.getView(), store.undo()], [null, null, { type: 'rejected', reason: 'noMatch' }]);
+  });
+  test('Zwei Spielzustände beeinflussen sich nicht', () => {
+    const [one, two] = [newStore(), newStore()];
+    hit(one, 'T20');
+    eq([one.getView().hasDarts, two.getView().hasDarts], [true, false]);
+  });
+});
+
+suite('Spielzustand: Eingabe und Anzeigewerte', () => {
+  test('Laufende Aufnahme, Spielerwechsel und letzte Aufnahme', () => {
+    const store = newStore();
+    eq(hit(store, 'T20 BULL').type, 'dart');
+    let view = store.getView();
+    eq([view.turn, view.activePlayerId, player(store).rest, player(store).lastTurn, player(store).darts], [{ darts: ['T20', 'BULL'], points: 85 }, P1, 416, null, 0]);
+    eq(hit(store, 'MISS').type, 'turn');
+    view = store.getView();
+    eq([view.turn.darts, view.activePlayerId, player(store).lastTurn], [[], P2, { darts: ['T20', 'BULL', 'MISS'], points: 85, bust: false, checkout: false }]);
+    hit(store, 'BULLSEYE');
+    eq([player(store, P2).rest, darts(store, P1)], [451, 'T20 BULL MISS']);
+  });
+  test('Bust: Rest bleibt, Aufnahme zählt 0 Punkte, Gegner ist dran', () => {
+    const store = newStore({ startScore: 301 });
+    hit(store, 'T20 T20 T20 MISS MISS MISS T20 S20 S1 MISS MISS MISS'); // Rest 40
+    eq(hit(store, 'S10 T20').type, 'bust');
+    const p = player(store);
+    eq([p.rest, p.lastTurn, p.darts, store.getView().activePlayerId], [40, { darts: ['S10', 'T20'], points: 0, bust: true, checkout: false }, 8, P2]);
+    near(p.average, (261 / 8) * 3);
+  });
+  test('Checkout-Weg: exakter und anderer Treffer, 3, 2 und 1 Dart, kein Finish', () => {
+    const route = (rest, thrown = []) => {
+      const store = soloAt(rest);
+      if (thrown.length) hit(store, thrown);
+      return store.getView().checkout;
+    };
+    for (const [rest, thrown] of [[170, []], [170, ['T20']], [170, ['T20', 'T20']], [100, []], [100, ['S20']], [100, ['S20', 'S20']], [61, ['MISS']], [40, []], [32, ['S16']], [169, []], [159, []]]) {
+      eq(route(rest, thrown), suggestRoute(rest, thrown), `${rest} ${thrown.join(' ')}`);
+    }
+    eq([route(170), route(170, ['T20']), route(169), route(40)], [['T20', 'T20', 'BULLSEYE'], ['T20', 'BULLSEYE'], [], ['D20']]);
+    const done = soloAt(40);
+    hit(done, 'D20');
+    eq(done.getView().checkout, [], 'nach dem Checkout');
+  });
+  test('Kein Zielfeld: Jeder Dart hat ein leeres Ziel', () => {
+    const store = newStore();
+    hit(store, 'T20 S5 MISS D16');
+    eq(store.getMatch().darts.map((d) => [d.target, d.targetSource]), Array(4).fill([null, null]));
+  });
+});
+
+suite('Spielzustand: Legs, Anwurf und Ergebnis', () => {
+  test('Leg-Ende: letzte Aufnahme bleibt sichtbar, im neuen Leg ist sie bei beiden leer', () => {
+    const store = newStore({ startScore: 301, format: fixed(3) });
+    eq(winLeg(store, P1).type, 'leg');
+    let view = store.getView();
+    eq([view.phase, view.legWinnerId, view.activePlayerId, view.nextStarterId, player(store).rest], ['legFinished', P1, null, P2, 0]);
+    eq([player(store).lastTurn, darts(store, P2)], [{ darts: ['T20', 'T7', 'D20'], points: 121, bust: false, checkout: true }, 'MISS MISS MISS']);
+    eq([player(store).leg, player(store).legsWon], [{ darts: 6, average: 150.5 }, 1]);
+    eq(store.startNextLeg().type, 'legStarted');
+    view = store.getView();
+    eq([view.phase, view.legNumber, view.activePlayerId, view.nextStarterId, view.legWinnerId], ['playing', 2, P2, null, null]);
+    for (const p of view.players) eq([p.rest, p.lastTurn, p.leg], [301, null, { darts: 0, average: null }]);
+    eq([player(store).darts, player(store).average, player(store).legsWon], [6, 150.5, 1], 'Match-Werte bleiben');
+  });
+  test('Anwurf wechselt nach jedem Leg, der angekündigte Werfer beginnt wirklich (Leg-Anzahl 1–10, beide ersten Spieler)', () => {
+    for (let legs = 1; legs <= 10; legs++) {
+      for (const first of [0, 1]) {
+        const store = newStore({ startScore: 301, format: fixed(legs), first });
+        for (let leg = 0; leg < legs; leg++) {
+          const starter = PLAYER_IDS[(first + leg) % 2];
+          eq(store.getView().activePlayerId, starter, `${legs} Legs, Leg ${leg + 1}`);
+          winLeg(store, PLAYER_IDS[leg % 2]);
+          if (leg === legs - 1) break;
+          eq(store.getView().nextStarterId, PLAYER_IDS[(first + leg + 1) % 2], 'angekündigter Werfer');
+          store.startNextLeg();
+          deepFreeze(store.getMatch());
+        }
+        const { phase, result, nextStarterId } = store.getView();
+        eq([phase, nextStarterId, result.type, result.winnerId], ['matchFinished', null, legs % 2 ? 'win' : 'draw', legs % 2 ? P1 : null], `${legs} Legs`);
+      }
+    }
+  });
+  test('Best of 1, 3, 5, 7: knappstes und klarstes Ergebnis', () => {
+    for (const legs of [1, 3, 5, 7]) {
+      const need = (legs + 1) / 2;
+      const clear = Array(need).fill(P2);
+      const close = [...Array.from({ length: legs - 1 }, (_, i) => PLAYER_IDS[i % 2]), P2];
+      for (const winners of [clear, close]) {
+        const store = newStore({ startScore: 301, format: bestOf(legs) });
+        winners.forEach((winner, i) => {
+          if (i > 0) store.startNextLeg();
+          eq(winLeg(store, winner).type, i === winners.length - 1 ? 'match' : 'leg', `Best of ${legs}, Leg ${i + 1}`);
+        });
+        const { result } = store.getView();
+        eq([result.type, result.winnerId, result.legsWon], ['win', P2, { [P1]: winners.length - need, [P2]: need }]);
+      }
+    }
+  });
+  test('Solo: derselbe Spieler bleibt am Zug, Ergebnis ohne Sieger', () => {
+    const store = soloStore({ format: fixed(2) });
+    winLeg(store, P1);
+    eq(store.getView().nextStarterId, P1);
+    store.startNextLeg();
+    winLeg(store, P1);
+    const view = store.getView();
+    eq([view.players.length, view.result.type, view.result.winnerId, player(store).legsWon], [1, 'solo', null, 2]);
+  });
+});
+
+suite('Spielzustand: Rückgängig', () => {
+  test('Nach Spielerwechsel, Bust und innerhalb einer Aufnahme', () => {
+    const store = newStore({ startScore: 301 });
+    hit(store, 'T20 S5 S1');
+    eq([store.undo().type, store.getView().turn.darts, store.getView().activePlayerId, player(store).lastTurn], ['undo', ['T20', 'S5'], P1, null]);
+    store.undo();
+    eq(store.getView().turn.darts, ['T20']);
+    const bust = soloAt(40);
+    hit(bust, 'S10 T20');
+    bust.undo();
+    eq([bust.getView().turn, player(bust).rest], [{ darts: ['S10'], points: 10 }, 30]);
+  });
+  test('Nach dem Checkout, nach „Nächstes Leg“ und mitten im nächsten Leg', () => {
+    const store = newStore({ startScore: 301, format: fixed(2) });
+    winLeg(store, P1);
+    const finished = JSON.stringify(store.getView());
+    const reopened = () => {
+      const view = store.getView();
+      eq([view.phase, view.legNumber, view.activePlayerId, view.turn.darts, player(store).rest, player(store).legsWon], ['playing', 1, P1, ['T20', 'T7'], 40, 0]);
+    };
+    store.undo();
+    reopened();
+    hit(store, 'D20');
+    eq(JSON.stringify(store.getView()), finished, 'wieder beendet');
+    store.startNextLeg();
+    store.undo();
+    reopened();
+    hit(store, 'D20');
+    store.startNextLeg();
+    hit(store, 'S1');
+    store.undo();
+    eq([store.getView().legNumber, store.getView().activePlayerId, player(store, P2).rest], [2, P2, 301], 'Leg 2 bleibt gestartet');
+  });
+  test('Nach dem Matchende läuft das Spiel weiter und kann neu enden', () => {
+    const store = newStore({ startScore: 301, format: bestOf(1) });
+    eq(winLeg(store, P2).type, 'match');
+    store.undo();
+    eq([store.getView().phase, store.getView().result, store.getView().activePlayerId, store.getMatch().session.status], ['playing', null, P2, 'running']);
+    eq(hit(store, 'D20').type, 'match');
+    eq(store.getView().result.winnerId, P2);
+  });
+  test('Schritt für Schritt bis zum ersten Dart: jeder frühere Stand kehrt genau zurück', () => {
+    const store = newStore({ startScore: 301, format: bestOf(3) });
+    const history = [];
+    const rnd = random(77);
+    while (store.getView().phase !== 'matchFinished') {
+      if (store.getView().phase === 'legFinished') store.startNextLeg();
+      history.push(JSON.stringify(store.getView()));
+      hit(store, [randomDart(replay(store.getMatch()), rnd, ALL_SEGMENTS)]);
+    }
+    ok(store.getView().legNumber > 1, 'mehrere Legs nötig');
+    while (history.length) {
+      eq(store.undo().type, 'undo');
+      const want = JSON.parse(history.pop());
+      // Vor dem ersten Dart eines späteren Legs ist das Leg gestartet; genau dort steht auch der gemerkte Stand
+      eq(store.getView(), want, `noch ${history.length} Darts`);
+    }
+    refused(store, store.undo, 'nothingToUndo');
+    eq(store.getView().hasDarts, false);
+  });
+});
+
+suite('Spielzustand: Nichts ändert sich unbemerkt', () => {
+  test('Abgelehnte Aktionen lassen den Spielstand genau gleich', () => {
+    const fresh = newStore();
+    refused(fresh, fresh.undo, 'nothingToUndo');
+    for (const code of ['S21', 'T25', '', null, undefined]) refused(fresh, () => fresh.throwDart(code), 'invalidSegment');
+    refused(fresh, fresh.startNextLeg, 'playing');
+    refused(fresh, fresh.leave, 'notFinished');
+    const store = newStore({ startScore: 301, format: fixed(2) });
+    winLeg(store, P1);
+    refused(store, () => store.throwDart('T20'), 'legFinished');
+    refused(store, store.leave, 'notFinished');
+    store.startNextLeg();
+    winLeg(store, P2);
+    refused(store, () => store.throwDart('T20'), 'matchFinished');
+    refused(store, store.startNextLeg, 'matchFinished');
+  });
+  test('Anzeigewerte berechnen ändert nichts und erzeugt weder Dart noch Leg', () => {
+    const store = newStore({ startScore: 301, format: fixed(2) });
+    const check = (what) => {
+      const before = store.getMatch();
+      const copy = JSON.stringify(before);
+      const first = JSON.stringify(store.getView());
+      eq(JSON.stringify(store.getView()), first, `${what}: zweimal gleich`);
+      ok(store.getMatch() === before, `${what}: Spielstand ersetzt`);
+      eq(JSON.stringify(store.getMatch()), copy, what);
+    };
+    check('Spielstart');
+    hit(store, 'T20 S5');
+    check('laufende Aufnahme');
+    store.undo();
+    store.undo();
+    winLeg(store, P1);
+    eq([store.getMatch().legs.length, store.getView().nextStarterId], [1, P2]);
+    check('Leg-Ende mit nächstem Werfer');
+    eq(store.getMatch().legs.length, 1, 'kein Leg angelegt');
+    store.startNextLeg();
+    winLeg(store, P1);
+    check('Matchende');
+  });
+  test('Anzeigewerte ändern lässt Spielstand und nächste Anzeige unberührt', () => {
+    const store = newStore();
+    hit(store, 'T20 T20 T20');
+    const want = JSON.stringify(store.getView());
+    const view = store.getView();
+    view.players[0].lastTurn.darts.push('S1');
+    view.format.legs = 9;
+    view.turn.darts.push('S1');
+    eq(JSON.stringify(store.getView()), want);
+  });
+  test('Anzeigewerte passen auch nach einer Korrektur des Kerns', () => {
+    const store = newStore();
+    hit(store, 'T20 T20 T20 S1');
+    const match = store.getMatch();
+    const draft = addChange(createDraft(match), { type: 'change', dartId: match.darts[2].id, segment: 'S5' }, makeEnv());
+    const { state, ok: applied } = applyDraft(draft.draft, makeEnv());
+    ok(applied, 'Korrektur nicht übernommen');
+    const [one, two] = buildMatchView(state).players;
+    eq([one.rest, one.lastTurn.darts, one.average, two.rest], [376, ['T20', 'T20', 'S5'], 125, 500]);
+  });
+});
+
+suite('Spielzustand: Zufallsspiele', () => {
+  test('300 Spiele mit einem Leg: Anzeige stimmt nach jeder Eingabe mit der heutigen Vorschau überein', () => {
+    let undos = 0;
+    let busts = 0;
+    let checkouts = 0;
+    for (let seed = 1; seed <= 300; seed++) {
+      const rnd = random(seed);
+      const players = seed % 3 === 0 ? 1 : 2;
+      const first = players === 2 ? seed % 2 : 0;
+      const startScore = seed % 5 ? 301 : 501;
+      const store = newStore({ players, startScore, first });
+      let game = Preview.createGame({ start: startScore, names: players === 1 ? ['Du'] : ['Du', 'Gast'], first });
+      for (let step = 0; step < 400; step++) {
+        const back = rnd() < 0.1;
+        const { phase } = store.getView();
+        if (phase !== 'playing' && !back) break;
+        if (back) {
+          const event = store.undo();
+          const old = Preview.undo(game);
+          eq(event.type === 'rejected', old.event.type === 'none', `Spiel ${seed}: Rückgängig`);
+          game = old.game;
+          undos++;
+        } else {
+          const code = randomDart(replay(store.getMatch()), rnd, ALL_SEGMENTS);
+          const event = hit(store, [code]);
+          const old = Preview.throwDart(game, code);
+          eq(event.type === 'match' ? 'win' : event.type, old.event.type, `Spiel ${seed}: Ereignis`);
+          game = old.game;
+          if (event.type === 'bust') busts++;
+          if (event.type === 'match') checkouts++;
+        }
+        const view = store.getView();
+        const at = `Spiel ${seed}, Eingabe ${step + 1}`;
+        eq(view.activePlayerId, game.winner === null ? PLAYER_IDS[game.active] : null, `${at}: am Zug`);
+        eq([view.turn.darts, view.turn.points], [game.current, Preview.currentTotal(game)], `${at}: Aufnahme`);
+        eq(view.legWinnerId, game.winner === null ? null : PLAYER_IDS[game.winner], `${at}: Sieger`);
+        view.players.forEach((p, i) => {
+          const last = Preview.lastTurn(game, i);
+          eq([p.rest, p.darts, p.average], [Preview.displayRest(game, i), game.darts[i], Preview.average(game, i)], `${at}: Rest, Darts, Average`);
+          eq(p.lastTurn, last && { darts: last.darts, points: last.bust ? 0 : last.total, bust: last.bust, checkout: last.win }, `${at}: letzte Aufnahme`);
+        });
+      }
+    }
+    ok(undos > 300 && busts > 100 && checkouts > 200, `zu wenige Fälle: ${undos} Rückgängig, ${busts} Bust, ${checkouts} Checkout`);
+  });
+  test('60 Spiele mit mehreren Legs: Anzeige stimmt nach jeder Eingabe mit dem Kern überein, auch mit Rückgängig', () => {
+    let legEnds = 0;
+    for (let seed = 1; seed <= 60; seed++) {
+      const rnd = random(1000 + seed);
+      const players = seed % 4 === 0 ? 1 : 2;
+      const format = players === 2 && seed % 2 ? bestOf([3, 5, 7][seed % 3]) : fixed(2 + (seed % 4));
+      const store = newStore({ players, startScore: 301, format, first: players === 2 && seed % 3 === 0 ? 1 : 0 });
+      for (let step = 0; step < 3000; step++) {
+        const { phase } = store.getView();
+        const back = rnd() < 0.05;
+        if (phase === 'matchFinished' && !back) break;
+        if (back) store.undo();
+        else if (phase === 'legFinished') {
+          const announced = store.getView().nextStarterId;
+          store.startNextLeg();
+          eq(store.getView().activePlayerId, announced, `Spiel ${seed}: angekündigter Werfer`);
+          legEnds++;
+        } else hit(store, [randomDart(replay(store.getMatch()), rnd, ALL_SEGMENTS)]);
+        const match = store.getMatch();
+        const core = replay(match);
+        const view = store.getView();
+        const at = `Spiel ${seed}, Eingabe ${step + 1}`;
+        eq([view.phase, view.activePlayerId, view.legNumber, view.result], [core.phase, core.activePlayerId, core.legs.length, core.result], at);
+        eq(core.issues, [], `${at}: Widersprüche`);
+        for (const p of view.players) {
+          const closed = core.leg.turns.filter((t) => t.playerId === p.id && t.status !== 'open');
+          eq([p.rest, p.legsWon, p.average], [core.rests[p.id], core.legsWon[p.id], liveAverage(match, p.id)], at);
+          eq(p.lastTurn?.darts ?? null, closed.at(-1)?.darts.map((d) => d.segmentKey) ?? null, `${at}: letzte Aufnahme`);
+          eq(p.leg.darts, closed.reduce((sum, t) => sum + t.darts.length, 0), `${at}: Darts im Leg`);
+        }
+      }
+      eq(store.getView().phase, 'matchFinished', `Spiel ${seed} beendet`);
+    }
+    ok(legEnds > 60, `zu wenige Legwechsel: ${legEnds}`);
+  });
+});

@@ -1,8 +1,8 @@
 /* Statistikdefinitionen (Konzept 8.5, 8.7 und 8.8). */
 import { createDart } from '../../js/core/model.js';
 import { ALL_SEGMENTS } from '../../js/core/segments.js';
-import { average, checksums, isDoubleChance, liveAverage, matchStats, SCORE_CATEGORIES, scoreCategory, throwStats } from '../../js/core/stats.js';
-import { undo } from '../../js/core/x01.js';
+import { average, checksums, isDoubleChance, liveAverage, liveTotals, matchStats, SCORE_CATEGORIES, scoreCategory, throwStats } from '../../js/core/stats.js';
+import { startNextLeg, undo } from '../../js/core/x01.js';
 import { A, B, bestOf, deepFreeze, eq, fixed, makeEnv, near, newMatch, newSolo, ok, play, playLegs, soloAt, suite, test } from './harness.js';
 
 const round = (n, digits) => n.toFixed(digits).replace('.', ',');
@@ -55,6 +55,20 @@ suite('Definitionen', () => {
     near(liveAverage(state, A), 180);
     eq(liveAverage(newSolo(env), A), null);
     eq(average(0, 0), null);
+  });
+  test('Punkte, Darts und Average je Match und je Leg, laufende Aufnahme zählt noch nicht', () => {
+    const env = makeEnv();
+    const { state: one } = playLegs(newMatch(env, { startScore: 301, format: fixed(2) }), [A], env);
+    eq([liveTotals(one, A).points, liveTotals(one, A).darts, liveTotals(one, B).points, liveTotals(one, B).darts], [301, 6, 3, 3], 'erstes Leg');
+    // Leg 2 beginnt B mit 60, dann A mit 180, danach ein Dart einer offenen Aufnahme von B
+    const two = play(startNextLeg(one, env).state, 'S20 S20 S20 T20 T20 T20 T20', env).state;
+    const second = two.legs[1].id;
+    eq([liveTotals(two, A).points, liveTotals(two, A).darts], [481, 9], 'Match');
+    near(liveTotals(two, A).average, (481 / 9) * 3);
+    eq(liveTotals(two, A, second), { points: 180, darts: 3, average: 180 }, 'Leg A');
+    eq(liveTotals(two, B, second), { points: 60, darts: 3, average: 60 }, 'Leg B');
+    eq(liveTotals(two, A, two.legs[0].id).points, 301, 'früheres Leg');
+    eq(liveTotals(newSolo(env), A), { points: 0, darts: 0, average: null }, 'ohne Darts');
   });
   test('Doppelchancen auch in einer Bust-Aufnahme', () => {
     const env = makeEnv();
