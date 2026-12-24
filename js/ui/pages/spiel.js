@@ -2,10 +2,13 @@
  * Spielbildschirm (Vollbild, ohne Tab-Leiste, ohne Scrollen). Adresse: #/spiel
  *
  * Er nimmt Eingaben entgegen, gibt sie an den Spielzustand (js/state/match.js) weiter und zeigt dessen Anzeigewerte.
- * Hier steht keine Spielregel: Rest, Bust, Checkout, Spielerwechsel und Checkout-Weg kommen fertig aus getView(),
- * die Meldungen richten sich nach dem Ereignis des Kerns.
+ * Hier steht keine Spielregel: Rest, Bust, Checkout, Spielerwechsel, Legs, Ergebnis und Checkout-Weg kommen fertig aus
+ * getView(), die Meldungen richten sich nach dem Ereignis des Kerns.
  *
- * Ohne Spiel (z. B. nach dem Neuladen) öffnet sich "Neues Spiel". "Nächstes Leg" folgt in Schritt 5 von Phase 3.
+ * Am Leg- und Matchende steht das Ergebnis (js/ui/game/result.js) an der Stelle der Eingabetasten. Ein neues Leg beginnt
+ * nur über "Nächstes Leg".
+ *
+ * Ohne Spiel (z. B. nach dem Neuladen) öffnet sich "Neues Spiel".
  */
 
 import { matchStore } from '../../state/match.js';
@@ -13,13 +16,15 @@ import { getQuickPicks, subscribeQuickPicks } from '../../state/quickpicks.js';
 import { fill, T } from '../../texts/de.js';
 import { button } from '../components.js';
 import { h } from '../dom.js';
+import { resultPanel } from '../game/result.js';
 import { icon } from '../icons.js';
-import { formatText, playerName, starterText, turnText } from '../match-text.js';
+import { averageText, formatText, playerName, starterText, turnText } from '../match-text.js';
 import { BULL, BULLSEYE, MISS, points, segmentCode, segmentLabel, segmentShort } from '../segments.js';
 
 export const title = T.game.title;
 
-const fmtAvg = (v) => (v === null ? '–' : v.toFixed(2).replace('.', ','));
+/** So lange (ms) ist die Eingabe beim Wechsel zwischen Tastenfeld und Ergebnis gesperrt: Ein Doppeltipp löst dort nichts aus. */
+const SWITCH_LOCK = 500;
 
 export function render(ctx) {
   const t = T.game;
@@ -31,6 +36,7 @@ export function render(ctx) {
 
   let mult = 1; // 1 = Single (Standard), 2 = Double, 3 = Triple – gilt nur für den nächsten Dart
   let status = statusOf(view);
+  let lockedUntil = 0;
 
   const indexOf = (playerId) => view.players.findIndex((p) => p.id === playerId);
 
@@ -56,8 +62,15 @@ export function render(ctx) {
   // ---------- Spielerkarten ----------
   const playersEl = h('div', { class: `game__players${view.players.length === 1 ? ' game__players--solo' : ''}` });
 
+  /** Am Zug, am Leg-Ende der Leggewinner, am Matchende der Matchsieger (bei Unentschieden niemand). */
+  function highlightedId() {
+    const { result, activePlayerId, legWinnerId } = view;
+    if (result && result.type !== 'solo') return result.winnerId;
+    return activePlayerId ?? legWinnerId;
+  }
+
   function playerCard(player, i) {
-    const highlighted = player.id === view.activePlayerId || player.id === view.legWinnerId;
+    const highlighted = player.id === highlightedId();
     const last = player.lastTurn;
     const lastClass = ['pcard__last', last?.bust ? 'pcard__last--bust' : '', last?.checkout ? 'pcard__last--win' : ''].filter(Boolean).join(' ');
     return h(
@@ -65,7 +78,7 @@ export function render(ctx) {
       { class: `pcard${highlighted ? ' pcard--active' : ''}`, 'data-player': String(i) },
       h('div', { class: 'pcard__head' }, h('span', { class: 'pcard__name' }, playerName(i)), h('span', null, `${t.legsShort} ${player.legsWon}`)),
       h('div', { class: 'pcard__rest', 'data-rest': '' }, String(player.rest)),
-      h('div', { class: 'pcard__meta' }, `Ø ${fmtAvg(player.average)} · ${player.darts} ${t.dartsShort}`),
+      h('div', { class: 'pcard__meta' }, `Ø ${averageText(player.average)} · ${player.darts} ${t.dartsShort}`),
       h(
         'div',
         { class: lastClass, 'data-last': '' },
@@ -122,6 +135,22 @@ export function render(ctx) {
   );
   const pad = h('div', { class: 'pad' }, quickRow, multRow, numRow, extraRow);
 
+  // ---------- Leg- und Matchende: Ergebnis über den ausgeblendeten Tasten, Rückgängig bleibt an seiner Stelle ----------
+  const nextLegBtn = button({ label: t.nextLeg, variant: 'primary', onClick: () => nextLeg() });
+  nextLegBtn.classList.add('result__next');
+  const againBtn = button({ label: t.again, variant: 'primary', onClick: () => again() });
+  const doneBtn = button({ label: t.done, variant: 'secondary', onClick: () => done() });
+  let resultEl = null;
+
+  function updateResult() {
+    for (const el of [resultEl, nextLegBtn, againBtn, doneBtn]) el?.remove();
+    resultEl = view.phase === 'playing' ? null : resultPanel(view);
+    pad.classList.toggle('pad--result', resultEl !== null);
+    if (!resultEl) return;
+    pad.append(resultEl);
+    extraRow.append(...(view.phase === 'legFinished' ? [nextLegBtn] : [againBtn, doneBtn]));
+  }
+
   // ---------- Sicherheitsabfrage für "Neu", liegt über den ausgeblendeten Tasten ----------
   const cancelBtn = button({ label: t.restartCancel, variant: 'secondary', onClick: () => askRestart(false) });
   const askEl = h(
@@ -129,7 +158,7 @@ export function render(ctx) {
     { class: 'pad__ask', role: 'group', 'aria-label': t.restartAsk },
     h('strong', { class: 'pad__ask-title' }, t.restartAsk),
     h('p', null, t.restartText),
-    h('div', { class: 'pad__ask-actions' }, cancelBtn, button({ label: t.restartConfirm, variant: 'primary', onClick: () => restart() })),
+    h('div', { class: 'pad__ask-actions' }, cancelBtn, button({ label: t.restartConfirm, variant: 'primary', onClick: () => confirmRestart() })),
   );
 
   function askRestart(open) {
@@ -140,12 +169,16 @@ export function render(ctx) {
   }
 
   // ---------- Aktionen: Spielzustand aufrufen, Anzeigewerte neu holen ----------
+  const lock = () => (lockedUntil = performance.now() + SWITCH_LOCK);
+  const locked = () => performance.now() < lockedUntil;
+
   function setMult(m) {
     mult = m;
     update();
   }
 
   function hit(code) {
+    if (locked()) return;
     const event = matchStore.throwDart(code);
     if (event.type === 'rejected') return;
     view = matchStore.getView();
@@ -153,26 +186,55 @@ export function render(ctx) {
     if (event.type === 'dart') status = { text: '' };
     else if (event.type === 'bust') status = { text: `${t.bustMsg} ${turnText(indexOf(view.activePlayerId))}`, bad: true };
     else status = statusOf(view); // Aufnahme voll, Leg oder Match gewonnen
+    if (view.phase !== 'playing') lock();
     update();
   }
 
   function undo() {
+    const before = view;
     const event = matchStore.undo();
     view = matchStore.getView();
     mult = 1;
     if (event.type === 'rejected') status = { text: t.undoNone };
+    else if (before.phase !== 'playing' || before.legNumber !== view.legNumber) status = { text: fill(t.undoLeg, { n: view.legNumber }) };
     else if (event.reopened) status = { text: fill(t.undoReopen, { name: playerName(indexOf(event.playerId)) }) };
     else status = { text: t.undoDart };
     update();
   }
 
-  function restart() {
-    matchStore.restart();
+  /** Zeigt den Beginn eines Legs oder Spiels. */
+  function showStart() {
     view = matchStore.getView();
     mult = 1;
-    status = statusOf(view);
-    askRestart(false);
+    const text = starterText(indexOf(view.activePlayerId));
+    status = { text: view.hasDarts ? `${fill(t.legName, { n: view.legNumber })}: ${text}` : text };
     update();
+  }
+
+  function confirmRestart() {
+    matchStore.restart();
+    askRestart(false);
+    showStart();
+  }
+
+  function nextLeg() {
+    if (locked() || matchStore.startNextLeg().type === 'rejected') return;
+    lock();
+    showStart();
+  }
+
+  /** Neues Match mit denselben Einstellungen und demselben ersten Spieler, ohne neue Auslosung. */
+  function again() {
+    if (locked()) return;
+    matchStore.restart();
+    lock();
+    showStart();
+  }
+
+  /** Schließt das beendete Match. Danach gibt es kein Rückgängig mehr. */
+  function done() {
+    if (locked() || matchStore.leave().type === 'rejected') return;
+    location.hash = '#/spielen';
   }
 
   // ---------- Anzeige aktualisieren ----------
@@ -207,6 +269,7 @@ export function render(ctx) {
     multButtons.forEach((b) => b.setAttribute('aria-checked', String(Number(b.dataset.mult) === mult)));
     numButtons.forEach((b, i) => (b.textContent = segmentCode(i + 1, mult)));
     pad.querySelectorAll('.key:not(.key--undo)').forEach((b) => (b.disabled = !playing));
+    updateResult();
   }
 
   buildQuickRow();

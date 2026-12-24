@@ -47,6 +47,7 @@ const PRECACHE = [
   './js/ui/segments.js',
   './js/ui/icons.js',
   './js/ui/match-text.js',
+  './js/ui/game/result.js',
   './js/ui/components.js',
   './js/ui/nav.js',
   './js/ui/router.js',

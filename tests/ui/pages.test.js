@@ -1,6 +1,6 @@
 /* Oberfläche: Seiten, Spiel einrichten, Schnellwahl. */
 import { eq, ok, suite, test } from '../core/harness.js';
-import { gameOf, startGame, storeOf, withApp } from './app.js';
+import { gameOf, pressResult, startGame, storeOf, winLeg, withApp } from './app.js';
 
 const PAGES = [
   ['start', 'Darts'],
@@ -30,6 +30,55 @@ function press(app, control, option) {
   key.click();
 }
 const startLabel = (app) => app.text('.action-bar .btn');
+
+/**
+ * Spielt ein ganzes Match über die Tasten und prüft jeden Schritt gegen eine eigene, einfache Erwartung.
+ * Beginnt Du, gewinnt Du jedes Leg (klarstes Ergebnis). Beginnt Gast, gewinnen beide abwechselnd (knappstes Ergebnis,
+ * Unentschieden bei gerader Leg-Anzahl).
+ */
+function playMatch(app, store, { startScore, solo, type, legs, first }, name) {
+  const game = gameOf(app);
+  const won = [0, 0];
+  const need = (legs + 1) / 2;
+  const NAMES = ['Du', 'Gast'];
+  for (let leg = 1; ; leg++) {
+    const starter = solo ? 0 : (first + leg - 1) % 2;
+    eq([store.getView().legNumber, game.active(), game.result(), game.rests()], [leg, [starter], null, Array(solo ? 1 : 2).fill(startScore)], `${name}: Beginn von Leg ${leg}`);
+    const winner = first === 0 ? 0 : (leg - 1) % 2;
+    winLeg(app, store, winner);
+    won[winner]++;
+    const over = type === 'bestOf' ? won[winner] === need : leg === legs;
+    const { title, score, sub, buttons } = game.result();
+    const at = `${name}: Ende von Leg ${leg}`;
+    const verb = (i) => `${NAMES[i]} ${i ? 'gewinnt' : 'gewinnst'}`;
+    const legText = solo ? `Leg ${leg} beendet` : `${verb(winner)} Leg ${leg}`;
+    eq(score, solo ? `${leg} / ${legs} Legs` : won.join(' : '), `${at}, Stand`);
+    eq(game.legsWon(), solo ? [leg] : won, `${at}, Karten`);
+    if (!over) {
+      const next = (first + leg) % 2;
+      eq([title, sub, buttons], [legText, solo ? '' : `${NAMES[next]} ${next ? 'beginnt' : 'beginnst'} das nächste Leg.`, ['Rückgängig', 'Nächstes Leg']], at);
+      eq(store.getMatch().legs.length, leg, `${at}: Leg von selbst gestartet`);
+      pressResult(app, 'Nächstes Leg');
+      continue;
+    }
+    const kind = solo ? 'solo' : won[0] === won[1] ? 'draw' : 'win';
+    const best = won[0] > won[1] ? 0 : 1;
+    eq([title, sub, buttons], [{ solo: 'Alle Legs gespielt', draw: 'Unentschieden', win: `${verb(best)} das Match` }[kind], legText, ['Rückgängig', 'Nochmal', 'Fertig']], at);
+    eq(game.active(), { solo: [0], draw: [], win: [best] }[kind], `${at}: hervorgehoben`);
+    if (solo) ok(!/gewinn|Gast|Unentschieden/.test(app.text('.result')), `${at}: Wertung bei Solo`);
+    return { type: kind, legs: leg };
+  }
+}
+/** Bestätigt die Abfrage, nach der kurzen Sperre gegen Doppeltipp. */
+function pressReplace(app) {
+  app.pass();
+  app.press('Ersetzen');
+}
+/** Tippt „Spiel starten“ und bestätigt die Abfrage, falls es noch ein Spiel gibt. */
+function pressStart(app) {
+  app.press(/^Spiel starten/);
+  if (app.all('.start-ask').length) pressReplace(app);
+}
 
 suite('Oberfläche: Seiten und Spiel einrichten', () => {
   test('Tab-Leiste führt zu allen fünf Seiten und markiert die aktive', () =>
@@ -88,10 +137,10 @@ suite('Oberfläche: Seiten und Spiel einrichten', () => {
       eq(startLabel(app), 'Spiel starten · 301 · 4 Legs');
     }));
 
-  test('Alle 76 gültigen Kombinationen über die Seite: angeboten, im Spielzustand und auf dem Spielbildschirm richtig', () =>
+  test('Alle 76 gültigen Kombinationen über die Seite, vom ersten Dart bis zum richtigen Matchende über die Tasten gespielt', () =>
     withApp({ hash: '#/spielen' }, async (app) => {
       const store = await storeOf(app);
-      let count = 0;
+      const seen = { count: 0, legs: 0, win: 0, draw: 0, solo: 0 };
       for (const startScore of ['301', '501']) {
         for (const players of ['Solo', '2 Spieler']) {
           press(app, 'Startwert', startScore);
@@ -114,14 +163,18 @@ suite('Oberfläche: Seiten und Spiel einrichten', () => {
                 const title = `${startScore} · ${type === 'Best of' ? `Best of ${legs}` : `${legs} ${legs === '1' ? 'Leg' : 'Legs'}`}`;
                 eq([app.text('.game__title'), gameOf(app).rests(), gameOf(app).active()], [title, Array(solo ? 1 : 2).fill(startScore), [first]], `${name}: Spielbildschirm`);
                 eq([app.win.location.hash, gameOf(app).status()], ['#/spiel', first ? 'Gast beginnt.' : 'Du beginnst.'], `${name}: Adresse und Meldung`);
-                await app.go('#/spielen');
-                count++;
+                const kind = playMatch(app, store, { startScore, solo, type: format.type, legs: format.legs, first }, name);
+                await app.navigate('spielen', () => app.press('Fertig'));
+                eq([store.getMatch(), app.all('.start-ask').length], [null, 0], `${name}: geschlossen`);
+                seen.legs += kind.legs;
+                seen[kind.type]++;
+                seen.count++;
               }
             }
           }
         }
       }
-      eq(count, 76, 'Kombinationen');
+      eq(seen, { count: 76, legs: 382, win: 46, draw: 10, solo: 20 }, 'Kombinationen, gespielte Legs und Ergebnisse');
     }));
 
   test('Zufall: Spielzustand und Spielbildschirm haben denselben ersten Werfer, einmal ausgelost', () =>
@@ -132,11 +185,120 @@ suite('Oberfläche: Seiten und Spiel einrichten', () => {
       for (const [number, first] of [[0.2, 0], [0.8, 1], [0.49, 0], [0.5, 1]]) {
         let draws = 0;
         app.win.Math.random = () => (draws++, number);
-        await app.navigate('spiel', () => app.press(/^Spiel starten/));
+        await app.navigate('spiel', () => pressStart(app));
         eq([draws, store.getView().activePlayerId, gameOf(app).active()], [1, `player-${first + 1}`, [first]], `Zahl ${number}`);
         await app.go('#/spielen');
         eq(controls(app)['Erster Anwurf'], ['Du', 'Gast', 'Zufall*'], 'Auswahl');
       }
+      app.win.Math.random = original;
+    }));
+
+  test('Zufall: im ganzen Match und bei „Nochmal“ nur beim ersten Start ausgelost', () =>
+    withApp({ hash: '#/spielen' }, async (app) => {
+      const store = await storeOf(app);
+      const original = app.win.Math.random;
+      press(app, 'Best of', '5');
+      app.press('Zufall');
+      let draws = 0;
+      app.win.Math.random = () => (draws++, 0.8); // Gast
+      await app.navigate('spiel', () => app.press(/^Spiel starten/));
+      const game = gameOf(app);
+      app.win.Math.random = () => (draws++, 0.1); // eine zweite Auslosung würde Du ergeben
+      for (let match = 1; match <= 3; match++) {
+        [0, 1, 0, 1, 0].forEach((winner, i) => {
+          if (i > 0) pressResult(app, 'Nächstes Leg');
+          eq(game.active(), [(1 + i) % 2], `Match ${match}, Leg ${i + 1}: Anwurf`);
+          winLeg(app, store, winner);
+        });
+        eq(game.result().title, 'Du gewinnst das Match', `Match ${match}`);
+        pressResult(app, 'Nochmal');
+      }
+      eq([draws, game.active(), game.status()], [1, [1], 'Gast beginnt.'], 'Auslosungen');
+      app.win.Math.random = original;
+    }));
+
+  test('„Spiel starten“ fragt nach, solange ein Spiel offen ist. Abbrechen ändert nichts, Ersetzen startet das neue', () =>
+    withApp({ hash: '#/spielen' }, async (app) => {
+      const store = await storeOf(app);
+      const two = { start: 301, format: { type: 'fixedLegs', legs: 2 } };
+      const cases = {
+        'noch ohne Dart': () => {},
+        'mitten in der Aufnahme': () => gameOf(app).tap('T20 S5'),
+        'am Leg-Ende': () => winLeg(app, store, 0),
+        'im zweiten Leg': () => {
+          winLeg(app, store, 0);
+          pressResult(app, 'Nächstes Leg');
+          gameOf(app).tap('T20');
+        },
+        'nach dem Matchende': () => {
+          winLeg(app, store, 0);
+          pressResult(app, 'Nächstes Leg');
+          winLeg(app, store, 1);
+        },
+      };
+      for (const [name, play] of Object.entries(cases)) {
+        await startGame(app, two);
+        play();
+        const screen = app.one('.game').innerHTML;
+        await app.navigate('spielen', () => app.press('Beenden'));
+        const match = store.getMatch();
+        const copy = JSON.stringify(match);
+        const page = app.one('.page').innerText;
+        eq(app.all('.start-ask').length, 0, `${name}: Abfrage schon beim Öffnen`);
+
+        app.press(/^Spiel starten/);
+        eq([app.text('.start-ask__title'), app.texts('.action-bar .btn'), app.win.location.hash], ['Vorhandenes Spiel ersetzen?', ['Abbrechen', 'Ersetzen'], '#/spielen'], name);
+        ok(store.getMatch() === match, `${name}: schon vor der Bestätigung ersetzt`);
+        app.press('Abbrechen');
+        eq([app.all('.start-ask').length, app.one('.page').innerText], [0, page], `${name}: Seite nach Abbrechen`);
+        ok(store.getMatch() === match && JSON.stringify(match) === copy, `${name}: Spiel geändert`);
+        await app.go('#/spiel');
+        eq(app.all('.pcard, .turn, .result').map((el) => el.outerHTML).filter((x) => !screen.includes(x)).length, 0, `${name}: Anzeige nach der Rückkehr`);
+
+        await app.navigate('spielen', () => app.press('Beenden'));
+        app.press(/^Spiel starten/);
+        app.press('Ersetzen'); // Doppeltipp auf „Spiel starten“
+        await new Promise((resolve) => setTimeout(resolve, 30));
+        eq([store.getMatch() === match, app.win.location.hash, app.all('.start-ask').length], [true, '#/spielen', 1], `${name}: Doppeltipp`);
+        await app.navigate('spiel', () => pressReplace(app));
+        ok(store.getMatch() !== match, `${name}: nicht ersetzt`);
+        eq([store.getMatch().darts.length, app.text('.game__title'), gameOf(app).result()], [0, '501 · Best of 3', null], `${name}: neues Spiel`);
+        await app.navigate('spielen', () => app.press('Beenden'));
+      }
+    }));
+
+  test('Abfrage bei „Spiel starten“: geänderte Auswahl schließt sie, Abbrechen lost nichts aus, abgelehnter Start behält das alte Spiel', () =>
+    withApp({ hash: '#/spielen' }, async (app) => {
+      const store = await startGame(app, { start: 301 });
+      await app.navigate('spielen', () => app.press('Beenden'));
+      const match = store.getMatch();
+      app.press(/^Spiel starten/);
+      app.press('Zufall');
+      eq([app.all('.start-ask').length, startLabel(app)], [0, 'Spiel starten · 501 · Best of 3'], 'Auswahl geändert');
+
+      const original = app.win.Math.random;
+      let draws = 0;
+      app.win.Math.random = () => (draws++, 0.8);
+      app.press(/^Spiel starten/);
+      app.press('Abbrechen');
+      eq([draws, store.getMatch() === match], [0, true], 'Abbrechen');
+
+      const { start } = store;
+      const consoleError = app.win.console.error;
+      let logged = 0;
+      app.win.console.error = () => logged++;
+      store.start = () => {
+        throw new Error('abgelehnt');
+      };
+      app.press(/^Spiel starten/);
+      pressReplace(app);
+      await new Promise((resolve) => setTimeout(resolve, 50));
+      eq([app.win.location.hash, logged, store.getMatch() === match], ['#/spielen', 1, true], 'abgelehnt');
+      store.start = start;
+      app.win.console.error = consoleError;
+      draws = 0;
+      await app.navigate('spiel', () => pressReplace(app));
+      eq([draws, gameOf(app).active()], [1, [1]], 'Ersetzen lost einmal aus');
       app.win.Math.random = original;
     }));
 

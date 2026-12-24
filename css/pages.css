@@ -383,11 +383,13 @@
   text-align: center;
 }
 
-.pad__ask-title {
+.pad__ask-title,
+.start-ask__title {
   font-size: var(--fs-lg);
 }
 
-.pad__ask-actions {
+.pad__ask-actions,
+.start-ask__actions {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: var(--s-3);
@@ -395,8 +397,102 @@
   max-width: 420px;
 }
 
-.pad__ask-actions .btn {
+.pad__ask-actions .btn,
+.start-ask__actions .btn {
   padding: 0 var(--s-2);
+}
+
+/* "Spiel starten" bei noch offenem Spiel: Abfrage an der Stelle der Starttaste */
+.start-ask {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: var(--s-2);
+  text-align: center;
+}
+
+/* Leg- und Matchende: Das Ergebnis liegt über den unsichtbaren Tasten, die Zeile mit Rückgängig bleibt frei */
+.pad--result {
+  position: relative;
+}
+
+.pad--result .key:not(.key--undo),
+.pad--ask .result {
+  visibility: hidden;
+}
+
+.pad--result .pad__row--extra > * {
+  grid-row: 1;
+}
+
+.pad--result [data-key='bull'] {
+  grid-column: 1;
+}
+
+.pad--result [data-key='bullseye'] {
+  grid-column: 2;
+}
+
+.pad--result .key--undo {
+  grid-column: 3 / span 2;
+}
+
+.pad__row--extra .btn {
+  grid-column: 1;
+  align-self: end;
+  height: max(44px, var(--key-h));
+  min-height: 0;
+  margin-top: -10px; /* niedrige Tasten: 44 px hoch, ohne das Tastenfeld zu vergrößern */
+  padding: 0 4px;
+}
+
+.pad__row--extra .btn--secondary {
+  grid-column: 2;
+}
+
+.pad__row--extra .result__next {
+  grid-column: 1 / span 2;
+}
+
+.result {
+  position: absolute;
+  inset: 0 0 calc(max(14px, env(safe-area-inset-bottom)) + max(44px, var(--key-h)) + 4px);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  padding: 0 var(--s-3);
+  text-align: center;
+}
+
+.result__title {
+  font-size: var(--fs-lg);
+}
+
+.result__score {
+  font-size: 2.4rem;
+  font-weight: 750;
+  line-height: 1.1;
+}
+
+.result__sub {
+  color: var(--c-text-2);
+}
+
+.result__table {
+  border-spacing: 14px 2px;
+  font-weight: 600;
+}
+
+.result__table th {
+  font-weight: 600;
+  text-align: left;
+  color: var(--c-text-2);
+}
+
+.result__table td {
+  min-width: 60px;
 }
 
 .pad__row {
@@ -608,7 +704,8 @@
     font-size: 0.8125rem;
   }
 
-  .key[data-key='bullseye'] {
+  .key[data-key='bullseye'],
+  .pad__row--extra .btn {
     font-size: 0.875rem;
   }
 }

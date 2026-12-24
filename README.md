@@ -3,7 +3,7 @@
 Persönliche Darts-App (Dartszähler, Training, Statistik). Läuft im Browser, ohne Server und ohne Cloud.
 **Stand: Version 0.4.0 – Phase 2 (Spiellogik).** Die App ist auf das iPhone ausgerichtet und hat vier Erscheinungsbilder.
 Die Spiellogik (Regeln, Best of, Feste Legs, Rückgängig, Korrektur, Checkout-Tabelle, Statistik) ist fertig und getestet. „Neues Spiel“
-und der Spielbildschirm benutzen sie (Phase 3, in Arbeit). Zurzeit endet ein Spiel nach dem ersten Leg, und es wird noch nichts gespeichert:
+und der Spielbildschirm benutzen sie (Phase 3, in Arbeit). Ganze Matches mit mehreren Legs sind spielbar, aber es wird noch nichts gespeichert:
 Beim Neuladen geht das laufende Spiel verloren. Konzept: Version 1.0 mit Ergänzung „Mobile First“.
 
 ## App starten
@@ -22,7 +22,7 @@ Wichtig: Über das WLAN gibt es **keinen Offline-Betrieb** (dafür braucht Safar
 
 ## So prüfst du Phase 2 (ca. 1 Minute, am PC)
 
-**Doppelklick auf `start-tests.bat`.** Der Browser öffnet eine Testseite, oben steht nach etwa 20 Sekunden „216 bestanden, 0 fehlgeschlagen“.
+**Doppelklick auf `start-tests.bat`.** Der Browser öffnet eine Testseite, oben steht nach etwa 30 Sekunden „244 bestanden, 0 fehlgeschlagen“.
 Das schwarze Fenster danach schließen.
 
 ## So prüfst du die Oberfläche aus Phase 1b (ca. 10 Minuten, am besten auf dem iPhone)
@@ -46,8 +46,13 @@ Spielbildschirm (ohne Tab-Leiste, nichts scrollt)
 - [ ] Ab Rest 170 erscheint der Checkout-Weg in Orange.
 - [ ] Bust (z. B. überwerfen): Darts rot durchgestrichen, „Bust“, Rest bleibt.
 - [ ] Checkout: Rest zeigt **0** und „Leg gewonnen mit …“, keine negative Zahl. Die Tasten sind gesperrt, Rückgängig geht.
+- [ ] Leg-Ende: An der Stelle der Tasten stehen Leggewinner, Stand, nächster Werfer, Average und Darts des Legs. Erst „Nächstes Leg“ startet weiter.
+- [ ] Matchende: Matchsieger, „Unentschieden“ oder bei Solo „Alle Legs gespielt“. „Nochmal“ startet mit denselben Einstellungen und demselben
+      ersten Spieler. „Fertig“ schließt das Match und öffnet „Neues Spiel“, danach geht kein Rückgängig mehr.
+- [ ] Rückgängig nach Leg-Ende, direkt nach „Nächstes Leg“ und nach Matchende öffnet das Leg wieder.
 - [ ] „Neu“ fragt nach. „Abbrechen“ ändert nichts, „Neu starten“ beginnt mit denselben Einstellungen.
 - [ ] „Beenden“ und dann im Browser zurück: Das Spiel steht noch genau so da.
+- [ ] „Beenden“ und dann „Spiel starten“: Die App fragt nach. „Abbrechen“ behält das alte Spiel, „Ersetzen“ startet das neue.
 - [ ] iPhone quer: Anzeige links, Tasten rechts.
 
 Schnellwahl
@@ -64,7 +69,8 @@ index.html, version.js, manifest.webmanifest, service-worker.js, start.bat, star
 css/        Design-System (variables, base, layout, components, pages)
 js/app.js   Einstieg: Navigation, Seitenwechsel, Update-Hinweis
 js/config.js, js/texts/de.js     Einstellungen und alle deutschen Texte
-js/ui/      Bausteine (dom, icons, components, nav, router, segments, match-text) und pages/ (9 Seiten)
+js/ui/      Bausteine (dom, icons, components, nav, router, segments, match-text), pages/ (9 Seiten)
+            und game/result.js (Ergebnis am Leg- und Matchende, reine Anzeige)
 js/theme-boot.js, js/state/theme.js   Erscheinungsbild (dauerhaft gespeichert)
 js/state/   quickpicks.js – Schnellwahl-Einstellung (bis Phase 4 nur im Arbeitsspeicher)
             match-setup.js – Auswahl für ein neues Spiel, startet match.js, enthält den Schnellstart (siehe unten)

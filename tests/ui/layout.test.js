@@ -1,6 +1,6 @@
 /* Oberfläche: Spielbildschirm und Seiten in festen Größen (ohne Safe Areas). */
 import { eq, ok, suite, test } from '../core/harness.js';
-import { gameOf, startGame, storeOf, withApp } from './app.js';
+import { gameOf, pressResult, startGame, storeOf, winLeg, withApp } from './app.js';
 
 // [Name, Breite, Höhe, kleinste Tastenhöhe]
 const GAME_SIZES = [
@@ -76,6 +76,48 @@ function checkAsk(app, state) {
   }
 }
 
+/** Ergebnis am Leg- und Matchende: liegt ganz zwischen Oberkante des Tastenfelds und den Tasten, alles lesbar und groß genug. */
+function checkResult(app, state, buttons) {
+  const box = (el) => el.getBoundingClientRect();
+  const pad = box(app.one('.pad'));
+  const shown = app.all('.pad .btn');
+  eq(shown.map((b) => b.textContent), buttons, `${state}: Tasten`);
+  const keys = [...shown, app.one('.key--undo')];
+  const top = Math.min(...keys.map((b) => box(b).top));
+  const parts = app.all('.result > *');
+  parts.forEach((el, i) => {
+    const r = box(el);
+    ok(r.top >= pad.top - 0.5 && r.bottom <= top + 0.5, `${state}: .${el.className} ragt heraus (${(pad.top - r.top).toFixed(1)} / ${(r.bottom - top).toFixed(1)} px)`);
+    ok(r.left >= pad.left && r.right <= pad.right + 0.5 && el.scrollWidth <= el.clientWidth + 1, `${state}: .${el.className} zu breit`);
+    if (i > 0) ok(box(parts[i - 1]).bottom <= r.top + 0.5, `${state}: .${el.className} überlappt`);
+  });
+  for (const el of app.all('.result__title, .result__score')) ok(box(el).height < 60, `${state}: .${el.className} mehrzeilig`);
+  keys.forEach((b, i) => {
+    const r = box(b);
+    ok(b.scrollWidth <= b.clientWidth + 1, `${state}: „${b.textContent}“ abgeschnitten`);
+    if (b.matches('.btn')) ok(r.height >= 44 && r.width >= 44, `${state}: „${b.textContent}“ nur ${r.width.toFixed(0)} x ${r.height.toFixed(0)} px`);
+    ok(r.bottom <= Math.min(pad.bottom, app.win.innerHeight) + 0.5, `${state}: „${b.textContent}“ ragt unten heraus`);
+    if (i > 0) ok(box(keys[i - 1]).right <= r.left + 0.5, `${state}: „${b.textContent}“ überlappt`);
+  });
+}
+
+/** Leg- und Matchende mit den längsten Werten: [Anzeigewerte, Tasten] */
+const END = ['Nochmal', 'Fertig'];
+const RESULTS = {
+  'Leg-Ende': [{ phase: 'legFinished', nextStarterId: 'player-2' }, ['Nächstes Leg']],
+  'Leg-Ende Solo': [{ phase: 'legFinished', nextStarterId: 'player-1', solo: true }, ['Nächstes Leg']],
+  Matchsieg: [{ result: { type: 'win', winnerId: 'player-2' } }, END],
+  Unentschieden: [{ result: { type: 'draw', winnerId: null } }, END],
+  'Matchende Solo': [{ result: { type: 'solo', winnerId: null }, solo: true }, END],
+};
+function finished(view, { solo, ...values }) {
+  longest(view, { type: 'fixedLegs', legs: 10 });
+  Object.assign(view, { phase: 'matchFinished', legNumber: 10, activePlayerId: null, legWinnerId: solo ? 'player-1' : 'player-2', nextStarterId: null, turn: { darts: [], points: 0 }, checkout: [], checkoutInRange: false }, values);
+  view.players.forEach((p) => (p.leg = { darts: 1234, average: 150.5 }));
+  if (solo) view.players.length = 1;
+  return view;
+}
+
 /** Längste mögliche Anzeigen, unabhängig davon, wie man sie erspielt. */
 function longest(view, format) {
   view.format = format;
@@ -115,6 +157,77 @@ suite('Oberfläche: Layout', () => {
         }
       }));
   }
+
+  for (const [name, width, height, minKey] of GAME_SIZES) {
+    test(`Leg- und Matchende ${name}: Ergebnis passt vollständig, in allen vier Erscheinungsbildern`, () =>
+      withApp({ width, height, hash: '#/spielen' }, async (app) => {
+        const store = await storeOf(app);
+        const real = store.getView;
+        for (const [state, [values, buttons]] of Object.entries(RESULTS)) {
+          store.getView = () => finished(real(), values);
+          await startGame(app);
+          for (const theme of ['green', 'dark', 'blue', 'red']) {
+            app.doc.documentElement.dataset.theme = theme; // nur im Rahmen
+            const at = `${state}, ${theme}`;
+            checkGame(app, minKey, at);
+            checkResult(app, at, buttons);
+            app.press('Neu');
+            checkGame(app, minKey, `${at}, Sicherheitsabfrage`);
+            checkAsk(app, at);
+            app.press('Abbrechen');
+          }
+          await app.go('#/spielen');
+        }
+        store.getView = real;
+      }));
+  }
+
+  test('Leg-Ende verschiebt nichts: Rückgängig und Tastenfeld bleiben in allen Größen genau stehen', async () => {
+    for (const [name, width, height] of GAME_SIZES) {
+      await withApp({ width, height, hash: '#/spielen' }, async (app) => {
+        const store = await startGame(app, { start: 301, format: { type: 'fixedLegs', legs: 2 } });
+        const place = () => ['.pad', '.key--undo'].flatMap((s) => { const r = app.one(s).getBoundingClientRect(); return [r.top, r.left, r.width, r.height].map(Math.round); });
+        const before = place();
+        winLeg(app, store, 0);
+        eq(place(), before, `${name}: Leg-Ende`);
+        pressResult(app, 'Nächstes Leg');
+        winLeg(app, store, 1);
+        eq(place(), before, `${name}: Matchende`);
+      });
+    }
+  });
+
+  test('Abfrage bei „Spiel starten“: vollständig sichtbar und bedienbar, in allen Größen und Erscheinungsbildern', async () => {
+    for (const [name, width, height] of GAME_SIZES) {
+      await withApp({ width, height, hash: '#/spielen' }, async (app) => {
+        await startGame(app);
+        await app.go('#/spielen');
+        const main = app.one('#main');
+        for (const theme of ['green', 'dark', 'blue', 'red']) {
+          app.doc.documentElement.dataset.theme = theme; // nur im Rahmen
+          const at = `${name}, ${theme}`;
+          app.press(/^Spiel starten/);
+          const nav = app.one('#nav').getBoundingClientRect();
+          const bottom = nav.top > 0 ? nav.top : height;
+          const items = app.all('.start-ask__title, .start-ask p, .start-ask .btn');
+          eq(items.length, 4, `${at}: Titel, Text, zwei Tasten`);
+          for (const top of [0, main.scrollHeight]) {
+            main.scrollTop = top;
+            for (const el of items) {
+              const r = el.getBoundingClientRect();
+              ok(r.top >= 0 && r.bottom <= bottom + 0.5 && r.left >= 0 && r.right <= width, `${at}: „${el.textContent}“ ragt heraus`);
+              ok(el.scrollWidth <= el.clientWidth + 1, `${at}: „${el.textContent}“ abgeschnitten`);
+              if (el.matches('.btn')) ok(r.height >= 44, `${at}: Taste nur ${r.height.toFixed(1)} px hoch`);
+            }
+          }
+          const lastControl = app.all('.segmented').filter((el) => el.getClientRects().length).at(-1).getBoundingClientRect();
+          ok(lastControl.bottom <= items[0].getBoundingClientRect().top, `${at}: letzte Auswahl verdeckt`);
+          ok(app.doc.documentElement.scrollWidth <= width, `${at}: seitlicher Überlauf`);
+          app.press('Abbrechen');
+        }
+      });
+    }
+  });
 
   test('Neues Spiel: Starttaste erreichbar, nichts läuft über, in allen Größen, Formaten und Erscheinungsbildern', async () => {
     for (const [name, width, height] of GAME_SIZES) {

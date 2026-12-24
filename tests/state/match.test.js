@@ -211,6 +211,46 @@ suite('Spielzustand: Legs, Anwurf und Ergebnis', () => {
       }
     }
   });
+  test('Alle 76 Formate von Anfang bis Ende, klar und abwechselnd gewonnen, danach Neustart mit demselben ersten Spieler', () => {
+    const setups = [];
+    for (const startScore of [301, 501]) {
+      for (let legs = 1; legs <= 10; legs++) setups.push({ players: 1, startScore, format: fixed(legs), first: 0 });
+      for (const first of [0, 1]) {
+        for (const legs of [1, 3, 5, 7]) setups.push({ players: 2, startScore, format: bestOf(legs), first });
+        for (let legs = 1; legs <= 10; legs++) setups.push({ players: 2, startScore, format: fixed(legs), first });
+      }
+    }
+    eq(setups.length, 76);
+    const CODES = { 301: LEG_301, 501: 'T20 T20 T20 T20 T20 T20 T20 T19 D12'.split(' ') };
+    for (const options of setups) {
+      const { players, startScore, format, first } = options;
+      const store = newStore(options);
+      const fresh = JSON.stringify(store.getView());
+      for (const pattern of players === 1 ? [() => 0] : [() => 0, () => 1, (leg) => leg % 2, (leg) => (leg + 1) % 2]) {
+        const won = [0, 0];
+        for (let leg = 0; ; leg++) {
+          const at = `${JSON.stringify(options)}, Leg ${leg + 1}`;
+          eq(store.getView().activePlayerId, PLAYER_IDS[players === 1 ? 0 : (first + leg) % 2], `${at}: Anwurf`);
+          const winner = pattern(leg);
+          const codes = [...CODES[startScore]];
+          while (codes.length) store.throwDart(store.getView().activePlayerId === PLAYER_IDS[winner] ? codes.shift() : 'MISS');
+          won[winner]++;
+          const over = format.type === 'bestOf' ? won[winner] * 2 > format.legs : leg + 1 === format.legs;
+          const view = store.getView();
+          eq([view.phase, view.players.map((p) => p.legsWon)], [over ? 'matchFinished' : 'legFinished', won.slice(0, players)], at);
+          if (!over) {
+            eq(store.startNextLeg().type, 'legStarted', at);
+            continue;
+          }
+          const type = players === 1 ? 'solo' : won[0] === won[1] ? 'draw' : 'win';
+          eq([view.result.type, view.result.winnerId], [type, type === 'win' ? PLAYER_IDS[won[0] > won[1] ? 0 : 1] : null], `${at}: Ergebnis`);
+          break;
+        }
+        store.restart();
+        eq(JSON.stringify(store.getView()), fresh, `${JSON.stringify(options)}: Neustart`);
+      }
+    }
+  });
   test('Solo: derselbe Spieler bleibt am Zug, Ergebnis ohne Sieger', () => {
     const store = soloStore({ format: fixed(2) });
     winLeg(store, P1);

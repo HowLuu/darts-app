@@ -99,8 +99,16 @@ const problems = []; // Konsolenfehler, Seitenfehler, fehlgeschlagene Anfragen
 /** Startet über „Neues Spiel“ ein Spiel mit den vorausgewählten Einstellungen (501, zwei Spieler, Best of 3). */
 async function openGame(page) {
   await page.goto(`${BASE}#/spielen`);
-  await page.getByRole('link', { name: /Spiel starten/ }).click();
+  await pressStart(page);
   await page.waitForSelector('.game .key--num');
+}
+/** Tippt „Spiel starten“ und bestätigt die Abfrage, falls es noch ein offenes Spiel gibt. */
+async function pressStart(page) {
+  await page.getByRole('link', { name: /Spiel starten/ }).click();
+  const replace = page.locator('.start-ask').getByRole('link', { name: 'Ersetzen' });
+  if ((await page.locator('.start-ask').count()) === 0) return;
+  await page.waitForTimeout(600); // Sperre gegen Doppeltipp
+  await replace.click();
 }
 function watch(page, label) {
   page.on('console', (m) => ['error', 'warning'].includes(m.type()) && problems.push(`${label} console.${m.type()}: ${m.text()}`));
@@ -124,7 +132,7 @@ try {
     const ctx = await browser.newContext({ viewport: { width: 1440, height: 1200 } });
     const page = await ctx.newPage();
     await page.goto(`${BASE}tests/index.html`);
-    await page.waitForFunction(() => globalThis.TEST_RESULTS, null, { timeout: 180000 });
+    await page.waitForFunction(() => globalThis.TEST_RESULTS, null, { timeout: 300000 });
     const results = await page.evaluate(() => globalThis.TEST_RESULTS);
     await check('Testseite ist vollständig gelaufen (Spiellogik, Oberfläche, bestehende Prüfungen)', async () => {
       assert(results.length >= 150, `nur ${results.length} Prüfungen`);
@@ -779,6 +787,61 @@ try {
       await page.waitForFunction(() => location.hash === '#/spielen' && document.querySelector('h1')?.innerText === 'Neues Spiel');
       eq(await page.locator('#nav').isVisible(), true, 'Navigation');
     });
+    await check('"Spiel starten" bei offenem Spiel: fragt nach, Abbrechen behält es, Ersetzen startet neu', async () => {
+      await page.getByRole('link', { name: /Spiel starten/ }).click();
+      eq(await page.locator('.start-ask__title').innerText(), 'Vorhandenes Spiel ersetzen?', 'Abfrage');
+      await page.getByRole('button', { name: 'Abbrechen' }).click();
+      eq([await page.locator('.start-ask').count(), page.url().endsWith('#/spielen')], [0, true], 'nach Abbrechen');
+      await pressStart(page);
+      await page.waitForSelector('.game .key--num');
+      eq(await rests(), ['501', '501'], 'neues Spiel');
+    });
+    await check('Ganzes Match, Best of 3: Leg-Ende, "Nächstes Leg", Rückgängig, Matchende, "Nochmal", "Fertig"', async () => {
+      const SWITCH = 600; // Sperre gegen Doppeltipp abwarten
+      const title = () => page.locator('.result__title').innerText();
+      const score = () => page.locator('.result__score').innerText();
+      const press = (name) => page.getByRole('button', { name, exact: true }).click();
+      const winLeg = async (winner) => {
+        const codes = 'T20 T20 T20 T20 T20 T20 T20 T19 D12'.split(' ');
+        while (codes.length) await tap((await page.locator('.pcard--active').getAttribute('data-player')) === winner ? codes.shift() : 'MISS');
+      };
+      await winLeg('0');
+      eq([await title(), await score(), await page.locator('.result__sub').innerText()], ['Du gewinnst Leg 1', '1 : 0', 'Gast beginnt das nächste Leg.'], 'Leg 1');
+      await page.waitForTimeout(SWITCH);
+      eq(await title(), 'Du gewinnst Leg 1', 'kein Start von selbst');
+      await press('Nächstes Leg');
+      eq([await page.locator('.pcard--active').getAttribute('data-player'), await page.locator('.result').count()], ['1', 0], 'Gast beginnt Leg 2');
+      await undo();
+      eq([await rests(), await page.locator('.game__status').innerText()], [['24', '501'], 'Leg 1 läuft wieder, letzter Dart entfernt.'], 'Rückgängig');
+      await page.waitForTimeout(SWITCH);
+      await tap('D12');
+      await page.waitForTimeout(SWITCH);
+      await press('Nächstes Leg');
+      await page.waitForTimeout(SWITCH);
+      await winLeg('1');
+      await page.waitForTimeout(SWITCH);
+      await press('Nächstes Leg');
+      await page.waitForTimeout(SWITCH);
+      await winLeg('1');
+      eq([await title(), await score()], ['Gast gewinnt das Match', '1 : 2'], 'Matchende');
+      eq(await page.getByRole('button', { name: 'Nächstes Leg' }).count(), 0, 'kein weiteres Leg');
+      await page.waitForTimeout(SWITCH);
+      await press('Nochmal');
+      eq([await rests(), await page.locator('.game__status').innerText()], [['501', '501'], 'Du beginnst.'], 'Nochmal');
+      await page.waitForTimeout(SWITCH);
+      await winLeg('0');
+      await page.waitForTimeout(SWITCH);
+      await press('Nächstes Leg');
+      await page.waitForTimeout(SWITCH);
+      await winLeg('0');
+      eq([await title(), await score()], ['Du gewinnst das Match', '2 : 0'], 'zweites Match');
+      await page.waitForTimeout(SWITCH);
+      await press('Fertig');
+      await page.waitForFunction(() => location.hash === '#/spielen' && document.querySelector('h1')?.innerText === 'Neues Spiel');
+      await page.getByRole('link', { name: /Spiel starten/ }).click();
+      await page.waitForSelector('.game .key--num');
+      eq(await page.locator('.start-ask').count(), 0, 'nach "Fertig" keine Abfrage');
+    });
     await ctx.close();
   }
 
@@ -836,7 +899,7 @@ try {
       eq(await page.getByRole('radio', { name: 'Best of' }).count(), 0, 'Best of bei Solo');
       const box = await startBtn.boundingBox();
       assert(box.y + box.height <= 844 - 50 + 1, 'Start-Button wird von der Tab-Leiste verdeckt');
-      await startBtn.click();
+      await pressStart(page); // das Spiel aus der vorigen Prüfung ist noch offen
       await page.waitForSelector('.game .pcard');
       eq(await page.locator('.pcard').count(), 1, 'Spieler');
       eq(await page.locator('.pcard__rest').innerText(), '301', 'Rest');
@@ -847,7 +910,7 @@ try {
       await page.waitForSelector('.action-bar');
       await page.getByRole('radio', { name: '2 Spieler' }).click();
       await page.getByRole('radio', { name: 'Gast' }).click();
-      await page.getByRole('link', { name: /Spiel starten/ }).click();
+      await pressStart(page);
       await page.waitForSelector('.game .pcard');
       assert((await page.locator('.pcard[data-player="1"]').getAttribute('class')).includes('pcard--active'), 'Gast nicht aktiv');
     });

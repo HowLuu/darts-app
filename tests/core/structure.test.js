@@ -41,6 +41,11 @@ suite('Aufbau', () => {
     eq(states, ['../../state/match.js', '../../state/quickpicks.js']);
     for (const rule of [/\b(170|180|301|501)\b/, /isDouble|parseSegment|suggestRoute|suggestCheckout/, /\.rest\s*[-+<>=]/, /getMatch/]) ok(!rule.test(source), `Regel im Spielbildschirm: ${rule}`);
   });
+  test('Die Ergebnisanzeige enthält keine Spielregel und benutzt nur die übergebenen Anzeigewerte', async () => {
+    const source = code(await readText('js/ui/game/result.js'));
+    eq(importsOf(source), ['../../texts/de.js', '../dom.js', '../match-text.js']);
+    for (const rule of [/legsWon\s*[-+*/<>=]/, /[<>]=?\s*\d/, /Math\.|\.sort|\.reduce/, /\/\s*2|%/, /bestOf|fixedLegs/, /matchStore|getMatch/]) ok(!rule.test(source.replace(/=>/g, '')), `Regel in der Ergebnisanzeige: ${rule}`);
+  });
   test('Alle Dateien des Kerns sind für den Offline-Betrieb eingetragen', async () => {
     const list = await readText('service-worker.js');
     for (const file of CORE) ok(list.includes(`'./${file}'`), `${file} fehlt`);

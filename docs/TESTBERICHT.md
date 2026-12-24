@@ -1,3 +1,42 @@
+# Testbericht Phase 3, Schritt 5 (Leg- und Matchende, Version weiterhin 0.4.0)
+
+Stand: 2026-12-24. Getestet am Windows-PC. **Kein Test auf iPhone oder iPad, keiner in Safari oder WebKit.**
+
+| Test | Umgebung | Ergebnis |
+|---|---|---|
+| Testseite: 98 Spiellogik und Aufbau (1 neu), 37 Spielzustand (1 neu), 72 Oberfläche (26 neu), 37 bestehende Prüfungen | Google Chrome 158, unsichtbar gestartet | 244 bestanden, 0 fehlgeschlagen |
+| Dieselbe Testseite mit breiter Schrift (Verdana) | Google Chrome 158, Wegwerfkopie | 244 bestanden, 0 fehlgeschlagen |
+| `tests/run-core.mjs` | Node | 135 bestanden, 0 fehlgeschlagen |
+| `tests/run-logic.mjs` | Node | 37 bestanden, 0 fehlgeschlagen |
+| `tests/run-static.mjs` | Node | 172 bestanden, 0 fehlgeschlagen |
+| Gegenprobe: 22 absichtliche Fehler in Ergebnis, Tasten, Sicherheitsabfrage und Layout | Google Chrome 158, Wegwerfkopie | alle 22 erkannt |
+| Offline-Speicher und ganzes Match bei gestopptem Server | Google Chrome 158 | 49 von 49 Dateien gespeichert, Match bis „Fertig“ gespielt |
+
+**Alle 76 gültigen Formate** sind über die Tasten vom ersten Dart bis zum Matchende gespielt (382 Legs: 46 Siege, 10 Unentschieden, 20 Solo).
+Nach jedem Leg sind Sieger, Stand, angekündigter Werfer und Tasten geprüft, und dass dieser Werfer das nächste Leg wirklich beginnt.
+Ohne Oberfläche kommt jedes Format mit zwei Spielern in vier Gewinnfolgen dazu (244 Matches), jeweils mit Neustart.
+
+**Zufall:** 24 Zufallsmatches mit mehreren Legs über die Tasten stimmen nach jeder Eingabe mit dem Kern überein, auch mit Rückgängig bis zum
+ersten Dart. „Zufall“ beim Anwurf wird über drei Matches mit „Nochmal“ genau einmal ausgelost. Die 300 Vergleichsspiele bestehen weiter.
+
+**Rückgängig und Sicherheitsabfrage:** Rückgängig nach Leg-Ende, nach „Nächstes Leg“ und nach Matchende stellt genau den früheren Stand her.
+„Spiel starten“ ist mit offenem Spiel in fünf Lagen geprüft: ohne Dart, in der Aufnahme, am Leg-Ende, im zweiten Leg, nach dem Matchende.
+
+**Keine Spiellogik in der Ergebnisanzeige:** Sie zeigt auch unmögliche Werte unverändert, z. B. einen Sieger mit weniger Legs.
+
+**Layout:** Leg-Ende, Matchsieg, Unentschieden und Solo in 11 Größen (320 x 568 bis 1440 x 900) und allen vier Erscheinungsbildern, mit den
+längsten Werten und mit Sicherheitsabfrage, gemessen ohne Safe Areas. Tastenfeld und Rückgängig bleiben am Leg- und Matchende genau stehen.
+
+**Eingabesperre:** Beim Wechsel zwischen Tastenfeld und Ergebnis und nach dem Öffnen der Abfrage „Vorhandenes Spiel ersetzen?“ zählt eine
+halbe Sekunde lang kein weiterer Tipp (bei der Abfrage nur „Ersetzen“). Die Tests stellen dafür die Uhr der App vor.
+
+Bekannt: Bei Unentschieden ist keine Karte hervorgehoben, dadurch rückt die Mitte hochkant um wenige Pixel nach oben. Bei 375 x 547, 320 x 568 und
+844 x 390 ist die kleine Zeile „Aufnahme“ unten knapp, wie schon vorher.
+
+Nicht durchgeführt: `tests/run-browser.mjs` (angepasst und um ein ganzes Match ergänzt, braucht Playwright, läuft bei GitHub nach dem Push),
+WebKit, Update einer installierten App.
+
+---
 # Testbericht Phase 3, Schritt 4 (Spielbildschirm am Spielzustand, Version weiterhin 0.4.0)
 
 Stand: 2026-12-23. Getestet am Windows-PC. **Kein Test auf iPhone oder iPad, keiner in Safari oder WebKit.**

@@ -55,6 +55,11 @@ function createApp(win) {
     return el;
   };
   const text = (el) => el.innerText.replace(/\s+/g, ' ').trim();
+  // Uhr der App vorstellen, damit Tests die kurze Sperre am Leg- und Matchende nicht abwarten müssen
+  const { performance } = win;
+  const now = performance.now.bind(performance);
+  let ahead = 0;
+  performance.now = () => now() + ahead;
 
   const app = {
     win,
@@ -65,6 +70,8 @@ function createApp(win) {
     texts: (selector) => all(selector).map(text),
     visible: (selector) => all(selector).some((el) => el.getClientRects().length > 0),
     click: (selector) => one(selector).click(),
+    /** Lässt für die App Zeit vergehen (Standard: länger als die Sperre nach Leg- und Matchende). */
+    pass: (ms = 600) => (ahead += ms),
     /** Klickt das Bedienelement mit genau dieser Beschriftung (oder passend zu einem Muster). */
     press(label) {
       const match = (el) => (label instanceof RegExp ? label.test(text(el)) : text(el) === label);
@@ -92,6 +99,23 @@ export async function startGame(app, { start = 501, players = 2, first = 0, form
   store.start({ startScore: start, players, first, format });
   await app.go('#/spiel');
   return store;
+}
+
+/** Darts, mit denen ein Leg ohne Fehlwurf endet. */
+export const LEG = { 301: 'T20 T20 T20 T20 T7 D20'.split(' '), 501: 'T20 T20 T20 T20 T20 T20 T20 T19 D12'.split(' ') };
+
+/** Spielt das laufende Leg über die Tasten: winner (0 oder 1) checkt aus, der andere wirft nur Miss. */
+export function winLeg(app, store, winner) {
+  const game = gameOf(app);
+  const codes = [...LEG[store.getView().startScore]];
+  while (codes.length) game.tap(game.active()[0] === winner ? codes.shift() : 'MISS');
+  app.pass();
+}
+
+/** Drückt eine Taste des Ergebnisses und wartet die Sperre danach ab. */
+export function pressResult(app, label) {
+  app.press(label);
+  app.pass();
 }
 
 /** Bedienung und Anzeige des Spielbildschirms. */
@@ -127,6 +151,18 @@ export function gameOf(app) {
     route: () => app.texts('.checkout__step'),
     checkoutShown: () => app.all('.checkout--on').length === 1,
     locked: () => app.all('.game .key:not(.key--undo)').every((k) => k.disabled),
+    legsWon: () => app.texts('.pcard__head span:last-child').map((s) => Number(s.replace(/\D/g, ''))),
+    /** Ergebnis am Leg- und Matchende oder null: Überschrift, Stand, Zeile darunter, Tabelle, sichtbare Tasten. */
+    result: () =>
+      app.all('.result').length === 0
+        ? null
+        : {
+            title: app.text('.result__title'),
+            score: app.text('.result__score'),
+            sub: app.texts('.result__sub').join(),
+            table: app.all('.result__table tr').map((tr) => [...tr.children].map((c) => c.innerText.trim())),
+            buttons: app.all('.pad button').filter((b) => app.win.getComputedStyle(b).visibility !== 'hidden').map((b) => b.innerText.trim()),
+          },
   };
   return game;
 }
