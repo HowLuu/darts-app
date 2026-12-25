@@ -7,17 +7,18 @@ import { button, list, switchRow } from '../components.js';
 import { h } from '../dom.js';
 
 /**
- * @param {{help: boolean, onHelp: (on: boolean) => void, onRestart: Function, onClose: Function}} opts
- * @returns {HTMLElement & {setHelp: (on: boolean) => void}}
+ * @param {{help: boolean, onHelp: (on: boolean) => void, onCorrect: Function, onRestart: Function, onClose: Function}} opts
+ * @returns {HTMLElement & {setHelp: (on: boolean) => void, setCorrect: (on: boolean) => void}}
+ *   setCorrect(false): Es gibt noch keinen Dart zum Korrigieren.
  */
-export function menuPanel({ help, onHelp, onRestart, onClose }) {
+export function menuPanel({ help, onHelp, onCorrect, onRestart, onClose }) {
   const t = T.game;
   const helpRow = switchRow({ label: t.menuHelp, value: help, onChange: onHelp });
-  // Die Korrektur selbst folgt in Schritt 7
+  const correctHint = h('span', { class: 'list__hint' });
   const correctRow = h(
     'button',
-    { class: 'list__row list__row--button', type: 'button', disabled: true },
-    h('span', { class: 'list__main' }, h('span', { class: 'list__label' }, t.menuCorrect), h('span', { class: 'list__hint' }, t.menuCorrectHint)),
+    { class: 'list__row list__row--button', type: 'button', onClick: onCorrect },
+    h('span', { class: 'list__main' }, h('span', { class: 'list__label' }, t.menuCorrect), correctHint),
   );
   const restartRow = h('button', { class: 'list__row list__row--button', type: 'button', onClick: onRestart }, h('span', { class: 'list__label' }, t.menuRestart));
 
@@ -28,5 +29,10 @@ export function menuPanel({ help, onHelp, onRestart, onClose }) {
     button({ label: t.menuClose, variant: 'secondary', block: true, onClick: onClose }),
   );
   el.setHelp = helpRow.setValue;
+  el.setCorrect = (on) => {
+    correctRow.disabled = !on;
+    correctHint.textContent = on ? t.menuCorrectHint : t.menuCorrectNone;
+  };
+  el.setCorrect(true);
   return el;
 }

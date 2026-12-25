@@ -125,6 +125,43 @@ export function askRestart(app) {
   app.pass();
 }
 
+/** Bedienung und Anzeige der Korrektur. Wartet nach jedem Wechsel der Ansicht den Schutz vor Doppeltipps ab. */
+export function fixOf(app) {
+  const then = (action) => {
+    action();
+    app.pass();
+  };
+  const fix = {
+    /** Öffnet die Liste über das Menü. */
+    open: () =>
+      then(() => {
+        app.press('Menü');
+        app.press(/^Aufnahmen korrigieren/);
+      }),
+    view: () => app.one('.fix').dataset.view,
+    /** Aufnahme in der Liste, 0 ist die neueste. */
+    openTurn: (i) => then(() => app.all('.fix [data-turn]')[i].click()),
+    pickDart: (i) => app.all('.fix [data-dart]')[i].click(),
+    pickPlace: (n) => app.click(`.fix [data-place="${n}"]`),
+    picked: () => app.texts('.fix [aria-pressed="true"]').join(),
+    /** Gibt einen Treffer über die Tasten der Korrektur ein. */
+    tap: (code) =>
+      then(() => {
+        if (code === 'MISS') app.click('.fix .key--miss');
+        else if (code === 'BULL') app.click('.fix [data-key="bull"]');
+        else if (code === 'BULLSEYE') app.click('.fix [data-key="bullseye"]');
+        else {
+          if (code[0] !== 'S') app.click(`.fix .key--mult[data-mult="${{ D: 2, T: 3 }[code[0]]}"]`);
+          app.click(`.fix .key--num[data-num="${code.slice(1)}"]`);
+        }
+      }),
+    facts: () => app.texts('.fix__facts li'),
+    rows: () => app.texts('.fix__row'),
+    apply: () => then(() => app.press('Übernehmen')),
+  };
+  return fix;
+}
+
 /** Bedienung und Anzeige des Spielbildschirms. */
 export function gameOf(app) {
   const card = (i) => `.pcard[data-player="${i}"]`;

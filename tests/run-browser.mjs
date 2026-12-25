@@ -843,12 +843,12 @@ try {
     const PANEL = 600; // Sperre gegen Doppeltipp nach Menü und Abfrage abwarten
     const press = (name) => page.getByRole('button', { name, exact: true }).click();
     const help = () => page.getByRole('switch', { name: 'Checkout-Hilfe' });
-    await check('Menü: drei Punkte an Stelle des Tastenfelds, Korrektur gesperrt, Schließen ändert nichts', async () => {
+    await check('Menü: drei Punkte an Stelle des Tastenfelds, Schließen ändert nichts', async () => {
       const before = await page.locator('.game').innerText();
       await press('Menü');
       eq((await page.locator('.pad__menu .list__label').allInnerTexts()), ['Checkout-Hilfe', 'Aufnahmen korrigieren', 'Neues Spiel starten'], 'Punkte');
-      eq(await page.locator('.pad__menu .list__hint').allInnerTexts(), ['folgt in Schritt 7'], 'Hinweis');
-      eq(await page.locator('.pad__menu .list__row').nth(1).isDisabled(), true, 'Korrektur gesperrt');
+      eq(await page.locator('.pad__menu .list__hint').allInnerTexts(), ['ändern, entfernen, ergänzen'], 'Hinweis');
+      eq(await page.locator('.pad__menu .list__row').nth(1).isDisabled(), false, 'Korrektur offen');
       eq(await page.locator('.key--num').first().isVisible(), false, 'Tasten verdeckt');
       await page.waitForTimeout(PANEL);
       await page.keyboard.press('Escape');
@@ -901,6 +901,38 @@ try {
       await page.evaluate(() => (location.hash = '#/spiel'));
       await page.waitForSelector('.game .key--num');
       eq(await page.locator('.checkout__step').allInnerTexts(), ['T17', 'T18', 'D18'], 'wieder an');
+    });
+    // Rest 141 : 501 nach T20 T20 T20 / MISS x3 / T20 T20 T20 / MISS x3
+    await check('Korrektur: Treffer ändern über "Letzte Aufnahme", Vorschau, Übernehmen; Abbrechen ändert nichts', async () => {
+      const last = () => page.locator('.pcard[data-player="0"] .pcard__last').click();
+      const step = () => page.waitForTimeout(PANEL);
+      for (const [name, want] of [['Abbrechen', '141'], ['Übernehmen', '200']]) {
+        await last();
+        await step();
+        await page.locator('.fix [data-dart]').nth(2).click();
+        await page.locator('.fix .key--num').first().click(); // S1 statt T20
+        eq((await page.locator('.fix__row').allInnerTexts()).length, 1, 'eine Aufnahme');
+        await step();
+        await press(name);
+        eq([await page.locator('.fix').count(), (await rests())[0]], [0, want], name);
+        await step();
+      }
+    });
+    await check('Korrektur: vergessener Dart, folgende Darts rücken nach', async () => {
+      const step = () => page.waitForTimeout(PANEL);
+      await press('Menü');
+      await page.locator('.pad__menu .list__row').nth(1).click();
+      await step();
+      eq(await page.locator('.fix [data-turn]').count(), 4, 'Liste');
+      await page.locator('.fix [data-turn]').nth(3).click();
+      await step();
+      await page.locator('.fix [data-place="1"]').click();
+      await page.locator('.fix .key--num').nth(4).click(); // S5
+      eq((await page.locator('.fix__facts li').allInnerTexts())[0], 'Folgende Darts rücken nach.', 'Hinweis');
+      await step();
+      await press('Übernehmen');
+      eq(await rests(), ['256', '440'], 'Rest'); // S5 T20 T20 / T20 MISS MISS / MISS T20 T20 / S1 MISS MISS / MISS
+      await step();
     });
     await check('"Beenden" führt zurück zu "Spielen", die Tab-Leiste ist wieder da', async () => {
       await page.getByRole('link', { name: 'Beenden' }).click();

@@ -4,10 +4,13 @@
  *
  * Aktionen liefern das Ereignis des Kerns. Bei { type: 'rejected', reason } bleibt der Spielstand unverändert.
  * Dauerhafte Speicherung folgt in Phase 4.
+ *
+ * Korrekturen sammelt js/state/correction.js in einem Entwurf. Erst applyCorrection() ändert das Spiel, ganz oder gar nicht.
  */
 
 import { defaultEnv } from '../core/model.js';
 import { closeMatch, createMatch, startNextLeg, throwDart, undo } from '../core/x01.js';
+import { createCorrection } from './correction.js';
 import { buildMatchView } from './match-view.js';
 
 /** Interne Kennungen der Spieler. Die Namen gehören zur Oberfläche, Profile folgen in Phase 4. */
@@ -49,6 +52,15 @@ export function createMatchStore(env = defaultEnv) {
     throwDart: (code) => run((state) => throwDart(state, code, {}, env)),
     undo: () => run((state) => undo(state, env)),
     startNextLeg: () => run((state) => startNextLeg(state, env)),
+    /** Neuer Entwurf für Korrekturen oder null ohne Spiel. Er ändert das Spiel nicht. */
+    startCorrection: () => (match ? createCorrection(match, env) : null),
+    /** Übernimmt den Entwurf. Bei einem Widerspruch oder wenn das Spiel inzwischen weiterging, bleibt alles unverändert. */
+    applyCorrection(correction) {
+      const state = match && correction.result(match);
+      if (!state) return { type: 'rejected', reason: 'notApplicable' };
+      match = state;
+      return { type: 'corrected' };
+    },
     /** Spielbildschirm verlassen: Ein beendetes Match wird geschlossen und entfernt, ein laufendes bleibt erhalten. */
     leave() {
       const event = run((state) => closeMatch(state, env));

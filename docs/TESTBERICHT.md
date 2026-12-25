@@ -1,3 +1,64 @@
+# Testbericht Phase 3, Schritt 7 (Aufnahmen korrigieren, Version weiterhin 0.4.0)
+
+Stand: 2026-12-25. Getestet am Windows-PC. **Kein Test auf iPhone oder iPad, keiner in Safari oder WebKit.**
+
+| Test | Umgebung | Ergebnis |
+|---|---|---|
+| Testseite: 101 Spiellogik und Aufbau (2 neu), 61 Spielzustand (22 neu), 104 Oberfläche (22 neu), 37 bestehende Prüfungen | Google Chrome 158, unsichtbar gestartet | 303 bestanden, 0 fehlgeschlagen |
+| Dieselbe Testseite mit breiter Schrift (Verdana) | Google Chrome 158, Wegwerfkopie | 303 bestanden, 0 fehlgeschlagen |
+| `run-core.mjs` / `run-logic.mjs` / `run-static.mjs` | Node | 162 / 37 / 172 bestanden, 0 fehlgeschlagen |
+| `run-browser.mjs` mit nachgebildeter Playwright-Bedienung | Google Chrome 158 | 466 bestanden, 0 fehlgeschlagen |
+| Gegenprobe: 20 absichtliche Fehler in Nachrücken, Protokoll, Vorschau, Sperren und Layout | Google Chrome 158, Wegwerfkopie | alle 20 erkannt |
+| Offline-Speicher, Korrektur mit Nachrücken und ganzes Match bei gestopptem Server | Google Chrome 158 | 54 von 54 Dateien gespeichert, Korrektur übernommen, Match bis „Fertig“ gespielt |
+
+**Die drei Korrekturarten mit Nachrücken:** Je Art 250 Zufallsspiele (allein und zu zweit, bis zu zwei Legs davor) mit genau einem Erfassungsfehler.
+Nach der Korrektur ist das Spiel gleich dem richtig erfassten, auch nach einem Rückgängig. Spiele, in denen der Fehler schon beim Erfassen
+nicht möglich war oder nichts änderte, zählen nicht mit.
+
+| Korrektur | verglichen, alle gleich | davon mit Nachrücken |
+|---|---|---|
+| Vergessenen Dart ergänzen | 193 | 159 |
+| Dart zu viel entfernen | 192 | 181 |
+| Falschen Treffer ändern | 202 | 8 |
+
+Ein falscher Treffer verschiebt nur dann etwas, wenn dadurch ein Bust oder Checkout entsteht oder wegfällt. Dafür gibt es zusätzlich feste Beispiele.
+Fest geprüft sind außerdem: Nachrücken über mehrere Aufnahmen und Spielerwechsel, Bust und Checkout durch Nachrücken, das letzte Leg eines
+Matches, Nachrücken nach dem Leg-Ende, die Sperre nach Start des nächsten Legs und das beendete Match.
+
+**IDs und Zeitstempel:** Nach jeder Übernahme, auch in den Zufallsspielen, behält jeder vorhandene Dart ID und Zeitstempel. Kein Dart fehlt oder
+ist doppelt, die Reihenfolge stimmt. Ein ergänzter Dart hat eine neue ID. Im Protokoll steht nur der korrigierte Dart, kein nachgerückter.
+
+**Ohne „Übernehmen“ bleibt alles gleich:** Vorschau, Abbrechen, Escape und Verlassen ändern nichts, in der Aufnahme, nach Bust, am Leg- und
+Matchende und im Solo. Bei einem Widerspruch ist „Übernehmen“ gesperrt und der Grund steht darüber.
+
+**Vorschau:** Sie nennt genau die Aufnahmen, die sich ändern, und ihre Werte stimmen mit dem Spiel nach der Übernahme überein.
+
+**Doppeltipp-Schutz:** Nach jedem Wechsel der Ansicht zählt eine halbe Sekunde lang kein Tipp, auch nicht auf „Übernehmen“ und „Abbrechen“.
+
+**Layout:** Liste, Aufnahme, Vorschau und Widerspruch in 11 Größen (320 x 568 bis 1440 x 900), gemessen ohne Safe Areas. Liste, Aufnahme und
+Vorschau zusätzlich in allen vier Erscheinungsbildern. Die Tasten stehen in der Korrektur genau an derselben Stelle wie im Spiel.
+
+**Geänderte bestehende Tests:** Nur der Menüpunkt „Aufnahmen korrigieren“. Er ist jetzt vor dem ersten Dart gesperrt und danach offen.
+
+Bekannt:
+- Ist das nächste Leg gestartet, rückt im Leg davor nichts mehr nach. Vorher muss „Rückgängig“ bis in dieses Leg zurückgehen.
+- Wäre ein beendetes Match nach der Korrektur wieder offen, ist „Übernehmen“ gesperrt. Zuerst „Rückgängig“, dann korrigieren.
+- Mit sehr breiter Schrift (Verdana) steht „Bullseye“ bei 360 px Breite je Seite etwa 1 px über die Taste, im Spiel wie in der Korrektur. Nichts ist
+  abgeschnitten. Die neue Layoutprüfung lässt diese 2 px zu.
+
+Nicht durchgeführt: `tests/run-browser.mjs` mit echtem Playwright in Chromium und WebKit (läuft bei GitHub nach dem Push), Update einer installierten App.
+
+## Offen: Netzwerkabbruch in WebKit (ungeklärt, nicht behoben)
+
+Im [GitHub-Lauf](https://github.com/HowLuu/darts-app/actions/runs/51776668915) zu `1adf716` ist in WebKit eine Prüfung gescheitert („keine fehlgeschlagenen
+Anfragen“): Vier Anfragen nach App-Dateien wurden mit „Load request cancelled“ abgebrochen. Chromium war fehlerfrei. Im
+[nächsten Lauf](https://github.com/HowLuu/darts-app/actions/runs/51780480748) zu `fba71d3` gab es in WebKit keine fehlgeschlagene Anfrage. Am App-Code war
+dazwischen nichts geändert, nur die Diagnose im Test kam dazu. Der Abbruch tritt also nicht in jedem Lauf auf.
+
+Die Ursache ist **ungeklärt, der Fehler gilt nicht als behoben**. Die Diagnose in `tests/run-browser.mjs` bleibt erhalten, ebenso die strenge Prüfung.
+Tritt der Abbruch wieder auf, wird der Lauf rot und das Protokoll zeigt zusätzliche Angaben zur Auswertung.
+
+---
 # Testbericht Phase 3, Schritt 6 (Menü und Checkout-Hilfe, Version weiterhin 0.4.0)
 
 Stand: 2026-12-25. Getestet am Windows-PC. **Kein Test auf iPhone oder iPad, keiner in Safari oder WebKit.**
@@ -27,16 +88,6 @@ stimmen Spielstand und berechneter Weg immer mit dem Kern überein. Menü und Ei
 gemessen ohne Safe Areas. Beim Ausschalten der Checkout-Hilfe verschiebt sich nichts.
 
 Nicht durchgeführt: `tests/run-browser.mjs` mit echtem Playwright in Chromium und WebKit (läuft bei GitHub nach dem Push), Update einer installierten App.
-
-## Offen: Netzwerkabbruch in WebKit (ungeklärt, nicht behoben)
-
-Im [GitHub-Lauf](https://github.com/HowLuu/darts-app/actions/runs/51776668915) zu `1adf716` ist in WebKit eine Prüfung gescheitert („keine fehlgeschlagenen
-Anfragen“): Vier Anfragen nach App-Dateien wurden mit „Load request cancelled“ abgebrochen. Chromium war fehlerfrei. Im
-[nächsten Lauf](https://github.com/HowLuu/darts-app/actions/runs/51780480748) zu `fba71d3` gab es in WebKit keine fehlgeschlagene Anfrage. Am App-Code war
-dazwischen nichts geändert, nur die Diagnose im Test kam dazu. Der Abbruch tritt also nicht in jedem Lauf auf.
-
-Die Ursache ist **ungeklärt, der Fehler gilt nicht als behoben**. Die Diagnose in `tests/run-browser.mjs` bleibt erhalten, ebenso die strenge Prüfung.
-Tritt der Abbruch wieder auf, wird der Lauf rot und das Protokoll zeigt zusätzliche Angaben zur Auswertung.
 
 ---
 # Testbericht Phase 3, Schritt 5 (Leg- und Matchende, Version weiterhin 0.4.0)

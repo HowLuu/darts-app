@@ -1,6 +1,6 @@
 /* Oberfläche: Spielbildschirm und Seiten in festen Größen (ohne Safe Areas). */
 import { eq, ok, suite, test } from '../core/harness.js';
-import { askRestart, gameOf, pressResult, startGame, storeOf, winLeg, withApp } from './app.js';
+import { askRestart, fixOf, gameOf, pressResult, startGame, storeOf, winLeg, withApp } from './app.js';
 
 // [Name, Breite, Höhe, kleinste Tastenhöhe]
 const GAME_SIZES = [
@@ -140,6 +140,29 @@ function checkResult(app, state, buttons) {
   });
 }
 
+/** Korrektur: Kopfzeile, Inhalt und Tasten ganz sichtbar und groß genug; scrollen darf nur der Inhalt von Liste und Vorschau. */
+function checkFix(app, minKey, state) {
+  const box = (el) => el.getBoundingClientRect();
+  const { innerWidth, innerHeight } = app.win;
+  const [main, body, view] = [app.one('#main'), app.one('.fix__body'), app.one('.fix').dataset.view];
+  ok(main.scrollHeight - main.clientHeight <= 1 && app.doc.documentElement.scrollWidth <= innerWidth, `${state}: Seite scrollt`);
+  ok(body.scrollWidth <= body.clientWidth, `${state}: Inhalt läuft seitlich über`);
+  if (view === 'turn') ok(body.scrollHeight <= body.clientHeight + 1, `${state}: Aufnahme passt nicht, ${body.scrollHeight - body.clientHeight} px zu hoch`);
+  else ok(body.clientHeight >= 150, `${state}: Inhalt nur ${body.clientHeight} px hoch`);
+  const parts = app.all('.fix .game__bar > *');
+  parts.forEach((el, i) => i > 0 && ok(box(parts[i - 1]).right <= box(el).left + 0.5, `${state}: Kopfzeile überlappt`));
+  for (const el of app.all('.fix button, .fix .game__title, .fix__name, .fix__label, .fix__hint, .fix__sum, .fix li')) {
+    const r = box(el);
+    if (!r.width || app.win.getComputedStyle(el).visibility === 'hidden') continue;
+    // „Bullseye“ steht mit sehr breiter Schrift auch im Spiel je Seite 1 px über, sichtbar und nicht abgeschnitten
+    const slack = el.matches('.key') && innerWidth > 340 ? 2 : 1;
+    ok(el.scrollWidth <= el.clientWidth + slack || app.win.getComputedStyle(el).display === 'inline', `${state}: „${el.textContent}“ abgeschnitten`);
+    ok(r.left >= 0 && r.right <= innerWidth + 0.5, `${state}: „${el.textContent}“ ragt seitlich heraus`);
+    if (!body.contains(el)) ok(r.top >= 0 && r.bottom <= innerHeight + 0.5, `${state}: „${el.textContent}“ ragt heraus`);
+    if (el.matches('button')) ok(r.height >= (el.matches('.key') ? minKey : 44) - 0.5 && r.width >= 44, `${state}: „${el.textContent}“ nur ${r.width.toFixed(0)} x ${r.height.toFixed(0)} px`);
+  }
+}
+
 /** Leg- und Matchende mit den längsten Werten: [Anzeigewerte, Tasten] */
 const END = ['Nochmal', 'Fertig'];
 const RESULTS = {
@@ -213,6 +236,59 @@ suite('Oberfläche: Layout', () => {
           await app.go('#/spielen');
         }
         store.getView = real;
+      }));
+  }
+
+  for (const [name, width, height, minKey] of GAME_SIZES) {
+    test(`Korrektur ${name}: Liste, Aufnahme und Vorschau passen, Tasten stehen wie im Spiel, in allen vier Erscheinungsbildern`, () =>
+      withApp({ width, height, hash: '#/spielen' }, async (app) => {
+        await startGame(app, { start: 501, format: { type: 'fixedLegs', legs: 10 } });
+        gameOf(app).tap('BULLSEYE BULLSEYE BULLSEYE T20 T20 T20 BULLSEYE BULLSEYE BULLSEYE T20 T20 T20 S1');
+        const fix = fixOf(app);
+        const keys = (root) => app.all(`${root} .key`).map((k) => { const r = k.getBoundingClientRect(); return [r.left, r.top, r.width, r.height]; });
+        const inGame = keys('.game');
+        const samePlace = (now, state) => {
+          eq(now.length, inGame.length, `${state}: Anzahl`);
+          const off = Math.max(...now.flatMap((k, i) => k.map((n, j) => Math.abs(n - inGame[i][j]))));
+          ok(off <= 0.1, `${state}: ${off.toFixed(2)} px verschoben`); // Browser runden auf 1/64 px
+        };
+        for (const theme of ['green', 'dark', 'blue', 'red']) {
+          app.doc.documentElement.dataset.theme = theme; // nur im Rahmen
+          fix.open();
+          checkFix(app, minKey, `${theme}, Liste`);
+          fix.openTurn(4);
+          checkFix(app, minKey, `${theme}, Aufnahme`);
+          samePlace(keys('.fix'), `${theme}: Tasten wie im Spiel`);
+          const plain = app.win.getComputedStyle(app.one('.fix .turn__slot')).backgroundColor;
+          fix.pickDart(0);
+          ok(app.win.getComputedStyle(app.one('.fix [aria-pressed="true"]')).backgroundColor !== plain, `${theme}: Auswahl nicht zu sehen`);
+          checkFix(app, minKey, `${theme}, Dart gewählt`);
+          fix.pickPlace(1);
+          checkFix(app, minKey, `${theme}, Stelle gewählt`);
+          fix.tap('BULLSEYE');
+          ok(fix.rows().length >= 4 && !app.one('.fix__actions .btn--primary').disabled, 'Vorschau mit Nachrücken');
+          checkFix(app, minKey, `${theme}, Vorschau`);
+          app.press('Weiter ändern');
+          app.pass();
+          eq(app.all('.fix [data-dart]').length, 4, 'vier Darts im Entwurf');
+          checkFix(app, minKey, `${theme}, vier Darts`);
+          fix.pickDart(3);
+          fix.tap('S1');
+          app.press('Abbrechen');
+          app.pass();
+          samePlace(keys('.game'), `${theme}: Spiel danach`);
+        }
+        // Widerspruch mit langem Text
+        gameOf(app).undo(1);
+        await app.go('#/spielen');
+        const store = await startGame(app, { start: 301 });
+        winLeg(app, store, 0);
+        fix.open();
+        fix.openTurn(0);
+        fix.pickDart(0);
+        fix.tap('BULLSEYE');
+        ok(app.visible('.fix__issue'), 'Widerspruch');
+        checkFix(app, minKey, 'Widerspruch');
       }));
   }
 

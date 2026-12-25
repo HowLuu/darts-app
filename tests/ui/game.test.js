@@ -562,7 +562,7 @@ suite('Oberfläche: Neustart, „Beenden“ und Rückkehr', () => {
 });
 
 suite('Oberfläche: Menü', () => {
-  const ROWS = ['Checkout-Hilfe', 'Aufnahmen korrigieren folgt in Schritt 7', 'Neues Spiel starten'];
+  const rowsOf = (hasDarts) => ['Checkout-Hilfe', `Aufnahmen korrigieren ${hasDarts ? 'ändern, entfernen, ergänzen' : 'noch keine Darts'}`, 'Neues Spiel starten'];
   const shownKeys = (app) => app.all('.pad__row button').filter((k) => app.win.getComputedStyle(k).visibility !== 'hidden').length;
   const escape = (app) => app.doc.dispatchEvent(new app.win.KeyboardEvent('keydown', { key: 'Escape' }));
 
@@ -592,7 +592,7 @@ suite('Oberfläche: Menü', () => {
         for (const [way, close] of Object.entries(ways)) {
           const at = `${name}, ${way}`;
           app.press('Menü');
-          eq([app.texts('.pad__menu .list__row'), app.visible('.pad__menu'), shownKeys(app)], [ROWS, true, 0], at);
+          eq([app.texts('.pad__menu .list__row'), app.visible('.pad__menu'), shownKeys(app)], [rowsOf(codes !== ''), true, 0], at);
           eq([app.one('[aria-expanded]').getAttribute('aria-expanded'), app.doc.activeElement.textContent], ['true', 'Checkout-Hilfe'], `${at}: Bedienhilfen offen`);
           eq([fullSnapshot(app), game.status()], before.slice(0, 2), `${at}: Anzeige bei offenem Menü`);
           app.pass();
@@ -607,9 +607,8 @@ suite('Oberfläche: Menü', () => {
     }));
 
   test(
-    '„Aufnahmen korrigieren“ ist gesperrt und wirkungslos; Verlassen schließt das Menü',
+    '„Aufnahmen korrigieren“ ist vor dem ersten Dart gesperrt und wirkungslos; Verlassen schließt das Menü',
     inGame({}, async (game, app, store) => {
-      game.tap('T20');
       const match = store.getMatch();
       app.press('Menü');
       const row = app.all('.pad__menu .list__row')[1];

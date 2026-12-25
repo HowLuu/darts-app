@@ -8,6 +8,9 @@
  * Menü (js/ui/game/menu.js) und Sicherheitsabfrage liegen über den ausgeblendeten Tasten. Sie ändern am Spiel nichts, solange
  * kein Neustart ausgelöst wird.
  *
+ * Tipp auf einen Dart der laufenden Aufnahme oder auf "Letzte Aufnahme" öffnet die Korrektur (js/ui/game/correction.js). Sie
+ * ersetzt vorübergehend die ganze Spielansicht. Das Spiel ändert sich erst mit "Übernehmen".
+ *
  * Am Leg- und Matchende steht das Ergebnis (js/ui/game/result.js) an der Stelle der Eingabetasten. Ein neues Leg beginnt
  * nur über "Nächstes Leg".
  *
@@ -16,15 +19,17 @@
 
 import { getCheckoutHelp, setCheckoutHelp, subscribeCheckoutHelp } from '../../state/checkout-help.js';
 import { matchStore } from '../../state/match.js';
-import { getQuickPicks, subscribeQuickPicks } from '../../state/quickpicks.js';
+import { subscribeQuickPicks } from '../../state/quickpicks.js';
 import { fill, T } from '../../texts/de.js';
 import { button } from '../components.js';
 import { h } from '../dom.js';
+import { correctionPanel } from '../game/correction.js';
+import { createKeypad } from '../game/keypad.js';
 import { menuPanel } from '../game/menu.js';
 import { resultPanel } from '../game/result.js';
 import { icon } from '../icons.js';
 import { averageText, formatText, playerName, starterText, turnText } from '../match-text.js';
-import { BULL, BULLSEYE, MISS, points, segmentCode, segmentLabel, segmentShort } from '../segments.js';
+import { points, segmentLabel, segmentShort } from '../segments.js';
 
 export const title = T.game.title;
 
@@ -39,7 +44,6 @@ export function render(ctx) {
     return h('div');
   }
 
-  let mult = 1; // 1 = Single (Standard), 2 = Double, 3 = Triple – gilt nur für den nächsten Dart
   let status = statusOf(view);
   let lockedUntil = 0; // nach Leg- und Matchende, hebt Rückgängig auf
   let panelLockedUntil = 0; // nach dem Öffnen und Schließen von Menü und Abfrage, gilt für alle Tasten
@@ -52,6 +56,8 @@ export function render(ctx) {
     if (legWinnerId !== null) return { text: fill(t.winMsg, { dart: segmentLabel(players[at(legWinnerId)].lastTurn.darts.at(-1)) }), good: true };
     return { text: hasDarts ? turnText(at(activePlayerId)) : starterText(at(activePlayerId)) };
   }
+
+  const gameEl = h('div', { class: 'game' });
 
   // ---------- Kopfzeile ----------
   const menuBtn = h('button', { class: 'game__bar-btn', type: 'button', 'aria-expanded': 'false', onClick: () => toggleMenu() }, t.menu);
@@ -86,8 +92,8 @@ export function render(ctx) {
       h('div', { class: 'pcard__rest', 'data-rest': '' }, String(player.rest)),
       h('div', { class: 'pcard__meta' }, `Ø ${averageText(player.average)} · ${player.darts} ${t.dartsShort}`),
       h(
-        'div',
-        { class: lastClass, 'data-last': '' },
+        last ? 'button' : 'div',
+        last ? { class: lastClass, 'data-last': '', type: 'button', 'aria-label': fill(T.correction.openTurn, { name: playerName(i) }), onClick: () => openCorrection(player.lastTurnId) } : { class: lastClass, 'data-last': '' },
         h('span', { class: 'pcard__last-label' }, t.lastTurn),
         h(
           'div',
@@ -101,45 +107,16 @@ export function render(ctx) {
 
   // ---------- Mitte: Checkout-Hilfe, laufende Aufnahme, Statusmeldung ----------
   const checkoutEl = h('div', { class: 'checkout', 'aria-label': t.checkout });
-  const slots = [0, 1, 2].map(() => h('div', { class: 'turn__slot' }));
+  const slots = [0, 1, 2].map((i) => h('button', { class: 'turn__slot', type: 'button', onClick: () => openCorrection(view.turnId, i) }));
   const sumEl = h('strong', null, '0');
   const turnEl = h('div', { class: 'turn' }, ...slots, h('div', { class: 'turn__sum' }, sumEl, h('span', null, t.turnSum)));
   const statusEl = h('p', { class: 'game__status', role: 'status', 'aria-live': 'polite' });
   const middle = h('div', { class: 'game__middle' }, checkoutEl, turnEl, statusEl);
 
   // ---------- Tastenfeld ----------
-  const quickRow = h('div', { class: 'pad__row' });
-  function buildQuickRow() {
-    quickRow.replaceChildren(
-      ...getQuickPicks().map((code) =>
-        h('button', { class: 'key key--quick', type: 'button', 'aria-label': segmentLabel(code), onClick: () => hit(code) }, segmentShort(code)),
-      ),
-      h('button', { class: 'key key--miss', type: 'button', onClick: () => hit(MISS) }, t.miss),
-    );
-  }
-
-  const multButtons = [
-    [1, t.single],
-    [2, t.double],
-    [3, t.triple],
-  ].map(([m, label]) =>
-    h('button', { class: 'key key--mult', type: 'button', role: 'radio', 'data-mult': String(m), onClick: () => setMult(mult === m ? 1 : m) }, label),
-  );
-  const multRow = h('div', { class: 'pad__row pad__row--mult', role: 'radiogroup', 'aria-label': t.multLabel }, ...multButtons);
-
-  const numButtons = Array.from({ length: 20 }, (_, i) =>
-    h('button', { class: 'key key--num', type: 'button', 'data-num': String(i + 1), onClick: () => hit(segmentCode(i + 1, mult)) }),
-  );
-  const numRow = h('div', { class: 'pad__row' }, ...numButtons);
-
-  const extraRow = h(
-    'div',
-    { class: 'pad__row pad__row--extra' },
-    h('button', { class: 'key', type: 'button', 'data-key': 'bull', 'aria-label': `${t.bull} 25`, onClick: () => hit(BULL) }, t.bull, h('small', null, '25')),
-    h('button', { class: 'key', type: 'button', 'data-key': 'bullseye', 'aria-label': `${t.bullseye} 50`, onClick: () => hit(BULLSEYE) }, t.bullseye, h('small', null, '50')),
-    h('button', { class: 'key key--undo', type: 'button', 'aria-label': t.undoLabel, onClick: () => undo() }, icon('undo', { size: 20 }), t.undo),
-  );
-  const pad = h('div', { class: 'pad' }, quickRow, multRow, numRow, extraRow);
+  const undoKey = h('button', { class: 'key key--undo', type: 'button', 'aria-label': t.undoLabel, onClick: () => undo() }, icon('undo', { size: 20 }), t.undo);
+  const keypad = createKeypad({ onHit: (code) => hit(code), lastKey: undoKey, canSelect: () => !panelLocked() });
+  const { el: pad, extraRow } = keypad;
 
   // ---------- Leg- und Matchende: Ergebnis über den ausgeblendeten Tasten, Rückgängig bleibt an seiner Stelle ----------
   const nextLegBtn = button({ label: t.nextLeg, variant: 'primary', onClick: () => nextLeg() });
@@ -161,6 +138,7 @@ export function render(ctx) {
   const menuEl = menuPanel({
     help: getCheckoutHelp(),
     onHelp: setCheckoutHelp,
+    onCorrect: () => openCorrection(),
     onRestart: () => (view.hasDarts ? showPanel(askEl) : restartMatch()), // ohne Dart geht nichts verloren
     onClose: () => showPanel(null),
   });
@@ -187,11 +165,48 @@ export function render(ctx) {
   }
 
   function toggleMenu() {
-    if (!panelLocked()) showPanel(panel ? null : menuEl);
+    if (panelLocked()) return;
+    menuEl.setCorrect(view.hasDarts);
+    showPanel(panel ? null : menuEl);
+  }
+
+  // ---------- Korrektur: ersetzt vorübergehend die ganze Spielansicht ----------
+  let correctionEl = null;
+
+  /** Vom Menü aus ohne Aufnahme: Dann öffnet sich die Liste. Tipps auf Darts zählen nicht, solange ein Menü offen ist. */
+  function openCorrection(turnId, dart) {
+    if (correctionEl || (turnId !== undefined && (panel || locked()))) return;
+    if (panel) showPanel(null);
+    const correction = matchStore.startCorrection();
+    correctionEl = correctionPanel({ correction, turnId, dart, onCancel: closeCorrection, onApply: () => applyCorrection(correction) });
+    gameEl.classList.add('game--fix');
+    gameEl.append(correctionEl);
+    correctionEl.focusTitle();
+  }
+
+  /** Schließt die Korrektur. Ein nicht übernommener Entwurf ist damit verworfen. */
+  function closeCorrection() {
+    correctionEl.remove();
+    correctionEl = null;
+    gameEl.classList.remove('game--fix');
+    panelLockedUntil = performance.now() + SWITCH_LOCK;
+    menuBtn.focus({ preventScroll: true });
+  }
+
+  function applyCorrection(correction) {
+    if (matchStore.applyCorrection(correction).type === 'rejected') return;
+    view = matchStore.getView();
+    keypad.resetMult();
+    status = statusOf(view);
+    if (view.phase === 'playing') status.text = `${T.correction.applied} ${status.text}`;
+    closeCorrection();
+    update();
   }
 
   function onKeydown(event) {
-    if (event.key === 'Escape' && panel) showPanel(null);
+    if (event.key !== 'Escape') return;
+    if (correctionEl) closeCorrection();
+    else if (panel) showPanel(null);
   }
   document.addEventListener('keydown', onKeydown);
   ctx.onCleanup(() => document.removeEventListener('keydown', onKeydown));
@@ -201,18 +216,12 @@ export function render(ctx) {
   const panelLocked = () => performance.now() < panelLockedUntil;
   const locked = () => panelLocked() || performance.now() < lockedUntil;
 
-  function setMult(m) {
-    if (panelLocked()) return;
-    mult = m;
-    update();
-  }
-
   function hit(code) {
     if (locked()) return;
     const event = matchStore.throwDart(code);
     if (event.type === 'rejected') return;
     view = matchStore.getView();
-    mult = 1; // Double/Triple gelten nur für einen Dart
+    keypad.resetMult(); // Double/Triple gelten nur für einen Dart
     if (event.type === 'dart') status = { text: '' };
     else if (event.type === 'bust') status = { text: `${t.bustMsg} ${turnText(indexOf(view.activePlayerId))}`, bad: true };
     else status = statusOf(view); // Aufnahme voll, Leg oder Match gewonnen
@@ -226,7 +235,7 @@ export function render(ctx) {
     const event = matchStore.undo();
     if (event.type !== 'rejected') lockedUntil = 0; // bewusst zurückgenommen: Der nächste Dart zählt sofort
     view = matchStore.getView();
-    mult = 1;
+    keypad.resetMult();
     if (event.type === 'rejected') status = { text: t.undoNone };
     else if (before.phase !== 'playing' || before.legNumber !== view.legNumber) status = { text: fill(t.undoLeg, { n: view.legNumber }) };
     else if (event.reopened) status = { text: fill(t.undoReopen, { name: playerName(indexOf(event.playerId)) }) };
@@ -237,7 +246,7 @@ export function render(ctx) {
   /** Zeigt den Beginn eines Legs oder Spiels. */
   function showStart() {
     view = matchStore.getView();
-    mult = 1;
+    keypad.resetMult();
     const text = starterText(indexOf(view.activePlayerId));
     status = { text: view.hasDarts ? `${fill(t.legName, { n: view.legNumber })}: ${text}` : text };
     update();
@@ -297,6 +306,9 @@ export function render(ctx) {
       const code = view.turn.darts[i];
       const label = code ? segmentLabel(code) : '–';
       slot.className = `turn__slot${code ? '' : ' turn__slot--empty'}${label.length > 5 ? ' turn__slot--long' : ''}${playing && i === view.turn.darts.length ? ' turn__slot--next' : ''}`;
+      slot.disabled = !code;
+      if (code) slot.setAttribute('aria-label', fill(T.correction.openDart, { dart: label }));
+      else slot.removeAttribute('aria-label');
       slot.replaceChildren(h('strong', null, label), h('span', null, code ? String(points(code)) : `${t.dart} ${i + 1}`));
     });
     sumEl.textContent = String(view.turn.points);
@@ -306,20 +318,11 @@ export function render(ctx) {
     statusEl.textContent = status.text;
     statusEl.className = `game__status${status.bad ? ' game__status--bad' : ''}${status.good ? ' game__status--good' : ''}`;
 
-    // Tastenfeld: Trefferart und dynamische Beschriftung S1–S20 / D1–D20 / T1–T20. Rückgängig bleibt immer möglich.
-    multButtons.forEach((b) => b.setAttribute('aria-checked', String(Number(b.dataset.mult) === mult)));
-    numButtons.forEach((b, i) => (b.textContent = segmentCode(i + 1, mult)));
-    pad.querySelectorAll('.key:not(.key--undo)').forEach((b) => (b.disabled = !playing));
+    keypad.setEnabled(playing); // Rückgängig bleibt immer möglich
     updateResult();
   }
 
-  buildQuickRow();
-  ctx.onCleanup(
-    subscribeQuickPicks(() => {
-      buildQuickRow();
-      update();
-    }),
-  );
+  ctx.onCleanup(subscribeQuickPicks(() => keypad.refreshQuickPicks()));
   ctx.onCleanup(
     subscribeCheckoutHelp((on) => {
       menuEl.setHelp(on);
@@ -328,5 +331,6 @@ export function render(ctx) {
   );
   update();
 
-  return h('div', { class: 'game' }, heading, bar, playersEl, middle, pad);
+  gameEl.append(heading, bar, playersEl, middle, pad);
+  return gameEl;
 }

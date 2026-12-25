@@ -22,7 +22,7 @@ Wichtig: Über das WLAN gibt es **keinen Offline-Betrieb** (dafür braucht Safar
 
 ## So prüfst du Phase 2 (ca. 1 Minute, am PC)
 
-**Doppelklick auf `start-tests.bat`.** Der Browser öffnet eine Testseite, oben steht nach etwa 30 Sekunden „257 bestanden, 0 fehlgeschlagen“.
+**Doppelklick auf `start-tests.bat`.** Der Browser öffnet eine Testseite, oben steht nach etwa 45 Sekunden „303 bestanden, 0 fehlgeschlagen“.
 Das schwarze Fenster danach schließen.
 
 ## So prüfst du die Oberfläche aus Phase 1b (ca. 10 Minuten, am besten auf dem iPhone)
@@ -50,7 +50,13 @@ Spielbildschirm (ohne Tab-Leiste, nichts scrollt)
 - [ ] Matchende: Matchsieger, „Unentschieden“ oder bei Solo „Alle Legs gespielt“. „Nochmal“ startet mit denselben Einstellungen und demselben
       ersten Spieler. „Fertig“ schließt das Match und öffnet „Neues Spiel“, danach geht kein Rückgängig mehr.
 - [ ] Rückgängig nach Leg-Ende, direkt nach „Nächstes Leg“ und nach Matchende öffnet das Leg wieder.
-- [ ] „Menü“ öffnet an der Stelle der Tasten drei Punkte. „Schließen“ ändert nichts. „Aufnahmen korrigieren“ ist noch gesperrt.
+- [ ] „Menü“ öffnet an der Stelle der Tasten drei Punkte. „Schließen“ ändert nichts. „Aufnahmen korrigieren“ geht ab dem ersten Dart.
+- [ ] Korrektur öffnen: auf einen geworfenen Dart, auf „Letzte Aufnahme“ oder Menü › Aufnahmen korrigieren (alle Aufnahmen, auch frühere Legs).
+- [ ] Treffer ändern: Dart antippen, neuen Treffer eingeben. Die Vorschau zeigt vorher und nachher. Erst „Übernehmen“ ändert das Spiel.
+- [ ] Vergessener Dart: „+ 1“, „+ 2“ oder „+ 3“ antippen, Treffer eingeben. Die folgenden Darts rücken nach, auch zum anderen Spieler.
+- [ ] Dart zu viel: Dart antippen, „Entfernen“. Auch hier rücken die folgenden Darts nach.
+- [ ] „Weiter ändern“ sammelt mehrere Korrekturen, „Abbrechen“ verwirft alle.
+- [ ] Nachrücken geht nur im zuletzt gespielten Leg und nur, bis das nächste gestartet ist. Sonst ist „Übernehmen“ gesperrt und der Grund steht da.
 - [ ] Menü › Checkout-Hilfe: Ausschalten blendet den Checkout-Weg sofort aus, nichts verschiebt sich. Derselbe Schalter steht in den Einstellungen.
       Nach dem Neuladen der App ist die Hilfe wieder an.
 - [ ] Menü › Neues Spiel starten: vor dem ersten Dart ohne Rückfrage, danach mit. „Abbrechen“ ändert nichts, „Neu starten“ beginnt mit denselben Einstellungen.
@@ -73,12 +79,14 @@ css/        Design-System (variables, base, layout, components, pages)
 js/app.js   Einstieg: Navigation, Seitenwechsel, Update-Hinweis
 js/config.js, js/texts/de.js     Einstellungen und alle deutschen Texte
 js/ui/      Bausteine (dom, icons, components, nav, router, segments, match-text), pages/ (9 Seiten)
-            und game/: result.js (Ergebnis am Leg- und Matchende), menu.js (Menü im Spiel), beide reine Anzeige
+            und game/: result.js (Ergebnis am Leg- und Matchende), menu.js (Menü im Spiel),
+            keypad.js (Eingabetasten), correction.js (Korrekturansicht), alle reine Anzeige
 js/theme-boot.js, js/state/theme.js   Erscheinungsbild (dauerhaft gespeichert)
 js/state/   quickpicks.js – Schnellwahl-Einstellung (bis Phase 4 nur im Arbeitsspeicher)
             checkout-help.js – Schalter der Checkout-Hilfe (ebenso)
             match-setup.js – Auswahl für ein neues Spiel, startet match.js, enthält den Schnellstart (siehe unten)
             match.js – laufendes Spiel, ruft js/core/ auf; match-view.js – alle Anzeigewerte des Spielbildschirms
+            correction.js – Entwurf, Vorschau und Nachrücken der Korrektur, übernommen wird in match.js
 js/core/    Spiellogik ohne Oberfläche und Speicherung:
             segments (Treffer), model (Datensätze), x01 (Regeln, Ablauf, Rückgängig), correction (Korrektur),
             checkout-table und checkout (Checkout-Hilfe), stats (Statistik und Kontrollsummen)

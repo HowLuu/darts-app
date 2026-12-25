@@ -19,6 +19,9 @@ suite('Aufbau', () => {
     const users = [];
     for (const file of app) for (const spec of importsOf(await readText(file))) if (spec.includes('/core/')) users.push(`${file} > ${spec}`);
     eq([...new Set(users)].sort(), [
+      'js/state/correction.js > ../core/correction.js',
+      'js/state/correction.js > ../core/model.js',
+      'js/state/correction.js > ../core/x01.js',
       'js/state/match-setup.js > ../core/model.js',
       'js/state/match-view.js > ../core/checkout.js',
       'js/state/match-view.js > ../core/stats.js',
@@ -50,6 +53,17 @@ suite('Aufbau', () => {
     const source = code(await readText('js/ui/game/menu.js'));
     eq(importsOf(source), ['../../texts/de.js', '../components.js', '../dom.js']);
     ok(!/matchStore|getView|getMatch|hasDarts|suggestRoute|\d{2,}/.test(source), 'Regel im Menü');
+  });
+  test('Korrektur und Tastenfeld enthalten keine Spielregel und kennen weder Kern noch laufendes Spiel', async () => {
+    const correction = code(await readText('js/ui/game/correction.js'));
+    eq(importsOf(correction).filter((spec) => /state|core/.test(spec)), [], 'Korrektur');
+    const keypad = code(await readText('js/ui/game/keypad.js'));
+    eq(importsOf(keypad).filter((spec) => /state|core/.test(spec)), ['../../state/quickpicks.js'], 'Tastenfeld');
+    for (const source of [correction, keypad]) for (const rule of [/\b(170|180|301|501)\b/, /isDouble|parseSegment|suggestRoute/, /\.rest\s*[-+<>]/, /matchStore|getMatch|getView/]) ok(!rule.test(source), `Regel in der Anzeige: ${rule}`);
+  });
+  test('Der Spielzustand der Korrektur enthält keine eigene Wertung', async () => {
+    const source = code(await readText('js/state/correction.js'));
+    for (const rule of [/\b(170|180|301|501)\b/, /isDouble|parseSegment|judgeDart|evaluateTurn/, /\bpoints\s*[-+*]/]) ok(!rule.test(source), `Regel: ${rule}`);
   });
   test('Alle Dateien des Kerns sind für den Offline-Betrieb eingetragen', async () => {
     const list = await readText('service-worker.js');

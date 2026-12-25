@@ -12,9 +12,11 @@ const HIGHEST_CHECKOUT = Math.max(...CHECKOUT_ENTRIES.map((e) => e.rest));
 
 const segments = (turn) => turn.darts.map((d) => d.segmentKey);
 
-/** Letzte abgeschlossene Aufnahme des Spielers im aktuellen Leg oder null. Zu Beginn eines neuen Legs ist sie leer. */
+/** Letzte abgeschlossene Aufnahme des Spielers im aktuellen Leg. Zu Beginn eines neuen Legs gibt es keine. */
+const closedTurn = (view, playerId) => view.leg.turns.filter((t) => t.playerId === playerId && t !== view.currentTurn).at(-1);
+
 function lastTurn(view, playerId) {
-  const turn = view.leg.turns.filter((t) => t.playerId === playerId && t !== view.currentTurn).at(-1);
+  const turn = closedTurn(view, playerId);
   return turn ? { darts: segments(turn), points: turn.points, bust: turn.status === 'bust', checkout: turn.status === 'checkout' } : null;
 }
 
@@ -35,6 +37,7 @@ function checkoutRoute(view) {
 /**
  * phase: playing, legFinished (wartet auf "Nächstes Leg") oder matchFinished.
  * checkoutInRange: Checkout-Hilfe anzeigen. Ist checkout dabei leer, geht es mit den restlichen Darts nicht.
+ * turnId und players[].lastTurnId: Kennung der Aufnahme für die Korrektur oder null.
  * players[].average und .darts gelten für das Match, players[].leg für das aktuelle Leg (ungerundet, null ohne Darts).
  */
 export function buildMatchView(match) {
@@ -51,6 +54,7 @@ export function buildMatchView(match) {
     result: view.result,
     hasDarts: view.legs.some((l) => l.turns.length > 0),
     turn: { darts: view.currentTurn ? segments(view.currentTurn) : [], points: view.currentTurn?.points ?? 0 },
+    turnId: view.currentTurn?.id ?? null,
     checkout: checkoutRoute(view),
     checkoutInRange: view.activePlayerId !== null && view.rests[view.activePlayerId] <= HIGHEST_CHECKOUT,
     players: players.map(({ playerId }) => {
@@ -64,6 +68,7 @@ export function buildMatchView(match) {
         average,
         leg: { darts: leg.darts, average: leg.average },
         lastTurn: lastTurn(view, playerId),
+        lastTurnId: closedTurn(view, playerId)?.id ?? null,
       };
     }),
   };
