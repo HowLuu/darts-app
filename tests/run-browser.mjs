@@ -34,7 +34,9 @@ if (SHOTS) mkdirSync(SHOTS, { recursive: true });
 
 let passed = 0;
 const failures = [];
+let step = 'vor der ersten Prüfung'; // laufende oder zuletzt beendete Prüfung, nur für die Diagnose in watch()
 async function check(name, fn) {
+  step = `in „${name}“`;
   try {
     await fn();
     passed++;
@@ -43,6 +45,7 @@ async function check(name, fn) {
     failures.push(name);
     console.log(`  FEHLER ${name}\n         ${String(err.message).split('\n')[0]}`);
   }
+  step = `nach „${name}“`;
 }
 const assert = (cond, msg) => {
   if (!cond) throw new Error(msg);
@@ -115,6 +118,72 @@ function watch(page, label) {
   page.on('pageerror', (e) => problems.push(`${label} pageerror: ${e.message}`));
   page.on('requestfailed', (r) => problems.push(`${label} requestfailed: ${r.url()} ${r.failure()?.errorText}`));
   page.on('response', (r) => r.status() >= 400 && problems.push(`${label} HTTP ${r.status()}: ${r.url()}`));
+
+  // Diagnose: hört nur mit, wertet erst ganz am Ende aus und ändert nichts an `problems`, also nichts am Prüfergebnis
+  const events = [];
+  watched.push({ label, events });
+  const note = (type, text, more) => events.push({ at: Date.now(), type, text, step, ...more });
+  const file = (r, type, text, more) => note(type, `${text}: ${r.url()}`, { url: r.url(), request: r, ...more });
+  let call = ''; // Navigation, die der Test gerade selbst auslöst
+  const by = () => (call ? `während ${call} des Tests` : 'ohne Aufruf des Tests');
+  for (const [target, name] of [[page, 'goto'], [page, 'reload'], [page, 'goBack'], [page, 'goForward'], [page.context(), 'close']]) {
+    const original = target[name].bind(target);
+    target[name] = (...args) => {
+      call = name === 'close' ? 'Schließen der Seite' : `page.${name}(${typeof args[0] === 'string' ? args[0] : ''})`;
+      note('seite', `Test ruft auf: ${call}`);
+      return original(...args).finally(() => (call = ''));
+    };
+  }
+  page.on('request', (r) => {
+    file(r, 'angefordert', 'angefordert');
+    if (r.isNavigationRequest()) note('dokument', `neues Dokument angefordert, ${by()}: ${r.url()}`);
+  });
+  page.on('response', (r) => file(r.request(), 'antwort', 'Antwort', { answer: `${r.status()}${r.fromServiceWorker() ? ' vom Service Worker' : ''}` }));
+  page.on('requestfinished', (r) => file(r, 'geladen', 'vollständig geladen'));
+  page.on('requestfailed', (r) => file(r, 'fehler', 'FEHLGESCHLAGEN', { error: r.failure()?.errorText, page: page.url() }));
+  page.on('framenavigated', (fr) => note('seite', `Adresse der Seite, ${by()}: ${fr.url()}`)); // auch beim bloßen Hash-Wechsel
+  page.on('domcontentloaded', () => note('dokument', `neues Dokument aufgebaut, ${by()}`));
+  page.on('close', () => note('dokument', 'Seite geschlossen'));
+}
+const watched = []; // je beobachteter Seite: { label, events }
+
+/** Gibt zu jeder fehlgeschlagenen Anfrage aus, was davor, gleichzeitig und danach auf derselben Seite geschah. */
+function printDiagnosis() {
+  const NEAR = 1500; // ms vor und nach dem Fehler
+  const time = (at) => new Date(at).toISOString().slice(11, 23);
+  let count = 0;
+  for (const { label, events } of watched) {
+    const failed = events.filter((e) => e.type === 'fehler');
+    if (!failed.length) continue;
+    for (const e of failed) {
+      const i = events.indexOf(e);
+      const [before, later] = [events.slice(0, i), events.slice(i + 1)];
+      const same = (type) => (x) => x.type === type && x.url === e.url;
+      const after = (x) => (x ? `ja, ${x.at - e.at} ms danach` : 'nein');
+      const asked = before.find((x) => x.type === 'angefordert' && x.request === e.request);
+      const loaded = later.find(same('geladen'));
+      const answer = (request) => events.find((x) => x.type === 'antwort' && x.request === request)?.answer ?? 'keine Antwort';
+      const documents = events.filter((x) => x.type === 'dokument' && Math.abs(x.at - e.at) <= NEAR);
+      console.log(`
+  ${++count}. ${e.url}
+     Fehlertext:            ${e.error}
+     Zeitpunkt (UTC):       ${time(e.at)}${asked ? `, ${e.at - asked.at} ms nach der Anforderung` : ''}, bis dahin: ${answer(e.request)}
+     Testabschnitt:         ${label}, ${e.step}
+     Adresse der Seite:     ${e.page}
+     Navigation (±${NEAR} ms): ${documents.map((x) => `${x.at - e.at} ms ${x.text}`).join(' | ') || 'kein neues Dokument'}
+     Vorher schon geladen:  ${before.some(same('geladen')) ? 'ja' : 'nein'}
+     Erneut angefordert:    ${after(later.find(same('angefordert')))}
+     Danach vollständig:    ${after(loaded)}${loaded ? ` (${answer(loaded.request)})` : ''}`);
+    }
+    // Ablauf einmal je Seite: Aufrufe, Navigation und nur die betroffenen Dateien
+    console.log(`\n  Ablauf auf der Seite „${label}“:`);
+    const urls = new Set(failed.map((e) => e.url));
+    for (const x of events) {
+      if ((x.url && !urls.has(x.url)) || !failed.some((e) => Math.abs(x.at - e.at) <= NEAR)) continue;
+      console.log(`    ${time(x.at)}  ${x.text}${x.answer || x.error ? ` (${x.answer ?? x.error})` : ''}`);
+    }
+  }
+  console.log(`\nDiagnose: ${count} fehlgeschlagene Anfragen auf ${watched.length} beobachteten Seiten.`);
 }
 
 const ROUTES = [
@@ -992,6 +1061,7 @@ try {
 } finally {
   await browser.close();
   server.kill();
+  printDiagnosis();
 }
 
 console.log(`\n${passed} Prüfungen bestanden, ${failures.length} fehlgeschlagen.`);
