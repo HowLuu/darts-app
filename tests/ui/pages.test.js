@@ -336,6 +336,20 @@ suite('Oberfläche: Seiten und Spiel einrichten', () => {
       eq(gameOf(app).active(), [1], 'am Zug');
     }));
 
+  test('Einstellungen: Schalter der Checkout-Hilfe steht unter „Spiel“, ist bedienbar und passt in schmale Bildschirme', () =>
+    withApp({ width: 320, height: 568, hash: '#/einstellungen' }, async (app) => {
+      const game = app.all('.section').find((el) => el.querySelector('h2')?.textContent === 'Spiel');
+      const row = game.querySelector('[role="switch"]');
+      eq([row.getAttribute('aria-label'), row.getAttribute('aria-checked')], ['Checkout-Hilfe', 'true'], 'Schalter');
+      const box = row.getBoundingClientRect();
+      ok(box.height >= 44 && box.right <= 320 && row.scrollWidth <= row.clientWidth + 1, 'Größe');
+      row.click();
+      eq(row.getAttribute('aria-checked'), 'false', 'aus');
+      app.click('.list a[href="#/schnellwahl"]'); // die Nachbarzeile funktioniert weiter
+      await new Promise((resolve) => setTimeout(resolve, 100));
+      eq(app.text('h1'), 'Schnellwahl', 'Unterseite');
+    }));
+
   test('Geänderte Schnellwahl erscheint im Spiel und erfasst den richtigen Dart', () =>
     withApp({ hash: '#/schnellwahl' }, async (app) => {
       app.press('Bullseye (50)'); // ersetzt Taste 1

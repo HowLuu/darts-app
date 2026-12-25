@@ -362,7 +362,7 @@
   background: var(--c-surface-3);
 }
 
-/* Sicherheitsabfrage: Die Tasten bleiben unsichtbar stehen, damit sich nichts verschiebt */
+/* Menü und Sicherheitsabfrage: Die Tasten bleiben unsichtbar stehen, damit sich nichts verschiebt */
 .pad--ask {
   position: relative;
 }
@@ -371,7 +371,8 @@
   visibility: hidden;
 }
 
-.pad__ask {
+.pad__ask,
+.pad__menu {
   position: absolute;
   inset: 0;
   display: flex;
@@ -381,6 +382,15 @@
   gap: var(--s-3);
   padding: 0 var(--s-5);
   text-align: center;
+}
+
+.pad__menu {
+  padding: 0 var(--s-3);
+}
+
+.pad__menu > * {
+  width: 100%;
+  max-width: 420px;
 }
 
 .pad__ask-title,

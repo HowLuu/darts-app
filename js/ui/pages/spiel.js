@@ -5,17 +5,22 @@
  * Hier steht keine Spielregel: Rest, Bust, Checkout, Spielerwechsel, Legs, Ergebnis und Checkout-Weg kommen fertig aus
  * getView(), die Meldungen richten sich nach dem Ereignis des Kerns.
  *
+ * Menü (js/ui/game/menu.js) und Sicherheitsabfrage liegen über den ausgeblendeten Tasten. Sie ändern am Spiel nichts, solange
+ * kein Neustart ausgelöst wird.
+ *
  * Am Leg- und Matchende steht das Ergebnis (js/ui/game/result.js) an der Stelle der Eingabetasten. Ein neues Leg beginnt
  * nur über "Nächstes Leg".
  *
  * Ohne Spiel (z. B. nach dem Neuladen) öffnet sich "Neues Spiel".
  */
 
+import { getCheckoutHelp, setCheckoutHelp, subscribeCheckoutHelp } from '../../state/checkout-help.js';
 import { matchStore } from '../../state/match.js';
 import { getQuickPicks, subscribeQuickPicks } from '../../state/quickpicks.js';
 import { fill, T } from '../../texts/de.js';
 import { button } from '../components.js';
 import { h } from '../dom.js';
+import { menuPanel } from '../game/menu.js';
 import { resultPanel } from '../game/result.js';
 import { icon } from '../icons.js';
 import { averageText, formatText, playerName, starterText, turnText } from '../match-text.js';
@@ -23,7 +28,7 @@ import { BULL, BULLSEYE, MISS, points, segmentCode, segmentLabel, segmentShort }
 
 export const title = T.game.title;
 
-/** So lange (ms) ist die Eingabe beim Wechsel zwischen Tastenfeld und Ergebnis gesperrt: Ein Doppeltipp löst dort nichts aus. */
+/** So lange (ms) ist die Eingabe beim Wechsel zwischen Tastenfeld, Ergebnis, Menü und Abfrage gesperrt: Ein Doppeltipp löst dort nichts aus. */
 const SWITCH_LOCK = 500;
 
 export function render(ctx) {
@@ -36,7 +41,8 @@ export function render(ctx) {
 
   let mult = 1; // 1 = Single (Standard), 2 = Double, 3 = Triple – gilt nur für den nächsten Dart
   let status = statusOf(view);
-  let lockedUntil = 0;
+  let lockedUntil = 0; // nach Leg- und Matchende, hebt Rückgängig auf
+  let panelLockedUntil = 0; // nach dem Öffnen und Schließen von Menü und Abfrage, gilt für alle Tasten
 
   const indexOf = (playerId) => view.players.findIndex((p) => p.id === playerId);
 
@@ -48,13 +54,13 @@ export function render(ctx) {
   }
 
   // ---------- Kopfzeile ----------
-  const restartBtn = h('button', { class: 'game__bar-btn', type: 'button', onClick: () => askRestart(true) }, t.restart);
+  const menuBtn = h('button', { class: 'game__bar-btn', type: 'button', 'aria-expanded': 'false', onClick: () => toggleMenu() }, t.menu);
   const bar = h(
     'div',
     { class: 'game__bar' },
     h('a', { class: 'game__bar-btn', href: '#/spielen' }, icon('close', { size: 20 }), t.quit),
     h('span', { class: 'game__title' }, `${view.startScore} · ${formatText(view.format)}`),
-    restartBtn,
+    menuBtn,
   );
   // Seitentitel für Screenreader und Fokus beim Seitenwechsel (unsichtbar)
   const heading = h('h1', { class: 'visually-hidden', tabindex: '-1', 'data-page-title': '' }, t.title);
@@ -151,8 +157,14 @@ export function render(ctx) {
     extraRow.append(...(view.phase === 'legFinished' ? [nextLegBtn] : [againBtn, doneBtn]));
   }
 
-  // ---------- Sicherheitsabfrage für "Neu", liegt über den ausgeblendeten Tasten ----------
-  const cancelBtn = button({ label: t.restartCancel, variant: 'secondary', onClick: () => askRestart(false) });
+  // ---------- Menü und Sicherheitsabfrage: liegen über den ausgeblendeten Tasten, höchstens eines ist offen ----------
+  const menuEl = menuPanel({
+    help: getCheckoutHelp(),
+    onHelp: setCheckoutHelp,
+    onRestart: () => (view.hasDarts ? showPanel(askEl) : restartMatch()), // ohne Dart geht nichts verloren
+    onClose: () => showPanel(null),
+  });
+  const cancelBtn = button({ label: t.restartCancel, variant: 'secondary', onClick: () => showPanel(null) });
   const askEl = h(
     'div',
     { class: 'pad__ask', role: 'group', 'aria-label': t.restartAsk },
@@ -161,18 +173,36 @@ export function render(ctx) {
     h('div', { class: 'pad__ask-actions' }, cancelBtn, button({ label: t.restartConfirm, variant: 'primary', onClick: () => confirmRestart() })),
   );
 
-  function askRestart(open) {
-    pad.classList.toggle('pad--ask', open);
-    if (open) pad.append(askEl);
-    else askEl.remove();
-    (open ? cancelBtn : restartBtn).focus({ preventScroll: true });
+  let panel = null;
+
+  function showPanel(next) {
+    panel?.remove();
+    panel = next;
+    if (panel) pad.append(panel);
+    pad.classList.toggle('pad--ask', panel !== null);
+    menuBtn.setAttribute('aria-expanded', String(panel !== null));
+    panelLockedUntil = performance.now() + SWITCH_LOCK;
+    const target = panel === askEl ? cancelBtn : (panel?.querySelector('button') ?? menuBtn);
+    target.focus({ preventScroll: true });
   }
+
+  function toggleMenu() {
+    if (!panelLocked()) showPanel(panel ? null : menuEl);
+  }
+
+  function onKeydown(event) {
+    if (event.key === 'Escape' && panel) showPanel(null);
+  }
+  document.addEventListener('keydown', onKeydown);
+  ctx.onCleanup(() => document.removeEventListener('keydown', onKeydown));
 
   // ---------- Aktionen: Spielzustand aufrufen, Anzeigewerte neu holen ----------
   const lock = () => (lockedUntil = performance.now() + SWITCH_LOCK);
-  const locked = () => performance.now() < lockedUntil;
+  const panelLocked = () => performance.now() < panelLockedUntil;
+  const locked = () => panelLocked() || performance.now() < lockedUntil;
 
   function setMult(m) {
+    if (panelLocked()) return;
     mult = m;
     update();
   }
@@ -191,6 +221,7 @@ export function render(ctx) {
   }
 
   function undo() {
+    if (panelLocked()) return;
     const before = view;
     const event = matchStore.undo();
     if (event.type !== 'rejected') lockedUntil = 0; // bewusst zurückgenommen: Der nächste Dart zählt sofort
@@ -212,10 +243,14 @@ export function render(ctx) {
     update();
   }
 
-  function confirmRestart() {
+  function restartMatch() {
     matchStore.restart();
-    askRestart(false);
+    showPanel(null);
     showStart();
+  }
+
+  function confirmRestart() {
+    if (!panelLocked()) restartMatch();
   }
 
   function nextLeg() {
@@ -239,6 +274,20 @@ export function render(ctx) {
   }
 
   // ---------- Anzeige aktualisieren ----------
+  /** Checkout-Hilfe (orange). Ausgeschaltet bleibt die Zeile leer stehen, damit nichts springt. */
+  function updateCheckout() {
+    const shown = view.checkoutInRange && getCheckoutHelp();
+    checkoutEl.className = `checkout${shown ? ' checkout--on' : ''}`;
+    checkoutEl.replaceChildren(
+      ...(shown
+        ? [
+            h('span', { class: 'checkout__label' }, t.checkout),
+            ...(view.checkout.length ? view.checkout.map((c) => h('span', { class: 'checkout__step' }, segmentLabel(c))) : [h('span', { class: 'checkout__none' }, t.checkoutNone)]),
+          ]
+        : []),
+    );
+  }
+
   function update() {
     const playing = view.phase === 'playing';
     playersEl.replaceChildren(...view.players.map(playerCard));
@@ -252,16 +301,7 @@ export function render(ctx) {
     });
     sumEl.textContent = String(view.turn.points);
 
-    // Checkout-Hilfe (orange)
-    checkoutEl.className = `checkout${view.checkoutInRange ? ' checkout--on' : ''}`;
-    checkoutEl.replaceChildren(
-      ...(view.checkoutInRange
-        ? [
-            h('span', { class: 'checkout__label' }, t.checkout),
-            ...(view.checkout.length ? view.checkout.map((c) => h('span', { class: 'checkout__step' }, segmentLabel(c))) : [h('span', { class: 'checkout__none' }, t.checkoutNone)]),
-          ]
-        : []),
-    );
+    updateCheckout();
 
     statusEl.textContent = status.text;
     statusEl.className = `game__status${status.bad ? ' game__status--bad' : ''}${status.good ? ' game__status--good' : ''}`;
@@ -278,6 +318,12 @@ export function render(ctx) {
     subscribeQuickPicks(() => {
       buildQuickRow();
       update();
+    }),
+  );
+  ctx.onCleanup(
+    subscribeCheckoutHelp((on) => {
+      menuEl.setHelp(on);
+      updateCheckout();
     }),
   );
   update();

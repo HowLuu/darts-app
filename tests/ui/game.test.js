@@ -5,7 +5,7 @@ import { liveAverage } from '../../js/core/stats.js';
 import { replay } from '../../js/core/x01.js';
 import { segmentLabel, segmentShort } from '../../js/ui/segments.js';
 import { eq, ok, random, randomDart, suite, test } from '../core/harness.js';
-import { gameOf, pressResult, startGame, storeOf, winLeg, withApp } from './app.js';
+import { askRestart, gameOf, pressResult, startGame, storeOf, winLeg, withApp } from './app.js';
 
 const inGame = (options, fn) => () =>
   withApp({ hash: '#/spielen' }, async (app) => {
@@ -415,17 +415,18 @@ suite('Oberfläche: Leg- und Matchende', () => {
   );
 
   test(
-    '„Neu“ über dem Ergebnis: Abbrechen zeigt es unverändert, „Neu starten“ beginnt neu',
+    'Neustart über dem Ergebnis: Abbrechen zeigt es unverändert, „Neu starten“ beginnt neu',
     inGame({ start: 301, format: bestOf(3) }, (game, app, store) => {
       winLeg(app, store, 0);
       const screen = fullSnapshot(app);
-      app.press('Neu');
+      askRestart(app);
       eq([app.win.getComputedStyle(app.one('.result')).visibility, app.visible('.pad__ask')], ['hidden', true], 'Abfrage');
       eq(app.win.getComputedStyle(app.all('.btn').find((b) => b.textContent === 'Nächstes Leg')).visibility, 'hidden', 'Taste hinter der Abfrage');
       app.press('Abbrechen');
       eq(fullSnapshot(app), screen, 'nach Abbrechen');
       eq(game.result().buttons, ['Rückgängig', 'Nächstes Leg'], 'Tasten');
-      app.press('Neu');
+      app.pass();
+      askRestart(app);
       app.press('Neu starten');
       eq([game.result(), store.getMatch().darts.length, game.legsWon()], [null, 0, [0, 0]], 'neu');
     }),
@@ -495,20 +496,21 @@ suite('Oberfläche: Leg- und Matchende', () => {
     }));
 });
 
-suite('Oberfläche: „Neu“, „Beenden“ und Rückkehr', () => {
+suite('Oberfläche: Neustart, „Beenden“ und Rückkehr', () => {
   test(
-    '„Neu“ fragt nach. Abbrechen lässt Spiel und Anzeige vollständig unverändert',
+    '„Neues Spiel starten“ fragt nach. Abbrechen lässt Spiel und Anzeige vollständig unverändert',
     inGame({ start: 301 }, (game, app, store) => {
       game.tap('T20 S5');
       const [match, screen, status] = [store.getMatch(), snapshot(app), game.status()];
       const copy = JSON.stringify(match);
-      app.press('Neu');
+      askRestart(app);
       eq([app.text('.pad__ask-title'), app.visible('.pad__ask')], ['Spiel neu starten?', true], 'Abfrage');
       eq(app.all('.game .key').filter((k) => app.win.getComputedStyle(k).visibility !== 'hidden').length, 0, 'Tasten hinter der Abfrage');
       ok(store.getMatch() === match, 'Spiel schon vor der Bestätigung geändert');
       app.press('Abbrechen');
       ok(store.getMatch() === match && JSON.stringify(match) === copy, 'Spiel geändert');
       eq([snapshot(app), game.status(), app.all('.pad__ask').length], [screen, status, 0], 'Anzeige');
+      app.pass();
       game.tap('S1');
       eq(game.last(0).darts, ['T20', '5', '1'].map((c, i) => (i ? `S${c}` : c)), 'Spiel läuft weiter');
     }),
@@ -521,11 +523,12 @@ suite('Oberfläche: „Neu“, „Beenden“ und Rückkehr', () => {
       for (const codes of ['T20 S5', 'T20 T20 T20 MISS MISS MISS T20 S1 S20 MISS MISS MISS D20']) {
         game.tap(codes);
         const old = store.getMatch();
-        app.press('Neu');
+        askRestart(app);
         app.press('Neu starten');
         ok(store.getMatch() !== old, 'kein neues Spiel');
         eq([snapshot(app), game.status(), game.locked(), store.getMatch().darts.length], [fresh, 'Gast beginnt.', false, 0], codes);
         eq(app.all('.pad__ask').length, 0, 'Abfrage geschlossen');
+        app.pass();
       }
       eq(app.text('.game__title'), '301 · Best of 5', 'Titel');
     }),
@@ -555,6 +558,302 @@ suite('Oberfläche: „Neu“, „Beenden“ und Rückkehr', () => {
         eq([app.win.location.hash, app.text('h1'), store.getMatch()], ['#/spielen', 'Neues Spiel', null], hash);
         await app.go('#/start');
       }
+    }));
+});
+
+suite('Oberfläche: Menü', () => {
+  const ROWS = ['Checkout-Hilfe', 'Aufnahmen korrigieren folgt in Schritt 7', 'Neues Spiel starten'];
+  const shownKeys = (app) => app.all('.pad__row button').filter((k) => app.win.getComputedStyle(k).visibility !== 'hidden').length;
+  const escape = (app) => app.doc.dispatchEvent(new app.win.KeyboardEvent('keydown', { key: 'Escape' }));
+
+  test('Genau drei Punkte; Öffnen und Schließen auf allen Wegen ändert nichts, in jeder Lage des Spiels', () =>
+    withApp({ hash: '#/spielen' }, async (app) => {
+      const LEG_301 = 'T20 T20 T20 MISS MISS MISS T20 T7 D20';
+      const CASES = {
+        'vor dem ersten Dart': [{}, ''],
+        'in der Aufnahme': [{}, 'T20 S5'],
+        'mit Checkout-Hilfe': [{ start: 301 }, 'T20 T20 T20 MISS MISS MISS'],
+        'nach Bust': [{ start: 301 }, 'T20 T20 T20 MISS MISS MISS T20 T20'],
+        'Leg-Ende': [{ start: 301, format: fixedLegs(2) }, LEG_301],
+        Matchende: [{ start: 301 }, LEG_301],
+        Solo: [{ start: 301, players: 1 }, 'T20'],
+        'Matchende Solo': [{ start: 301, players: 1 }, 'T20 T20 T20 T20 T7 D20'],
+      };
+      for (const [name, [options, codes]] of Object.entries(CASES)) {
+        const store = await startGame(app, options);
+        const game = gameOf(app);
+        if (codes) game.tap(codes);
+        app.pass();
+        const match = store.getMatch();
+        const copy = JSON.stringify(match);
+        const all = () => [fullSnapshot(app), game.status(), shownKeys(app), app.text('.pad')];
+        const before = all();
+        const ways = { Schließen: () => app.press('Schließen'), Menü: () => app.press('Menü'), Escape: () => escape(app) };
+        for (const [way, close] of Object.entries(ways)) {
+          const at = `${name}, ${way}`;
+          app.press('Menü');
+          eq([app.texts('.pad__menu .list__row'), app.visible('.pad__menu'), shownKeys(app)], [ROWS, true, 0], at);
+          eq([app.one('[aria-expanded]').getAttribute('aria-expanded'), app.doc.activeElement.textContent], ['true', 'Checkout-Hilfe'], `${at}: Bedienhilfen offen`);
+          eq([fullSnapshot(app), game.status()], before.slice(0, 2), `${at}: Anzeige bei offenem Menü`);
+          app.pass();
+          close();
+          eq([app.all('.pad__menu').length, app.one('[aria-expanded]').getAttribute('aria-expanded'), app.doc.activeElement.textContent], [0, 'false', 'Menü'], `${at}: geschlossen`);
+          eq(all(), before, `${at}: Anzeige danach`);
+          ok(store.getMatch() === match && JSON.stringify(match) === copy, `${at}: Spiel geändert`);
+          app.pass();
+        }
+        await app.go('#/spielen');
+      }
+    }));
+
+  test(
+    '„Aufnahmen korrigieren“ ist gesperrt und wirkungslos; Verlassen schließt das Menü',
+    inGame({}, async (game, app, store) => {
+      game.tap('T20');
+      const match = store.getMatch();
+      app.press('Menü');
+      const row = app.all('.pad__menu .list__row')[1];
+      eq(row.disabled, true, 'gesperrt');
+      row.click();
+      ok(store.getMatch() === match && app.visible('.pad__menu'), 'hat etwas bewirkt');
+      await app.navigate('spielen', () => app.press('Beenden'));
+      await app.go('#/spiel');
+      eq([app.all('.pad__menu').length, shownKeys(app)], [0, 31], 'nach der Rückkehr');
+      ok(store.getMatch() === match, 'Spiel geändert');
+    }),
+  );
+
+  test('Neues Spiel vor dem ersten Dart: ohne Abfrage, gleiche Einstellungen, gleicher erster Spieler, ohne Auslosung', () =>
+    withApp({ hash: '#/spielen' }, async (app) => {
+      let draws = 0;
+      const { random: original } = app.win.Math;
+      app.win.Math.random = () => (draws++, original());
+      for (const options of [{}, { start: 301, first: 1, format: bestOf(5) }, { start: 301, players: 1, format: fixedLegs(4) }]) {
+        const store = await startGame(app, options);
+        const game = gameOf(app);
+        const screen = fullSnapshot(app);
+        const { settings, players } = store.getMatch().session;
+        // Ohne Dart, dann mit zurückgenommenem Dart und zurückgenommener Aufnahme: Das Spiel steht wieder am Anfang
+        for (const [codes, undos] of [['', 0], ['T20', 1], ['T20 S5 S1 S7', 4]]) {
+          if (codes) game.tap(codes);
+          game.undo(undos);
+          const old = store.getMatch();
+          draws = 0;
+          app.press('Menü');
+          app.press('Neues Spiel starten');
+          const now = store.getMatch();
+          eq([app.all('.pad__ask, .pad__menu').length, now !== old, now.darts.length, draws], [0, true, 0, 0], `${codes}: neues Spiel ohne Abfrage`);
+          eq([now.session.settings, now.session.players], [settings, players], `${codes}: Einstellungen`);
+          eq(fullSnapshot(app), screen, `${codes}: Anzeige`);
+          app.pass();
+        }
+        await app.go('#/spielen');
+      }
+      app.win.Math.random = original;
+    }));
+
+  test(
+    'Neues Spiel ab dem ersten Dart: immer mit Abfrage, auch bei Miss, zu Beginn von Leg 2 und am Leg- und Matchende',
+    inGame({ start: 301, first: 1, format: fixedLegs(2) }, (game, app, store) => {
+      const fresh = fullSnapshot(app);
+      const settings = JSON.stringify(store.getMatch().session.settings);
+      const asks = (at) => {
+        const [match, screen, status] = [store.getMatch(), fullSnapshot(app), game.status()];
+        for (const cancel of [() => app.press('Abbrechen'), () => app.press('Menü'), () => escape(app)]) {
+          askRestart(app);
+          eq([app.text('.pad__ask-title'), app.all('.pad__menu').length, shownKeys(app)], ['Spiel neu starten?', 0, 0], at);
+          cancel();
+          app.pass();
+          eq([app.all('.pad__ask, .pad__menu').length, fullSnapshot(app), game.status()], [0, screen, status], `${at}: nach Abbrechen`);
+          ok(store.getMatch() === match && JSON.stringify(match.session.settings) === settings, `${at}: Spiel geändert`);
+        }
+      };
+      game.tap('MISS');
+      asks('ein Miss');
+      game.tap('S1 S1 S5');
+      game.undo();
+      asks('nach Rückgängig mit übrigen Darts');
+      winLeg(app, store, 0);
+      asks('Leg-Ende');
+      pressResult(app, 'Nächstes Leg');
+      eq(game.slots(), NOTHING, 'Leg 2 ohne Dart');
+      asks('Leg 2 ohne Dart');
+      winLeg(app, store, 1);
+      asks('Matchende');
+      askRestart(app);
+      app.press('Neu starten');
+      eq([fullSnapshot(app), game.status(), JSON.stringify(store.getMatch().session.settings)], [fresh, 'Gast beginnt.', settings], 'Neu starten');
+    }),
+  );
+
+  test(
+    'Doppeltipp: nach Menü und Abfrage zählt eine halbe Sekunde keine Taste, danach der nächste Dart',
+    inGame({ start: 301 }, (game, app, store) => {
+      const untouched = (at) => {
+        const match = store.getMatch();
+        const screen = fullSnapshot(app);
+        game.tap('S20');
+        game.tap('BULL');
+        game.mult(3);
+        game.undo();
+        eq([store.getMatch() === match, fullSnapshot(app), game.selectedMult()], [true, screen, 'Single'], `${at}: sofort`);
+        app.pass(450);
+        game.tap('S20');
+        ok(store.getMatch() === match, `${at}: nach 450 ms`);
+        app.pass(100);
+      };
+      game.tap('T20');
+      app.press('Menü');
+      app.press('Menü'); // zweiter Tipp auf dieselbe Taste
+      ok(app.visible('.pad__menu'), 'Doppeltipp auf „Menü“ schließt es wieder');
+      app.press('Schließen');
+      untouched('Schließen');
+      askRestart(app);
+      app.press('Abbrechen');
+      untouched('Abbrechen');
+      app.press('Menü');
+      app.press('Neues Spiel starten');
+      const match = store.getMatch();
+      app.press('Neu starten'); // zweiter Tipp trifft die Abfrage
+      ok(store.getMatch() === match && app.visible('.pad__ask'), 'Doppeltipp auf „Neues Spiel starten“ hat neu gestartet');
+      app.pass();
+      app.press('Neu starten');
+      untouched('Neu starten');
+      app.press('Menü');
+      app.press('Neues Spiel starten'); // ohne Dart, startet direkt
+      untouched('Neustart ohne Abfrage');
+      game.tap('S20');
+      eq(game.slots(), ['S20', '–', '–'], 'danach');
+    }),
+  );
+});
+
+suite('Oberfläche: Schalter der Checkout-Hilfe', () => {
+  const toggle = (app) => {
+    app.press('Menü');
+    app.press('Checkout-Hilfe');
+    app.press('Schließen');
+    app.pass();
+  };
+  const isOn = (app) => app.one('[role="switch"]').getAttribute('aria-checked');
+
+  test(
+    'Aus und an wirkt sofort bei drei, zwei und einem Dart und ohne möglichen Weg; der Kern rechnet weiter',
+    inGame({ start: 301, players: 1 }, (game, app, store) => {
+      const check = (at, rest, route) => {
+        const [match, before] = [store.getMatch(), snapshot(app)];
+        eq([game.rests()[0], game.checkoutShown(), game.route()], [rest, true, route], `${at}: an`);
+        app.press('Menü');
+        eq(isOn(app), 'true', 'Schalter an');
+        app.press('Checkout-Hilfe');
+        const off = [isOn(app), game.checkoutShown(), app.one('.checkout').childNodes.length, app.win.getComputedStyle(app.one('.checkout')).backgroundColor];
+        eq(off, ['false', false, 0, 'rgba(0, 0, 0, 0)'], `${at}: aus`);
+        ok(app.visible('.pad__menu'), 'Menü bleibt offen');
+        const view = store.getView();
+        eq([view.checkoutInRange, view.checkout.map(segmentLabel)], [true, route], `${at}: Weg im Spielzustand`);
+        app.press('Checkout-Hilfe');
+        eq([isOn(app), snapshot(app), store.getMatch() === match], ['true', before, true], `${at}: wieder an`);
+        app.press('Schließen');
+        app.pass();
+      };
+      game.tap('T20 T20 S11');
+      check('drei Darts', '170', ['T20', 'T20', 'Bullseye']);
+      game.tap('T20');
+      check('zwei Darts', '110', ['T20', 'Bullseye']);
+      game.tap('T20');
+      check('ein Dart', '50', ['Bullseye']);
+      game.undo();
+      game.tap('S20');
+      check('kein Weg', '90', []);
+      toggle(app);
+      game.tap('S20'); // Rest 70, neue Aufnahme bei ausgeschalteter Hilfe
+      eq([game.rests()[0], game.checkoutShown(), app.text('.checkout')], ['70', false, ''], 'bleibt aus');
+      toggle(app);
+      eq(game.route(), suggestRoute(70, []).map(segmentLabel), 'wieder an: aktueller Weg');
+    }),
+  );
+
+  test('Bleibt aus über Leg, „Nochmal“, Neustart, neues Spiel und Seitenwechsel; Menü und Einstellungen stimmen überein; nach dem Neuladen an', async () => {
+    const storage = (app) => [app.win.localStorage.length, app.win.sessionStorage.length, app.doc.cookie];
+    await withApp({ hash: '#/spielen' }, async (app) => {
+      const before = storage(app);
+      const inSettings = async () => {
+        await app.go('#/einstellungen');
+        return isOn(app);
+      };
+      const inMenu = () => {
+        app.press('Menü');
+        const value = isOn(app);
+        app.press('Schließen');
+        app.pass();
+        return value;
+      };
+      const off = (at) => {
+        const game = gameOf(app);
+        game.tap('T20 T20 T20 T20 T20 T20'); // beide Rest 121
+        eq([game.rests(), game.checkoutShown(), inMenu()], [['121', '121'], false, 'false'], at);
+        game.undo(6);
+      };
+      eq(await inSettings(), 'true', 'Einstellungen zu Beginn');
+      const options = { start: 301, format: fixedLegs(2) };
+      let store = await startGame(app, options);
+      toggle(app);
+      off('Leg 1');
+      winLeg(app, store, 0);
+      pressResult(app, 'Nächstes Leg');
+      off('Leg 2');
+      winLeg(app, store, 1); // Rückgängig in off() hat Leg 2 offen gelassen
+      eq(store.getView().phase, 'matchFinished', 'Matchende');
+      pressResult(app, 'Nochmal');
+      off('Nochmal');
+      gameOf(app).tap('S1');
+      askRestart(app);
+      app.press('Neu starten');
+      app.pass();
+      off('Neustart');
+      eq(await inSettings(), 'false', 'Einstellungen');
+      store = await startGame(app, options);
+      off('neues Spiel');
+      await app.go('#/einstellungen');
+      app.click('[role="switch"]');
+      eq(isOn(app), 'true', 'in den Einstellungen eingeschaltet');
+      await app.go('#/spiel');
+      eq(inMenu(), 'true', 'Menü danach');
+      await app.go('#/einstellungen');
+      app.click('[role="switch"]');
+      eq([isOn(app), storage(app)], ['false', before], 'aus, nichts dauerhaft gespeichert');
+    });
+    await withApp({ hash: '#/einstellungen' }, (app) => eq(isOn(app), 'true', 'nach dem Neuladen'));
+  });
+
+  test('30 Zufallsspiele mit ständig umgeschalteter Hilfe: Spielstand gleich dem Kern, der Weg erscheint genau bei eingeschalteter Hilfe', () =>
+    withApp({ hash: '#/spielen' }, async (app) => {
+      let [hidden, shown] = [0, 0];
+      for (let seed = 1; seed <= 30; seed++) {
+        const rnd = random(7000 + seed);
+        const store = await startGame(app, { start: 301, players: seed % 3 ? 2 : 1 });
+        const game = gameOf(app);
+        app.press('Menü');
+        let on = isOn(app) === 'true';
+        app.press('Schließen');
+        app.pass();
+        for (let step = 0; step < 300 && store.getView().phase === 'playing'; step++) {
+          if (rnd() < 0.2) {
+            toggle(app);
+            on = !on;
+          }
+          const core = replay(store.getMatch());
+          const turn = core.currentTurn;
+          const route = suggestRoute(turn?.restBefore ?? core.rests[core.activePlayerId], turn?.darts.map((d) => d.segmentKey) ?? []);
+          eq(store.getView().checkout, route, 'Weg im Spielzustand');
+          eq(game.route(), on ? route.map(segmentLabel) : [], `Spiel ${seed}, Schritt ${step}`);
+          eq(game.rests(), store.getMatch().session.players.map((p) => String(core.rests[p.playerId])), 'Rest');
+          if (route.length) on ? shown++ : hidden++;
+          game.tap(randomDart(core, rnd, ALL_SEGMENTS));
+        }
+        await app.go('#/spielen');
+      }
+      ok(hidden > 30 && shown > 30, `zu wenige Fälle: ${hidden}, ${shown}`);
     }));
 });
 

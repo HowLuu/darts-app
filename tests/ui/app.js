@@ -118,6 +118,13 @@ export function pressResult(app, label) {
   app.pass();
 }
 
+/** Öffnet über das Menü die Abfrage „Spiel neu starten?“ und wartet den Schutz vor Doppeltipps ab. */
+export function askRestart(app) {
+  app.press('Menü');
+  app.press('Neues Spiel starten');
+  app.pass();
+}
+
 /** Bedienung und Anzeige des Spielbildschirms. */
 export function gameOf(app) {
   const card = (i) => `.pcard[data-player="${i}"]`;

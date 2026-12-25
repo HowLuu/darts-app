@@ -1,3 +1,44 @@
+# Testbericht Phase 3, Schritt 6 (Menü und Checkout-Hilfe, Version weiterhin 0.4.0)
+
+Stand: 2026-12-25. Getestet am Windows-PC. **Kein Test auf iPhone oder iPad, keiner in Safari oder WebKit.**
+
+| Test | Umgebung | Ergebnis |
+|---|---|---|
+| Testseite: 99 Spiellogik und Aufbau (1 neu), 39 Spielzustand (2 neu), 82 Oberfläche (9 neu), 37 bestehende Prüfungen | Google Chrome 158, unsichtbar gestartet | 257 bestanden, 0 fehlgeschlagen |
+| Dieselbe Testseite mit breiter Schrift (Verdana) | Google Chrome 158, Wegwerfkopie | 257 bestanden, 0 fehlgeschlagen |
+| `run-core.mjs` / `run-logic.mjs` / `run-static.mjs` | Node | 138 / 37 / 172 bestanden, 0 fehlgeschlagen |
+| `run-browser.mjs` mit nachgebildeter Playwright-Bedienung | Google Chrome 158, Wegwerfkopie | 418 bestanden, 0 fehlgeschlagen |
+| Gegenprobe: 14 absichtliche Fehler in Menü, Abfrage, Schalter und Doppeltipp-Schutz | Google Chrome 158, Wegwerfkopie | alle 14 erkannt |
+| Offline-Speicher, Menü, Schalter, Neustart und ganzes Match bei gestopptem Server | Google Chrome 158 | 51 von 51 Dateien gespeichert, Match bis „Fertig“ gespielt |
+
+**Menü:** Öffnen und Schließen (Schließen, erneut „Menü“, Escape) lassen Spielstand, Anzeige und Meldung gleich: vor dem ersten Dart, in der
+Aufnahme, nach Bust, am Leg- und Matchende und im Solo. „Aufnahmen korrigieren“ ist gesperrt und wirkungslos, die Funktion folgt in Schritt 7.
+
+**Sicherheitsabfrage bei „Neues Spiel starten“:** Ohne Dart startet das Spiel direkt neu, auch wenn alle Darts zurückgenommen sind. Ab einem Dart
+kommt die Abfrage immer: nach einem Miss, am Leg-Ende, zu Beginn von Leg 2 und am Matchende. Abbrechen ändert nichts. Der Neustart behält
+Einstellungen und ersten Spieler und lost nicht neu aus. „Nochmal“ und die Abfrage bei „Spiel starten“ sind unverändert.
+
+**Checkout-Hilfe:** Aus und an wirkt sofort, mit drei, zwei und einem Dart und ohne möglichen Weg. In 30 Zufallsspielen mit ständigem Umschalten
+stimmen Spielstand und berechneter Weg immer mit dem Kern überein. Menü und Einstellungen zeigen denselben Wert, nach dem Neuladen ist die Hilfe an.
+
+**Doppeltipp-Schutz:** Nach dem Öffnen und Schließen von Menü und Abfrage zählt eine halbe Sekunde lang keine Taste, auch nicht Rückgängig.
+
+**Layout:** Menü und Abfrage in 11 Größen (320 x 568 bis 1440 x 900) und allen vier Erscheinungsbildern, im Spiel und am Leg- und Matchende,
+gemessen ohne Safe Areas. Beim Ausschalten der Checkout-Hilfe verschiebt sich nichts.
+
+Nicht durchgeführt: `tests/run-browser.mjs` mit echtem Playwright in Chromium und WebKit (läuft bei GitHub nach dem Push), Update einer installierten App.
+
+## Offen: Netzwerkabbruch in WebKit (ungeklärt, nicht behoben)
+
+Im [GitHub-Lauf](https://github.com/HowLuu/darts-app/actions/runs/51776668915) zu `1adf716` ist in WebKit eine Prüfung gescheitert („keine fehlgeschlagenen
+Anfragen“): Vier Anfragen nach App-Dateien wurden mit „Load request cancelled“ abgebrochen. Chromium war fehlerfrei. Im
+[nächsten Lauf](https://github.com/HowLuu/darts-app/actions/runs/51780480748) zu `fba71d3` gab es in WebKit keine fehlgeschlagene Anfrage. Am App-Code war
+dazwischen nichts geändert, nur die Diagnose im Test kam dazu. Der Abbruch tritt also nicht in jedem Lauf auf.
+
+Die Ursache ist **ungeklärt, der Fehler gilt nicht als behoben**. Die Diagnose in `tests/run-browser.mjs` bleibt erhalten, ebenso die strenge Prüfung.
+Tritt der Abbruch wieder auf, wird der Lauf rot und das Protokoll zeigt zusätzliche Angaben zur Auswertung.
+
+---
 # Testbericht Phase 3, Schritt 5 (Leg- und Matchende, Version weiterhin 0.4.0)
 
 ## Nachtrag, 2026-12-25: Eingabesperre nach Rückgängig

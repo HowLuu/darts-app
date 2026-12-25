@@ -1,11 +1,12 @@
 import { APP } from '../../config.js';
 import { applyUpdate, checkForUpdate, getPwaState, isStandalone, subscribePwa } from '../../pwa/register.js';
+import { getCheckoutHelp, setCheckoutHelp, subscribeCheckoutHelp } from '../../state/checkout-help.js';
 import { getQuickPicks, subscribeQuickPicks } from '../../state/quickpicks.js';
 import { getTheme } from '../../state/theme.js';
 import { T } from '../../texts/de.js';
 import { h } from '../dom.js';
 import { segmentLabel } from '../segments.js';
-import { badge, list, pageHeader, section, sectionFoot } from '../components.js';
+import { badge, list, pageHeader, section, sectionFoot, switchRow } from '../components.js';
 
 export const title = T.einstellungen.title;
 
@@ -32,7 +33,9 @@ export function render(ctx) {
   const page = h('div', { class: 'page' }, pageHeader(t.title));
 
   // --- Spiel ---
-  const gameList = list([{ key: 'quickpicks', label: t.quickPicks, hint: quickPickSummary(), href: '#/schnellwahl' }]);
+  const helpRow = switchRow({ label: t.checkoutHelp, hint: t.checkoutHelpHint, value: getCheckoutHelp(), onChange: setCheckoutHelp });
+  ctx.onCleanup(subscribeCheckoutHelp(helpRow.setValue));
+  const gameList = list([{ key: 'quickpicks', label: t.quickPicks, hint: quickPickSummary(), href: '#/schnellwahl' }, { element: helpRow }]);
   ctx.onCleanup(
     subscribeQuickPicks(() => {
       gameList.querySelector('[data-hint="quickpicks"]').textContent = quickPickSummary();

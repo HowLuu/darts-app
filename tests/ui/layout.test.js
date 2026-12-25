@@ -1,6 +1,6 @@
 /* Oberfläche: Spielbildschirm und Seiten in festen Größen (ohne Safe Areas). */
 import { eq, ok, suite, test } from '../core/harness.js';
-import { gameOf, pressResult, startGame, storeOf, winLeg, withApp } from './app.js';
+import { askRestart, gameOf, pressResult, startGame, storeOf, winLeg, withApp } from './app.js';
 
 // [Name, Breite, Höhe, kleinste Tastenhöhe]
 const GAME_SIZES = [
@@ -45,7 +45,7 @@ function checkGame(app, minKey, state) {
     for (const el of app.all('.game .key')) ok(el.scrollWidth <= el.clientWidth + 1, `${state}: Taste „${el.textContent}“ läuft über`);
     for (const el of app.all('.turn__slot, .turn__sum')) ok(el.scrollHeight <= el.clientHeight + 1, `${state}: „${el.textContent}“ unten abgeschnitten`);
   }
-  // Kopfzeile: Beenden, Titel und Neu stehen nebeneinander, jeder Text ganz sichtbar
+  // Kopfzeile: Beenden, Titel und Menü stehen nebeneinander, jeder Text ganz sichtbar
   const parts = app.all('.game__bar > *');
   parts.forEach((el, i) => {
     ok(el.scrollWidth <= el.clientWidth + 1, `${state}: „${el.textContent}“ abgeschnitten`);
@@ -74,6 +74,45 @@ function checkAsk(app, state) {
     ok(el.scrollWidth <= el.clientWidth + 1, `${state}: „${el.textContent}“ abgeschnitten`);
     if (el.matches('.btn')) ok(r.height >= 44, `${state}: Taste nur ${r.height.toFixed(1)} px hoch`);
   }
+}
+
+/** Menü: liegt ganz im Tastenfeld, drei Zeilen und "Schließen" vollständig, groß genug und ohne Überlappung. */
+function checkMenu(app, state) {
+  const box = (el) => el.getBoundingClientRect();
+  const pad = box(app.one('.pad'));
+  const items = app.all('.pad__menu button');
+  eq(items.length, 4, `${state}: drei Punkte und Schließen`);
+  items.forEach((el, i) => {
+    const r = box(el);
+    ok(r.top >= pad.top - 0.5 && r.bottom <= pad.bottom + 0.5 && r.left >= pad.left && r.right <= pad.right + 0.5, `${state}: „${el.textContent}“ ragt heraus`);
+    ok(r.height >= 44 && r.height < 72, `${state}: „${el.textContent}“ ${r.height.toFixed(1)} px hoch`);
+    ok(el.scrollWidth <= el.clientWidth + 1, `${state}: „${el.textContent}“ abgeschnitten`);
+    if (i > 0) ok(box(items[i - 1]).bottom <= r.top + 0.5, `${state}: „${el.textContent}“ überlappt`);
+    const parts = [...el.children].map(box);
+    parts.forEach((p, k) => k > 0 && ok(parts[k - 1].right <= p.left + 0.5, `${state}: Text überlappt in „${el.textContent}“`));
+  });
+  // Deutlich sichtbarer Schalter in beiden Stellungen
+  const color = () => app.win.getComputedStyle(app.one('.pad__menu .switch')).backgroundColor;
+  const column = () => ['.game__bar', '.game__players', '.checkout', '.turn', '.game__status', '.pad', '.key--undo'].map((s) => { const r = box(app.one(s)); return [r.top, r.left, r.width, r.height].map((n) => n.toFixed(1)).join(); });
+  const [on, placeOn] = [color(), column()];
+  app.press('Checkout-Hilfe');
+  eq(column(), placeOn, `${state}: Ausschalten verschiebt etwas`);
+  ok(color() !== on, `${state}: Schalterstellung nicht zu sehen`);
+  app.press('Checkout-Hilfe');
+}
+
+/** Öffnet nacheinander Menü und Sicherheitsabfrage und prüft beide. */
+function checkPanels(app, minKey, state) {
+  app.press('Menü');
+  checkGame(app, minKey, `${state}, Menü`);
+  checkMenu(app, state);
+  app.press('Schließen');
+  app.pass();
+  askRestart(app);
+  checkGame(app, minKey, `${state}, Sicherheitsabfrage`);
+  checkAsk(app, state);
+  app.press('Abbrechen');
+  app.pass();
 }
 
 /** Ergebnis am Leg- und Matchende: liegt ganz zwischen Oberkante des Tastenfelds und den Tasten, alles lesbar und groß genug. */
@@ -124,6 +163,7 @@ function longest(view, format) {
   view.turn = { darts: ['BULLSEYE', 'BULLSEYE'], points: 100 };
   view.checkout = ['BULLSEYE'];
   view.checkoutInRange = true;
+  view.hasDarts = true;
   for (const p of view.players) Object.assign(p, { legsWon: 10, darts: 1234, average: 100.5, lastTurn: { darts: ['T20', 'T20', 'T20'], points: 180, bust: false, checkout: false } });
   return view;
 }
@@ -147,10 +187,7 @@ suite('Oberfläche: Layout', () => {
             app.doc.documentElement.dataset.theme = theme; // nur im Rahmen
             const state = `längste Werte, ${format.type}, ${theme}`;
             checkGame(app, minKey, state);
-            app.press('Neu');
-            checkGame(app, minKey, `${state}, Sicherheitsabfrage`);
-            checkAsk(app, state);
-            app.press('Abbrechen');
+            checkPanels(app, minKey, state);
           }
           store.getView = real;
           await app.go('#/spielen');
@@ -171,10 +208,7 @@ suite('Oberfläche: Layout', () => {
             const at = `${state}, ${theme}`;
             checkGame(app, minKey, at);
             checkResult(app, at, buttons);
-            app.press('Neu');
-            checkGame(app, minKey, `${at}, Sicherheitsabfrage`);
-            checkAsk(app, at);
-            app.press('Abbrechen');
+            checkPanels(app, minKey, at);
           }
           await app.go('#/spielen');
         }

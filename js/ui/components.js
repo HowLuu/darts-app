@@ -93,10 +93,30 @@ export function segmented({ label, options, value, onChange, wrap = false }) {
   return el;
 }
 
-/** Gruppierte Liste: [{ label, hint, value, valueClass, key, href, onClick, badge }] */
+/**
+ * Listenzeile mit Schalter (iOS). Einsetzen mit list([{ element: switchRow(...) }]).
+ * @returns {HTMLElement & {setValue: (on: boolean) => void}}
+ */
+export function switchRow({ label, hint, value, onChange }) {
+  const el = h(
+    'button',
+    { class: 'list__row list__row--button', type: 'button', role: 'switch', 'aria-label': label, onClick: () => onChange(el.getAttribute('aria-checked') !== 'true') },
+    h('span', { class: 'list__main' }, h('span', { class: 'list__label' }, label), hint ? h('span', { class: 'list__hint' }, hint) : null),
+    h('span', { class: 'switch' }),
+  );
+  el.setValue = (on) => el.setAttribute('aria-checked', String(on));
+  el.setValue(value);
+  return el;
+}
+
+/** Gruppierte Liste: [{ label, hint, value, valueClass, key, href, onClick, badge }] oder fertige Zeilen [{ element }] */
 export function list(rows) {
   const ul = h('ul', { class: 'list' });
   for (const row of rows) {
+    if (row.element) {
+      ul.append(h('li', null, row.element));
+      continue;
+    }
     const content = [
       h('span', { class: 'list__main' }, h('span', { class: 'list__label' }, row.label), row.hint ? h('span', { class: 'list__hint', 'data-hint': row.key ?? null }, row.hint) : null),
       row.badge ?? null,

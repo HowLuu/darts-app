@@ -840,16 +840,67 @@ try {
       eq(await rests(), ['0', '501'], 'Rest');
       eq(await lastOf(0), { darts: ['S20', 'D20'], sum: '60' }, 'nur zwei Darts');
     });
-    await check('"Neu" fragt nach: Abbrechen ändert nichts, "Neu starten" beginnt neu', async () => {
-      await page.getByRole('button', { name: 'Neu', exact: true }).click();
+    const PANEL = 600; // Sperre gegen Doppeltipp nach Menü und Abfrage abwarten
+    const press = (name) => page.getByRole('button', { name, exact: true }).click();
+    const help = () => page.getByRole('switch', { name: 'Checkout-Hilfe' });
+    await check('Menü: drei Punkte an Stelle des Tastenfelds, Korrektur gesperrt, Schließen ändert nichts', async () => {
+      const before = await page.locator('.game').innerText();
+      await press('Menü');
+      eq((await page.locator('.pad__menu .list__label').allInnerTexts()), ['Checkout-Hilfe', 'Aufnahmen korrigieren', 'Neues Spiel starten'], 'Punkte');
+      eq(await page.locator('.pad__menu .list__hint').allInnerTexts(), ['folgt in Schritt 7'], 'Hinweis');
+      eq(await page.locator('.pad__menu .list__row').nth(1).isDisabled(), true, 'Korrektur gesperrt');
+      eq(await page.locator('.key--num').first().isVisible(), false, 'Tasten verdeckt');
+      await page.waitForTimeout(PANEL);
+      await page.keyboard.press('Escape');
+      eq([await page.locator('.pad__menu').count(), await page.locator('.game').innerText()], [0, before], 'nach dem Schließen');
+      await page.waitForTimeout(PANEL);
+    });
+    await check('"Neues Spiel starten" fragt nach: Abbrechen ändert nichts, "Neu starten" beginnt neu', async () => {
+      await press('Menü');
+      await press('Neues Spiel starten');
       eq(await rests(), ['0', '501'], 'Rest während der Abfrage');
       await page.getByRole('button', { name: 'Abbrechen' }).click();
       eq([await rests(), await page.locator('.pad__ask').count()], [['0', '501'], 0], 'nach Abbrechen');
-      await page.getByRole('button', { name: 'Neu', exact: true }).click();
-      await page.getByRole('button', { name: 'Neu starten' }).click();
+      await page.waitForTimeout(PANEL);
+      await press('Menü');
+      await press('Neues Spiel starten');
+      await page.waitForTimeout(PANEL);
+      await press('Neu starten');
       eq(await rests(), ['501', '501'], 'Rest');
       eq(await page.locator('.game__title').innerText(), '501 · Best of 3', 'Einstellungen');
       eq(await page.locator('.dchip').count(), 0, 'keine letzte Aufnahme');
+      await page.waitForTimeout(PANEL);
+    });
+    await check('"Neues Spiel starten" vor dem ersten Dart: ohne Abfrage; mit einem Dart fragt es wieder', async () => {
+      await press('Menü');
+      await press('Neues Spiel starten');
+      eq([await page.locator('.pad__ask, .pad__menu').count(), await rests()], [0, ['501', '501']], 'ohne Dart');
+      await page.waitForTimeout(PANEL);
+      await tap('S20');
+      await press('Menü');
+      await press('Neues Spiel starten');
+      eq(await page.locator('.pad__ask-title').innerText(), 'Spiel neu starten?', 'mit Dart');
+      await press('Abbrechen');
+      await page.waitForTimeout(PANEL);
+      eq(await rests(), ['481', '501'], 'nach Abbrechen');
+      await undo();
+    });
+    await check('Checkout-Hilfe aus und an: wirkt sofort, Platz bleibt frei, gilt auch in den Einstellungen', async () => {
+      await tap('T20', 'T20', 'T20', 'MISS', 'MISS', 'MISS', 'T20', 'T20', 'T20', 'MISS', 'MISS', 'MISS'); // Rest 141
+      const place = async () => [await page.locator('.checkout').boundingBox(), await page.locator('.turn').boundingBox(), await page.locator('.pad').boundingBox()];
+      const before = await place();
+      await press('Menü');
+      eq(await help().getAttribute('aria-checked'), 'true', 'Vorgabe');
+      await help().click();
+      eq([await page.locator('.checkout--on').count(), await page.locator('.checkout').innerText()], [0, ''], 'aus');
+      eq(await place(), before, 'Platz');
+      await page.evaluate(() => (location.hash = '#/einstellungen'));
+      await page.waitForSelector('[data-hint="quickpicks"]');
+      eq(await help().getAttribute('aria-checked'), 'false', 'Einstellungen');
+      await help().click();
+      await page.evaluate(() => (location.hash = '#/spiel'));
+      await page.waitForSelector('.game .key--num');
+      eq(await page.locator('.checkout__step').allInnerTexts(), ['T17', 'T18', 'D18'], 'wieder an');
     });
     await check('"Beenden" führt zurück zu "Spielen", die Tab-Leiste ist wieder da', async () => {
       await page.getByRole('link', { name: 'Beenden' }).click();
@@ -869,7 +920,6 @@ try {
       const SWITCH = 600; // Sperre gegen Doppeltipp abwarten
       const title = () => page.locator('.result__title').innerText();
       const score = () => page.locator('.result__score').innerText();
-      const press = (name) => page.getByRole('button', { name, exact: true }).click();
       const winLeg = async (winner) => {
         const codes = 'T20 T20 T20 T20 T20 T20 T20 T19 D12'.split(' ');
         while (codes.length) await tap((await page.locator('.pcard--active').getAttribute('data-player')) === winner ? codes.shift() : 'MISS');
@@ -909,6 +959,14 @@ try {
       await page.getByRole('link', { name: /Spiel starten/ }).click();
       await page.waitForSelector('.game .key--num');
       eq(await page.locator('.start-ask').count(), 0, 'nach "Fertig" keine Abfrage');
+    });
+    await check('Checkout-Hilfe ist nach dem Neuladen wieder an', async () => {
+      await page.evaluate(() => (location.hash = '#/einstellungen'));
+      await help().click();
+      eq(await help().getAttribute('aria-checked'), 'false', 'ausgeschaltet');
+      await page.reload();
+      await page.waitForSelector('[data-hint="quickpicks"]');
+      eq(await help().getAttribute('aria-checked'), 'true', 'nach dem Neuladen');
     });
     await ctx.close();
   }
