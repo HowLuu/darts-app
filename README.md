@@ -4,7 +4,8 @@ Persönliche Darts-App (Dartszähler, Training, Statistik). Läuft im Browser, o
 **Stand: Version 0.4.0 – Phase 2 (Spiellogik).** Die App ist auf das iPhone ausgerichtet und hat vier Erscheinungsbilder.
 Die Spiellogik (Regeln, Best of, Feste Legs, Rückgängig, Korrektur, Checkout-Tabelle, Statistik) ist fertig und getestet. „Neues Spiel“
 und der Spielbildschirm benutzen sie (Phase 3, in Arbeit). Ganze Matches mit mehreren Legs sind spielbar, aber es wird noch nichts gespeichert:
-Beim Neuladen geht das laufende Spiel verloren. Konzept: Version 1.0 mit Ergänzung „Mobile First“.
+Beim Neuladen oder Schließen der App geht das Spiel verloren. Browser am PC fragen ab dem ersten Dart vorher nach, Safari auf iPhone und iPad
+kann das nicht. Konzept: Version 1.0 mit Ergänzung „Mobile First“.
 
 ## App starten
 
@@ -22,7 +23,7 @@ Wichtig: Über das WLAN gibt es **keinen Offline-Betrieb** (dafür braucht Safar
 
 ## So prüfst du Phase 2 (ca. 1 Minute, am PC)
 
-**Doppelklick auf `start-tests.bat`.** Der Browser öffnet eine Testseite, oben steht nach etwa 45 Sekunden „303 bestanden, 0 fehlgeschlagen“.
+**Doppelklick auf `start-tests.bat`.** Der Browser öffnet eine Testseite, oben steht nach ein bis zwei Minuten „323 bestanden, 0 fehlgeschlagen“.
 Das schwarze Fenster danach schließen.
 
 ## So prüfst du die Oberfläche aus Phase 1b (ca. 10 Minuten, am besten auf dem iPhone)
@@ -60,8 +61,12 @@ Spielbildschirm (ohne Tab-Leiste, nichts scrollt)
 - [ ] Menü › Checkout-Hilfe: Ausschalten blendet den Checkout-Weg sofort aus, nichts verschiebt sich. Derselbe Schalter steht in den Einstellungen.
       Nach dem Neuladen der App ist die Hilfe wieder an.
 - [ ] Menü › Neues Spiel starten: vor dem ersten Dart ohne Rückfrage, danach mit. „Abbrechen“ ändert nichts, „Neu starten“ beginnt mit denselben Einstellungen.
-- [ ] „Beenden“ und dann im Browser zurück: Das Spiel steht noch genau so da.
-- [ ] „Beenden“ und dann „Spiel starten“: Die App fragt nach. „Abbrechen“ behält das alte Spiel, „Ersetzen“ startet das neue.
+- [ ] „Verlassen“: Auf „Neues Spiel“ steht oben die Karte „Offenes Spiel“ mit Format, Leg, Legstand, Rest und Spieler am Zug.
+      „Zurück zum Spiel“ öffnet es genau so, wie es war, auch nach einem Besuch anderer Seiten.
+- [ ] Auch ein beendetes Match bleibt nach „Verlassen“ offen, Rückgängig geht weiter. Erst „Fertig“ oder ein neues Spiel schließt es.
+- [ ] „Verlassen“ und dann „Spiel starten“: Die App fragt nach. „Abbrechen“ behält das alte Spiel, „Ersetzen“ startet das neue.
+- [ ] Während des Spiels bleibt der Bildschirm an, am Matchende und nach „Verlassen“ geht er wie gewohnt aus. Als App vom Home-Bildschirm
+      braucht das iOS 18.4 oder neuer. Über das WLAN (http) geht es nicht, dafür braucht der Browser https.
 - [ ] iPhone quer: Anzeige links, Tasten rechts.
 
 Schnellwahl
@@ -76,11 +81,12 @@ Bitte melde mir alles, was unpraktisch, zu klein, abgeschnitten oder falsch bere
 ```
 index.html, version.js, manifest.webmanifest, service-worker.js, start.bat, start-iphone.bat, start-tests.bat
 css/        Design-System (variables, base, layout, components, pages)
-js/app.js   Einstieg: Navigation, Seitenwechsel, Update-Hinweis
+js/app.js   Einstieg: Navigation, Seitenwechsel, Update-Hinweis (nie während eines Spiels), Schutz des offenen Spiels
 js/config.js, js/texts/de.js     Einstellungen und alle deutschen Texte
 js/ui/      Bausteine (dom, icons, components, nav, router, segments, match-text), pages/ (9 Seiten)
             und game/: result.js (Ergebnis am Leg- und Matchende), menu.js (Menü im Spiel),
-            keypad.js (Eingabetasten), correction.js (Korrekturansicht), alle reine Anzeige
+            keypad.js (Eingabetasten), correction.js (Korrekturansicht), alle reine Anzeige;
+            reload-guard.js (Rückfrage des Browsers vor dem Neuladen), wake-lock.js (Bildschirm wach halten)
 js/theme-boot.js, js/state/theme.js   Erscheinungsbild (dauerhaft gespeichert)
 js/state/   quickpicks.js – Schnellwahl-Einstellung (bis Phase 4 nur im Arbeitsspeicher)
             checkout-help.js – Schalter der Checkout-Hilfe (ebenso)
@@ -115,6 +121,8 @@ und erstem Anwurf auf „Neues Spiel“.
 ## Updates der App
 
 Die App legt sich im Browser-Zwischenspeicher ab und erkennt neue Versionen selbst („Aktualisieren“).
+Während eines Spiels erscheint kein Hinweis und die App lädt nicht neu, auch wenn ein zweiter Tab aktualisiert. In den Einstellungen geht es trotzdem,
+dort fragt die App bei einem offenen Spiel vorher nach.
 Wer Dateien ändert, muss in `version.js` die Versionsnummer erhöhen.
 Hast du Version 0.1.0 schon im Browser geöffnet, erscheint beim nächsten Öffnen der Hinweis zum Aktualisieren.
 

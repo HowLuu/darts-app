@@ -309,6 +309,15 @@ body[data-route="spiel"] .app__main {
   padding-top: 0;
 }
 
+/* Kein Neuladen durch Ziehen nach unten, solange der Spielbildschirm offen ist */
+body[data-route="spiel"] {
+  overscroll-behavior: none;
+}
+
+html:has(body[data-route="spiel"]) {
+  overscroll-behavior: none;
+}
+
 /* ---------- Streifen gegen die iOS-Unschärfe am oberen Rand (seit 0.3.1, Versuch) ----------
  * iOS legt bei Apps vom Home-Bildschirm eine Unschärfe über den oberen Rand. Ein fest stehendes Element über
  * die ganze Breite mit angegebener Hintergrundfarbe soll das verhindern (mehr als 10 px hoch, daher 11 px).

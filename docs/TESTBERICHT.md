@@ -1,3 +1,65 @@
+# Testbericht Phase 3, Schritt 8 (Spielschutz und Bildschirm wach halten, Version weiterhin 0.4.0)
+
+Stand: 2026-12-25. Getestet am Windows-PC. **Kein Test auf iPhone oder iPad, keiner in Safari oder WebKit.**
+
+| Test | Umgebung | Ergebnis |
+|---|---|---|
+| Testseite: 102 Spiellogik und Aufbau (1 neu), 62 Spielzustand (1 neu), 122 Oberfläche (18 neu), 37 bestehende Prüfungen | Google Chrome 158, unsichtbar gestartet | 323 bestanden, 0 fehlgeschlagen |
+| Dieselbe Testseite mit breiter Schrift (Verdana) | Google Chrome 158, Wegwerfkopie | 323 bestanden, 0 fehlgeschlagen |
+| `run-core.mjs` / `run-logic.mjs` / `run-static.mjs` | Node | 164 / 37 / 172 bestanden, 0 fehlgeschlagen |
+| `run-browser.mjs` mit nachgebildeter Playwright-Bedienung (5 Prüfungen neu) | Google Chrome 158, Wegwerfkopie | 491 bestanden, 0 fehlgeschlagen |
+| Gegenprobe: 27 absichtliche Fehler in Rückkehr, Rückfrage, Update, Wake Lock und Layout | Google Chrome 158, Wegwerfkopie | 26 erkannt, einer ohne Wirkung (siehe unten) |
+| Offline-Speicher, Verlassen, Rückkehr, Korrektur und ganzes Match bei gestopptem Server | Google Chrome 158 | 56 von 56 Dateien gespeichert, Match bis „Fertig“ gespielt |
+
+**Verlassen und Zurückkehren:** Elf Lagen, jede über alle fünf Hauptseiten: ohne Dart, in der Aufnahme, nach Bust, am Leg-Ende, im zweiten Leg, nach
+dem Matchende, Solo, nach Menü und Checkout-Schalter, nach Rückgängig, nach übernommener Korrektur. Spielstand und Anzeige sind danach
+gleich. Nur die Meldungszeile nennt bei der Rückkehr den Spieler am Zug. Ein offener Korrekturentwurf ist verworfen, das Spiel unverändert.
+
+**Beendetes Match:** Es bleibt nach „Verlassen“ offen, Rückgängig geht weiter. „Fertig“ oder ein neues Spiel schließt es.
+
+**Rückfrage des Browsers:** Sie kommt genau vom ersten Dart bis zum Matchende, nicht nach Rückgängig des einzigen Darts. In Chrome mit echtem
+Neuladen geprüft: „Bleiben“ behält das Spiel, „Neu laden“ führt zu einem leeren „Neues Spiel“.
+
+**Aktualisierung, in Chrome mit echtem Service Worker und zwei Tabs:** Im Spiel kommt kein Hinweis. Aktualisiert ein zweiter Tab, bleibt das Spiel stehen und
+alle Seiten zeigen weiter die alte Version. Am Matchende erscheint der Hinweis, nach „Fertig“ lädt die neue Version. „Jetzt aktualisieren“ in den
+Einstellungen fragt bei offenem Spiel nach. Ohne Spiel ist der Ablauf unverändert.
+
+**Wake Lock, mit nachgebildeter Schnittstelle:** Spielbeginn, Menü, Korrektur, Leg-Ende, Matchende, „Nochmal“, Rückgängig nach dem Matchende, Verlassen und
+Rückkehr, App-Wechsel, Freigabe durch das System, Ablehnung, späte Antwort und fehlende Schnittstelle. Es gibt nie zwei Sperren zugleich. Nach einer
+Ablehnung folgt der nächste Versuch erst mit dem nächsten Dart oder der nächsten Rückkehr. Im echten Chrome wurde die Sperre im Spiel gewährt und beim
+Verlassen und am Matchende freigegeben. Ob der Bildschirm eines Geräts wirklich an bleibt, ist nicht geprüft.
+
+**Gegenprobe:** Beim nicht erkannten Fehler fehlte die Abfrage, ob es die Schnittstelle gibt. Das bleibt ohne Folgen, weil der Aufruf zusätzlich abgesichert ist.
+
+**Layout:** Karte „Offenes Spiel“, Abfrage in den Einstellungen und Kopfzeile mit „Verlassen“ in 11 Größen (320 x 568 bis 1440 x 900) und allen vier
+Erscheinungsbildern, gemessen ohne Safe Areas. Beim iPhone quer verdeckte die Starttaste zuerst „Zurück zum Spiel“. Dort steht die Taste jetzt oben rechts.
+
+**Geänderte bestehende Tests:** Nur die Beschriftung „Verlassen“ statt „Beenden“. In `tests/run-browser.mjs` rollt eine Prüfung zusätzlich zum ersten
+Anwurf, weil er mit der Karte tiefer steht.
+
+Bekannt:
+- Safari auf iPhone und iPad zeigt keine Rückfrage beim Neuladen oder Schließen. Dort warnt nur die Karte.
+- Beendet das System die App im Hintergrund, ist das Spiel verloren. Das ändert erst die Speicherung in Phase 4.
+- Wake Lock braucht https. In der App vom Home-Bildschirm geht er ab iOS 18.4.
+- Die Seiten werden geladen, sobald der Tab die neue Version bemerkt. Ist er dabei vom Browser eingefroren, kann eine noch nie geöffnete Seite
+  aus der neuen Version kommen. Dieser Fall ist nicht geprüft.
+- Das Ziehen nach unten ist auf dem Spielbildschirm per CSS abgeschaltet, auf einem Gerät aber nicht geprüft.
+
+Nicht durchgeführt: `tests/run-browser.mjs` mit echtem Playwright in Chromium und WebKit (läuft bei GitHub nach dem Push), Update einer installierten App.
+
+## Offen: Netzwerkabbruch in WebKit (ungeklärt, nicht behoben)
+
+Im [GitHub-Lauf](https://github.com/HowLuu/darts-app/actions/runs/51776668915) zu `1adf716` ist in WebKit eine Prüfung gescheitert („keine fehlgeschlagenen
+Anfragen“): Vier Anfragen nach App-Dateien wurden mit „Load request cancelled“ abgebrochen. Chromium war fehlerfrei. Im
+[nächsten Lauf](https://github.com/HowLuu/darts-app/actions/runs/51780480748) zu `fba71d3` gab es in WebKit keine fehlgeschlagene Anfrage. Am App-Code war
+dazwischen nichts geändert, nur die Diagnose im Test kam dazu. Der Abbruch tritt also nicht in jedem Lauf auf.
+
+Die Ursache ist **ungeklärt, der Fehler gilt nicht als behoben**. Die Diagnose in `tests/run-browser.mjs` bleibt erhalten, ebenso die strenge Prüfung.
+Tritt der Abbruch wieder auf, wird der Lauf rot und das Protokoll zeigt zusätzliche Angaben zur Auswertung.
+
+Schritt 8 ändert, wann die App im Spiel neu lädt. Das betrifft eine der vermuteten Ursachen, ist aber keine gezielte Korrektur. Ein grüner Lauf beweist nichts.
+
+---
 # Testbericht Phase 3, Schritt 7 (Aufnahmen korrigieren, Version weiterhin 0.4.0)
 
 Stand: 2026-12-25. Getestet am Windows-PC. **Kein Test auf iPhone oder iPad, keiner in Safari oder WebKit.**
@@ -47,16 +109,6 @@ Bekannt:
   abgeschnitten. Die neue Layoutprüfung lässt diese 2 px zu.
 
 Nicht durchgeführt: `tests/run-browser.mjs` mit echtem Playwright in Chromium und WebKit (läuft bei GitHub nach dem Push), Update einer installierten App.
-
-## Offen: Netzwerkabbruch in WebKit (ungeklärt, nicht behoben)
-
-Im [GitHub-Lauf](https://github.com/HowLuu/darts-app/actions/runs/51776668915) zu `1adf716` ist in WebKit eine Prüfung gescheitert („keine fehlgeschlagenen
-Anfragen“): Vier Anfragen nach App-Dateien wurden mit „Load request cancelled“ abgebrochen. Chromium war fehlerfrei. Im
-[nächsten Lauf](https://github.com/HowLuu/darts-app/actions/runs/51780480748) zu `fba71d3` gab es in WebKit keine fehlgeschlagene Anfrage. Am App-Code war
-dazwischen nichts geändert, nur die Diagnose im Test kam dazu. Der Abbruch tritt also nicht in jedem Lauf auf.
-
-Die Ursache ist **ungeklärt, der Fehler gilt nicht als behoben**. Die Diagnose in `tests/run-browser.mjs` bleibt erhalten, ebenso die strenge Prüfung.
-Tritt der Abbruch wieder auf, wird der Lauf rot und das Protokoll zeigt zusätzliche Angaben zur Auswertung.
 
 ---
 # Testbericht Phase 3, Schritt 6 (Menü und Checkout-Hilfe, Version weiterhin 0.4.0)

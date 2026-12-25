@@ -1,14 +1,19 @@
 import { APP } from '../../config.js';
 import { applyUpdate, checkForUpdate, getPwaState, isStandalone, subscribePwa } from '../../pwa/register.js';
 import { getCheckoutHelp, setCheckoutHelp, subscribeCheckoutHelp } from '../../state/checkout-help.js';
+import { matchStore } from '../../state/match.js';
 import { getQuickPicks, subscribeQuickPicks } from '../../state/quickpicks.js';
 import { getTheme } from '../../state/theme.js';
 import { T } from '../../texts/de.js';
 import { h } from '../dom.js';
 import { segmentLabel } from '../segments.js';
-import { badge, list, pageHeader, section, sectionFoot, switchRow } from '../components.js';
+import { badge, button, list, pageHeader, section, sectionFoot, switchRow } from '../components.js';
+import { guardReload } from '../reload-guard.js';
 
 export const title = T.einstellungen.title;
+
+/** So lange (ms) nimmt die Bestätigung nach dem Öffnen der Abfrage nichts an: Ein Doppeltipp verwirft kein Spiel. */
+const ASK_LOCK = 500;
 
 function offlineText(status) {
   const t = T.einstellungen;
@@ -82,6 +87,40 @@ export function render(ctx) {
 
   // --- Aktualisierung (Zeile wie ein iOS-Button) ---
   const updateBtn = h('button', { class: 'btn btn--ghost btn--block', type: 'button', style: 'justify-content: flex-start; background: var(--c-surface)' });
+
+  // Mit offenem Spiel fragt die Aktualisierung nach, denn sie lädt die App neu
+  let askedAt = 0;
+  const cancelBtn = button({
+    label: t.updateCancel,
+    variant: 'secondary',
+    onClick: () => {
+      askEl.replaceWith(updateBtn);
+      updateBtn.focus({ preventScroll: true });
+    },
+  });
+  const confirmBtn = button({
+    label: t.updateConfirm,
+    variant: 'primary',
+    onClick: () => {
+      if (performance.now() < askedAt + ASK_LOCK) return;
+      guardReload(false); // schon bestätigt, der Browser soll nicht noch einmal fragen
+      applyUpdate();
+    },
+  });
+  const askEl = h(
+    'div',
+    { class: 'start-ask', role: 'group', 'aria-label': t.updateAsk },
+    h('strong', { class: 'start-ask__title' }, t.updateAsk),
+    h('p', null, t.updateAskText),
+    h('div', { class: 'start-ask__actions' }, cancelBtn, confirmBtn),
+  );
+  function startUpdate() {
+    if (matchStore.getView() === null) return applyUpdate();
+    updateBtn.replaceWith(askEl);
+    askedAt = performance.now();
+    cancelBtn.focus({ preventScroll: true });
+  }
+
   const message = sectionFoot('');
   message.setAttribute('role', 'status');
   message.setAttribute('aria-live', 'polite');
@@ -89,7 +128,7 @@ export function render(ctx) {
     refreshDevice();
     message.textContent = updateText(pwa);
     updateBtn.textContent = pwa.updateAvailable ? t.updateApply : t.updateCheck;
-    updateBtn.onclick = pwa.updateAvailable ? applyUpdate : checkForUpdate;
+    updateBtn.onclick = pwa.updateAvailable ? startUpdate : checkForUpdate;
     updateBtn.disabled = !pwa.updateAvailable && (pwa.checking || pwa.status !== 'ready');
   }
   refreshUpdate();

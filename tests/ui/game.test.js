@@ -137,9 +137,9 @@ suite('Oberfläche: Spielbildschirm', () => {
   );
 
   test(
-    '„Beenden“ führt zur Seite Spielen, die Tab-Leiste ist wieder da',
+    '„Verlassen“ führt zur Seite Spielen, die Tab-Leiste ist wieder da',
     inGame({}, async (game, app) => {
-      await app.navigate('spielen', () => app.press('Beenden'));
+      await app.navigate('spielen', () => app.press('Verlassen'));
       eq([app.text('h1'), app.visible('#nav')], ['Neues Spiel', true], 'Seite');
     }),
   );
@@ -398,12 +398,12 @@ suite('Oberfläche: Leg- und Matchende', () => {
   );
 
   test(
-    '„Beenden“ lässt Leg- und Matchende bestehen: Die Rückkehr zeigt dasselbe Ergebnis, Rückgängig geht weiter',
+    '„Verlassen“ lässt Leg- und Matchende bestehen: Die Rückkehr zeigt dasselbe Ergebnis, Rückgängig geht weiter',
     inGame({ start: 301, format: fixedLegs(2) }, async (game, app, store) => {
       for (const last of [false, true]) {
         winLeg(app, store, last ? 1 : 0);
         const [match, screen] = [store.getMatch(), fullSnapshot(app)];
-        await app.navigate('spielen', () => app.press('Beenden'));
+        await app.navigate('spielen', () => app.press('Verlassen'));
         await app.go('#/spiel');
         ok(store.getMatch() === match, 'Match geändert');
         eq(fullSnapshot(app), screen, last ? 'Matchende' : 'Leg-Ende');
@@ -496,7 +496,7 @@ suite('Oberfläche: Leg- und Matchende', () => {
     }));
 });
 
-suite('Oberfläche: Neustart, „Beenden“ und Rückkehr', () => {
+suite('Oberfläche: Neustart, „Verlassen“ und Rückkehr', () => {
   test(
     '„Neues Spiel starten“ fragt nach. Abbrechen lässt Spiel und Anzeige vollständig unverändert',
     inGame({ start: 301 }, (game, app, store) => {
@@ -535,12 +535,12 @@ suite('Oberfläche: Neustart, „Beenden“ und Rückkehr', () => {
   );
 
   test(
-    '„Beenden“ löscht nichts und startet nichts; die Rückkehr zeigt genau denselben Stand',
+    '„Verlassen“ löscht nichts und startet nichts; die Rückkehr zeigt genau denselben Stand',
     inGame({}, async (game, app, store) => {
       game.tap('T20 T20 T20 S5');
       const [match, screen] = [store.getMatch(), snapshot(app)];
-      await app.navigate('spielen', () => app.press('Beenden'));
-      ok(store.getMatch() === match, 'nach Beenden');
+      await app.navigate('spielen', () => app.press('Verlassen'));
+      ok(store.getMatch() === match, 'nach Verlassen');
       await app.go('#/statistik');
       await app.go('#/spiel');
       ok(store.getMatch() === match, 'nach der Rückkehr');
@@ -615,7 +615,7 @@ suite('Oberfläche: Menü', () => {
       eq(row.disabled, true, 'gesperrt');
       row.click();
       ok(store.getMatch() === match && app.visible('.pad__menu'), 'hat etwas bewirkt');
-      await app.navigate('spielen', () => app.press('Beenden'));
+      await app.navigate('spielen', () => app.press('Verlassen'));
       await app.go('#/spiel');
       eq([app.all('.pad__menu').length, shownKeys(app)], [0, 31], 'nach der Rückkehr');
       ok(store.getMatch() === match, 'Spiel geändert');

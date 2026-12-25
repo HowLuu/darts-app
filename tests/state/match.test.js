@@ -5,7 +5,7 @@ import { ALL_SEGMENTS } from '../../js/core/segments.js';
 import { liveAverage } from '../../js/core/stats.js';
 import { replay } from '../../js/core/x01.js';
 import { buildMatchView } from '../../js/state/match-view.js';
-import { createMatchStore, PLAYER_IDS } from '../../js/state/match.js';
+import { createMatchStore, isRunning, PLAYER_IDS } from '../../js/state/match.js';
 import { bestOf, dartsTo, deepFreeze, eq, fixed, makeEnv, near, ok, random, randomDart, suite, test, throws } from '../core/harness.js';
 import * as Preview from './x01-preview.js';
 
@@ -105,6 +105,41 @@ suite('Spielzustand: Spiel starten und verlassen', () => {
     winLeg(done, P1);
     done.restart();
     eq([done.getView().phase, done.getView().hasDarts], ['playing', false], 'nach dem Matchende');
+  });
+  test('Meldung an Zuhörer: nach jeder angenommenen Änderung genau einmal mit dem neuen Stand, nie nach einer Ablehnung', () => {
+    const store = createMatchStore(makeEnv());
+    const seen = [];
+    const stop = store.subscribe((view) => {
+      eq(view, store.getView(), 'übergebener Stand');
+      seen.push(view && [view.phase, view.hasDarts, isRunning(view)]);
+    });
+    /** Führt action aus und liefert die Meldungen dazu. */
+    const told = (action) => {
+      seen.length = 0;
+      action();
+      return [...seen];
+    };
+    const options = { players: 2, startScore: 301, format: fixed(1) };
+    for (const action of ['undo', 'startNextLeg', 'restart', 'leave']) eq(told(() => store[action]()), [], `${action} ohne Spiel`);
+    eq(told(() => store.start(options)), [['playing', false, true]], 'Start');
+    eq(told(() => throws(() => store.start({ ...options, startScore: 302 }))), [], 'abgelehnter Start');
+    eq(told(() => store.undo()), [], 'nichts zurückzunehmen');
+    eq(told(() => store.throwDart('T20')), [['playing', true, true]], 'Dart');
+    eq(told(() => store.throwDart('T21')), [], 'unbekanntes Feld');
+    eq(told(() => store.leave()), [], 'Verlassen im Spiel');
+    const draft = store.startCorrection();
+    eq(told(() => draft.preview()), [], 'Entwurf');
+    eq(told(() => store.undo()), [['playing', false, true]], 'Rückgängig');
+    eq(told(() => store.applyCorrection(draft)), [], 'veralteter Entwurf');
+    eq(told(() => winLeg(store, P1)).at(-1), ['matchFinished', true, false], 'Matchende');
+    eq(told(() => store.undo()), [['playing', true, true]], 'Rückgängig nach dem Matchende');
+    hit(store, 'D20');
+    eq(told(() => store.restart()), [['playing', false, true]], 'Neustart');
+    winLeg(store, P1);
+    eq(told(() => store.leave()), [null], 'Fertig');
+    eq(isRunning(store.getView()), false, 'ohne Spiel läuft nichts');
+    stop();
+    eq(told(() => store.start(options)), [], 'nach der Abmeldung');
   });
   test('Zwei Spielzustände beeinflussen sich nicht', () => {
     const [one, two] = [newStore(), newStore()];

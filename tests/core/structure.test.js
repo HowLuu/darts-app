@@ -61,6 +61,18 @@ suite('Aufbau', () => {
     eq(importsOf(keypad).filter((spec) => /state|core/.test(spec)), ['../../state/quickpicks.js'], 'Tastenfeld');
     for (const source of [correction, keypad]) for (const rule of [/\b(170|180|301|501)\b/, /isDouble|parseSegment|suggestRoute/, /\.rest\s*[-+<>]/, /matchStore|getMatch|getView/]) ok(!rule.test(source), `Regel in der Anzeige: ${rule}`);
   });
+  test('Spielschutz: Rückfrage, Wake Lock und Update-Anbindung wissen nichts vom Spiel; niemand speichert den Spielstand', async () => {
+    for (const file of ['js/ui/reload-guard.js', 'js/ui/wake-lock.js', 'js/pwa/register.js']) {
+      const source = code(await readText(file));
+      eq(importsOf(source), [], file);
+      ok(!/matchStore|getView|hasDarts|phase/.test(source), `${file} kennt das Spiel`);
+    }
+    const app = code(await readText('js/app.js'));
+    for (const rule of [/getMatch|\.rest\b|legsWon|activePlayer|matchFinished/, /\b(301|501)\b/]) ok(!rule.test(app), `Regel in js/app.js: ${rule}`);
+    const page = code(await readText('js/ui/pages/spielen.js'));
+    for (const rule of [/getMatch|matchFinished|legWinnerId|bestOf\b.*[<>]/, /\.rest\s*[-+<>=]/, /legsWon\s*[-+*/<>=]/]) ok(!rule.test(page), `Regel auf der Seite Spielen: ${rule}`);
+    for (const file of ['js/state/match.js', 'js/state/match-view.js', 'js/app.js', 'js/ui/pages/spiel.js', 'js/ui/pages/spielen.js']) ok(!/localStorage|sessionStorage|indexedDB/.test(code(await readText(file))), `${file} speichert dauerhaft`);
+  });
   test('Der Spielzustand der Korrektur enthält keine eigene Wertung', async () => {
     const source = code(await readText('js/state/correction.js'));
     for (const rule of [/\b(170|180|301|501)\b/, /isDouble|parseSegment|judgeDart|evaluateTurn/, /\bpoints\s*[-+*]/]) ok(!rule.test(source), `Regel: ${rule}`);

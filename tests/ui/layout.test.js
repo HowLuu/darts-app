@@ -1,6 +1,6 @@
 /* Oberfläche: Spielbildschirm und Seiten in festen Größen (ohne Safe Areas). */
 import { eq, ok, suite, test } from '../core/harness.js';
-import { askRestart, fixOf, gameOf, pressResult, startGame, storeOf, winLeg, withApp } from './app.js';
+import { askRestart, fakeUpdates, fixOf, gameOf, pressResult, startGame, storeOf, winLeg, withApp } from './app.js';
 
 // [Name, Breite, Höhe, kleinste Tastenhöhe]
 const GAME_SIZES = [
@@ -45,7 +45,7 @@ function checkGame(app, minKey, state) {
     for (const el of app.all('.game .key')) ok(el.scrollWidth <= el.clientWidth + 1, `${state}: Taste „${el.textContent}“ läuft über`);
     for (const el of app.all('.turn__slot, .turn__sum')) ok(el.scrollHeight <= el.clientHeight + 1, `${state}: „${el.textContent}“ unten abgeschnitten`);
   }
-  // Kopfzeile: Beenden, Titel und Menü stehen nebeneinander, jeder Text ganz sichtbar
+  // Kopfzeile: Verlassen, Titel und Menü stehen nebeneinander, jeder Text ganz sichtbar
   const parts = app.all('.game__bar > *');
   parts.forEach((el, i) => {
     ok(el.scrollWidth <= el.clientWidth + 1, `${state}: „${el.textContent}“ abgeschnitten`);
@@ -334,6 +334,64 @@ suite('Oberfläche: Layout', () => {
           ok(lastControl.bottom <= items[0].getBoundingClientRect().top, `${at}: letzte Auswahl verdeckt`);
           ok(app.doc.documentElement.scrollWidth <= width, `${at}: seitlicher Überlauf`);
           app.press('Abbrechen');
+        }
+      });
+    }
+  });
+
+  test('Karte „Offenes Spiel“ und Abfrage in den Einstellungen: vollständig sichtbar, in allen Größen und Erscheinungsbildern', async () => {
+    /** Jedes Element lässt sich ganz in den sichtbaren Bereich rollen, nichts ist abgeschnitten oder überlappt. */
+    const check = (app, width, height, items, at) => {
+      const nav = app.one('#nav').getBoundingClientRect();
+      const bottom = nav.top > 0 ? nav.top : height;
+      /** Fläche des Inhalts: Überschriften sind so breit wie die Karte, ihr Text nicht. */
+      const textBox = (el) => {
+        const range = app.doc.createRange();
+        range.selectNodeContents(el);
+        return el.matches('.btn') ? el.getBoundingClientRect() : range.getBoundingClientRect();
+      };
+      items.forEach((el, i) => {
+        el.scrollIntoView({ block: 'center' });
+        const r = el.getBoundingClientRect();
+        ok(r.height > 0 && r.top >= 0 && r.bottom <= bottom + 0.5 && r.left >= 0 && r.right <= width, `${at}: „${el.textContent}“ ragt heraus`);
+        ok(el.scrollWidth <= el.clientWidth + 1 || app.win.getComputedStyle(el).display === 'inline', `${at}: „${el.textContent}“ abgeschnitten`);
+        if (el.matches('.btn')) ok(r.height >= 44, `${at}: Taste nur ${r.height.toFixed(1)} px hoch`);
+        // Tasten dürfen neben dem vorigen Element stehen, aber nie darüber
+        const own = textBox(el);
+        const over = (o) => !(o.bottom <= own.top + 0.5 || o.top >= own.bottom - 0.5 || o.right <= own.left + 0.5 || o.left >= own.right - 0.5);
+        if (i > 0) ok(!items.filter((o) => o !== el).some((o) => over(textBox(o))), `${at}: „${el.textContent}“ überlappt`);
+      });
+      ok(app.doc.documentElement.scrollWidth <= width, `${at}: seitlicher Überlauf`);
+    };
+    for (const [name, width, height] of GAME_SIZES) {
+      await withApp({ width, height, hash: '#/spielen' }, async (app) => {
+        await startGame(app, { format: { type: 'bestOf', legs: 7 } }); // längster Titel
+        const updates = await fakeUpdates(app);
+        updates.offer();
+        await app.go('#/spielen');
+        const themes = ['green', 'dark', 'blue', 'red'];
+        for (const theme of themes) {
+          app.doc.documentElement.dataset.theme = theme; // nur im Rahmen
+          const at = `${name}, ${theme}, Karte`;
+          const items = app.all('.page .card > .card__title, .page .card > .card__text, .open-game__player, .open-game__state, .page .card .btn');
+          eq(items.length, 7, `${at}: Titel, Format, zwei Spieler, Meldung, Hinweis, Taste`);
+          check(app, width, height, items, at);
+          for (const row of app.all('.open-game__player')) {
+            const cells = [...row.children].map((c) => c.getBoundingClientRect());
+            cells.forEach((c, i) => i > 0 && ok(cells[i - 1].right <= c.left + 0.5, `${at}: Werte überlappen in „${row.textContent}“`));
+            ok(row.getBoundingClientRect().height < 48, `${at}: Zeile umgebrochen`);
+          }
+          app.one('#main').scrollTop = 0;
+          const [button, start] = ['.page .card .btn', '.action-bar .btn'].map((s) => app.one(s).getBoundingClientRect());
+          ok(button.top >= 0 && button.bottom <= start.top, `${at}: Taste ohne Rollen verdeckt oder nicht ganz zu sehen`);
+        }
+        await app.go('#/einstellungen');
+        app.press('Jetzt aktualisieren');
+        for (const theme of themes) {
+          app.doc.documentElement.dataset.theme = theme;
+          const items = app.all('.start-ask__title, .start-ask p, .start-ask .btn');
+          eq(items.length, 4, 'Titel, Text, zwei Tasten');
+          check(app, width, height, items, `${name}, ${theme}, Aktualisieren`);
         }
       });
     }

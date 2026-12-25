@@ -62,6 +62,10 @@ export const T = {
     random: 'Zufall',
     startButton: 'Spiel starten',
     stageNote: 'Es wird noch nichts gespeichert. Beim Neuladen geht das Spiel verloren.',
+    openTitle: 'Offenes Spiel',
+    openRest: 'Rest',
+    openBack: 'Zurück zum Spiel',
+    openText: 'Beim Neuladen oder Schließen der App geht das Spiel verloren.',
     replaceAsk: 'Vorhandenes Spiel ersetzen?',
     replaceText: 'Dein bisheriges Spiel ist noch offen. Sein Spielstand geht verloren.',
     replaceCancel: 'Abbrechen',
@@ -70,7 +74,7 @@ export const T = {
 
   game: {
     title: 'Spielbildschirm',
-    quit: 'Beenden',
+    quit: 'Verlassen',
     menu: 'Menü',
     menuHelp: 'Checkout-Hilfe',
     menuCorrect: 'Aufnahmen korrigieren',
@@ -226,6 +230,10 @@ export const T = {
     updateNone: 'Du hast die neueste Version.',
     updateFound: 'Neue Version bereit.',
     updateApply: 'Jetzt aktualisieren',
+    updateAsk: 'Aktualisieren?',
+    updateAskText: 'Dein Spiel geht verloren.',
+    updateCancel: 'Abbrechen',
+    updateConfirm: 'Aktualisieren',
     soonTitle: 'Folgt in späteren Phasen',
     soon: [
       ['Spielerprofile', 'speicherung'],
@@ -285,6 +293,7 @@ export const T = {
   error: {
     title: 'Etwas ist schiefgelaufen',
     text: 'Die Seite konnte nicht geladen werden. Lade die App neu. Deine Daten sind davon nicht betroffen.',
+    textGame: 'Die Seite konnte nicht geladen werden. Dein Spiel ist noch offen. Beim Neuladen geht es verloren.',
     reload: 'Neu laden',
   },
 

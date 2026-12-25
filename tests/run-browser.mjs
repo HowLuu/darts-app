@@ -7,7 +7,7 @@
  *
  * WebKit von Playwright ist näher an Safari als Chrome, ersetzt aber kein iPhone. NICHT geprüft werden iOS-Safari,
  * Safe Areas (Notch), echte Touch-Bedienung und die Installation auf dem Home-Bildschirm.
- * Service Worker, Offline-Betrieb und Update-Ablauf laufen nur in Chromium (Abschnitte C und D).
+ * Service Worker, Offline-Betrieb, Update-Ablauf und die Rückfrage beim Neuladen laufen nur in Chromium (Abschnitte C, D und J).
  */
 import { spawn } from 'node:child_process';
 import { cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
@@ -614,6 +614,100 @@ try {
         eq(caches_, ['darts-shell-9.9.9'], 'Caches');
         eq(await page.evaluate(() => localStorage.getItem('darts-test-marker')), 'bleibt', 'lokale Daten');
       });
+
+      // ---------- Update während eines Spiels ----------
+      /** Liefert eine weitere Version aus: Versionsnummer und Titel der Startseite ändern sich. */
+      const deliver = async (version, hero) => {
+        await new Promise((r) => setTimeout(r, 1500));
+        for (const [file, from, to] of [['version.js', /version: '[^']+'/, `version: '${version}'`], ['js/texts/de.js', /heroTitle: '[^']+'/, `heroTitle: '${hero}'`]]) {
+          writeFileSync(join(tmp, file), readFileSync(join(tmp, file), 'utf8').replace(from, to));
+        }
+      };
+      const go = async (route, selector = '[data-page-title]') => {
+        await page.evaluate((hash) => (location.hash = hash), `#/${route}`);
+        await page.waitForFunction((r) => document.body.dataset.route === r, route);
+        await page.waitForSelector(selector);
+      };
+      let dialogs = 0; // Rückfragen des Browsers
+      page.on('dialog', (d) => {
+        dialogs++;
+        d.accept();
+      });
+      const startWithDart = async () => {
+        await go('spielen', '.action-bar');
+        await pressStart(page);
+        await page.waitForSelector('.game .key--num');
+        await page.locator('.key--num').nth(19).click(); // S20
+      };
+      const findUpdate = async () => {
+        await go('einstellungen');
+        await page.getByRole('button', { name: 'Nach Update suchen' }).click({ timeout: 3000 }).catch(() => {});
+        await page.getByRole('button', { name: 'Jetzt aktualisieren' }).waitFor({ timeout: 8000 });
+      };
+
+      await check('Update während eines Spiels: kein Hinweis, alle Seiten vorgeladen, Einstellungen fragen nach, Abbrechen behält das Spiel', async () => {
+        await startWithDart();
+        await page.evaluate(() => (window.sameDocument = true));
+        await deliver('9.9.10', 'ZWEITE VERSION');
+        await findUpdate();
+        eq(await page.locator('.toast').count(), 0, 'Hinweis im Spiel');
+        const pages = () => new Set(performance.getEntriesByType('resource').map((r) => r.name.match(/ui\/pages\/(\w+)\.js/)?.[1]).filter(Boolean)).size === 9;
+        await page.waitForFunction(pages);
+        await page.getByRole('button', { name: 'Jetzt aktualisieren' }).click();
+        eq(await page.locator('.start-ask__title').innerText(), 'Aktualisieren?', 'Abfrage');
+        await page.getByRole('button', { name: 'Abbrechen' }).click();
+        eq(await page.evaluate(() => caches.keys()).then((names) => names.length), 2, 'Die neue Version wartet noch');
+        await go('spiel', '.game .key--num');
+        eq(await page.locator('.pcard__rest').allInnerTexts(), ['481', '501'], 'Spiel');
+      });
+
+      await check('Zweiter Tab aktualisiert: Das Spiel bleibt, alle Seiten zeigen weiter die alte Version, erst nach "Fertig" kommt die neue', async () => {
+        const second = await ctx.newPage();
+        watch(second, 'D, zweiter Tab');
+        await second.goto(`${url}#/einstellungen`);
+        await second.waitForSelector('.toast');
+        await second.locator('.toast').getByRole('button', { name: 'Aktualisieren' }).click();
+        await second.waitForFunction(() => document.querySelector('.page')?.innerText.includes('9.9.10'), null, { timeout: 8000 });
+        await second.waitForFunction(async () => (await caches.keys()).join() === 'darts-shell-9.9.10');
+        await page.waitForTimeout(500);
+        eq([await page.evaluate(() => window.sameDocument === true), await page.locator('.pcard__rest').allInnerTexts()], [true, ['481', '501']], 'erster Tab');
+        for (const route of ['start', 'training', 'statistik', 'einstellungen', 'design', 'erscheinungsbild', 'schnellwahl', 'spielen']) {
+          await go(route);
+          const text = await page.locator('.page').innerText();
+          assert(!/ZWEITE VERSION|9\.9\.10|schiefgelaufen/.test(text), `${route}: Teile der neuen Version oder Fehler`);
+          if (route === 'start') assert(text.includes('NEUE VERSION'), 'Startseite der laufenden Version');
+          if (route === 'einstellungen') assert(text.includes('9.9.9'), 'laufende Version');
+        }
+        // Match im Spielzustand zu Ende spielen, das Ergebnis über die Oberfläche schließen
+        await page.evaluate(async () => {
+          const { matchStore } = await import('./js/state/match.js');
+          const codes = 'T20 T20 T20 T20 T20 T20 T20 T19 D12'.split(' ');
+          matchStore.undo();
+          while (matchStore.getView().phase !== 'matchFinished') {
+            if (matchStore.getView().phase === 'legFinished') matchStore.startNextLeg();
+            for (let i = 0; matchStore.getView().phase === 'playing'; ) matchStore.throwDart(matchStore.getView().activePlayerId === 'player-1' ? codes[i++] : 'MISS');
+          }
+        });
+        await go('spiel', '.result');
+        eq([await page.locator('.result__title').innerText(), await page.locator('.toast').count(), await page.evaluate(() => window.sameDocument === true)], ['Du gewinnst das Match', 1, true], 'Matchende: Ergebnis bleibt stehen, Hinweis erscheint');
+        await page.getByRole('button', { name: 'Fertig' }).click();
+        await page.waitForFunction(() => window.sameDocument === undefined && document.querySelector('h1')?.innerText === 'Neues Spiel', null, { timeout: 8000 });
+        await go('start');
+        assert((await page.locator('.page').innerText()).includes('ZWEITE VERSION'), 'neue Version nach Fertig');
+        eq([await page.locator('.toast').count(), dialogs], [0, 0], 'Hinweise und Rückfragen');
+      });
+
+      await check('Bestätigtes Update in den Einstellungen beendet das laufende Spiel ohne zweite Rückfrage des Browsers', async () => {
+        await startWithDart();
+        await deliver('9.9.11', 'DRITTE VERSION');
+        await findUpdate();
+        await page.getByRole('button', { name: 'Jetzt aktualisieren' }).click();
+        await page.waitForTimeout(600); // Sperre gegen Doppeltipp
+        await page.locator('.start-ask').getByRole('button', { name: 'Aktualisieren' }).click();
+        await page.waitForFunction(() => document.querySelector('.page')?.innerText.includes('9.9.11'), null, { timeout: 8000 });
+        await go('spielen', '.action-bar');
+        eq([await page.locator('.open-game').count(), dialogs], [0, 0], 'offenes Spiel und Rückfragen');
+      });
     } finally {
       await ctx.close();
       updServer.kill();
@@ -934,8 +1028,8 @@ try {
       eq(await rests(), ['256', '440'], 'Rest'); // S5 T20 T20 / T20 MISS MISS / MISS T20 T20 / S1 MISS MISS / MISS
       await step();
     });
-    await check('"Beenden" führt zurück zu "Spielen", die Tab-Leiste ist wieder da', async () => {
-      await page.getByRole('link', { name: 'Beenden' }).click();
+    await check('"Verlassen" führt zurück zu "Spielen", die Tab-Leiste ist wieder da', async () => {
+      await page.getByRole('link', { name: 'Verlassen' }).click();
       await page.waitForFunction(() => location.hash === '#/spielen' && document.querySelector('h1')?.innerText === 'Neues Spiel');
       eq(await page.locator('#nav').isVisible(), true, 'Navigation');
     });
@@ -1067,6 +1161,7 @@ try {
       await page.evaluate(() => (location.hash = '#/spielen'));
       await page.waitForSelector('.action-bar');
       await page.getByRole('radio', { name: '2 Spieler' }).click();
+      await page.getByRole('radio', { name: 'Gast' }).evaluate((e) => e.scrollIntoView({ block: 'center' })); // steht mit der Karte des offenen Spiels tiefer
       await page.getByRole('radio', { name: 'Gast' }).click();
       await pressStart(page);
       await page.waitForSelector('.game .pcard');
@@ -1138,6 +1233,54 @@ try {
       await page.reload();
       await page.waitForSelector('[data-page-title]');
       eq(await theme(), 'green', 'nach ungültigem Wert');
+    });
+    await ctx.close();
+  }
+
+  // ============================================================ J. Rückfrage beim Neuladen
+  console.log(`\nJ. Rückfrage des Browsers beim Neuladen (iPhone 390x844)${isChromium ? '' : ' – nur in Chromium, übersprungen'}`);
+  if (isChromium) {
+    const ctx = await browser.newContext({ viewport: { width: 390, height: 844 }, deviceScaleFactor: 2, isMobile: true, hasTouch: true });
+    const page = await ctx.newPage();
+    watch(page, 'J');
+    const dialogs = [];
+    let answer = 'accept';
+    page.on('dialog', (d) => {
+      dialogs.push(d.type());
+      d[answer]();
+    });
+    /** Lädt wie der Neuladen-Knopf neu und meldet, ob die Seite wirklich neu geladen wurde. */
+    const reload = async () => {
+      await page.evaluate(() => {
+        window.sameDocument = true;
+        setTimeout(() => location.reload(), 50);
+      });
+      await page.waitForTimeout(1000);
+      await page.waitForSelector('[data-page-title], .game');
+      return (await page.evaluate(() => window.sameDocument === true)) ? 'geblieben' : 'neu geladen';
+    };
+    const rests = () => page.locator('.pcard__rest').allInnerTexts();
+    await check('Vor dem ersten Dart und nach Rückgängig des einzigen Darts lädt die Seite ohne Rückfrage neu', async () => {
+      await openGame(page);
+      eq([await reload(), dialogs], ['neu geladen', []], 'ohne Dart');
+      await openGame(page);
+      await page.locator('.key--num').nth(19).click();
+      await page.locator('.key--undo').click();
+      eq([await reload(), dialogs], ['neu geladen', []], 'nach Rückgängig');
+    });
+    await check('Ab dem ersten Dart fragt der Browser: Bleiben behält das Spiel, Neuladen führt zu einem leeren "Neues Spiel"', async () => {
+      await openGame(page);
+      await page.locator('.key--num').nth(19).click();
+      answer = 'dismiss';
+      eq([await reload(), dialogs, await rests()], ['geblieben', ['beforeunload'], ['481', '501']], 'Bleiben');
+      await page.locator('.key--num').nth(19).click();
+      eq(await rests(), ['461', '501'], 'Spiel läuft weiter');
+      await page.getByRole('link', { name: 'Verlassen' }).click();
+      await page.waitForSelector('.open-game');
+      eq([await reload(), dialogs.length], ['geblieben', 2], 'auf der Seite Spielen');
+      answer = 'accept';
+      eq([await reload(), dialogs.length], ['neu geladen', 3], 'Neuladen');
+      eq([await page.locator('h1').innerText(), await page.locator('.open-game').count()], ['Neues Spiel', 0], 'danach');
     });
     await ctx.close();
   }

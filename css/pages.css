@@ -412,7 +412,55 @@
   padding: 0 var(--s-2);
 }
 
-/* "Spiel starten" bei noch offenem Spiel: Abfrage an der Stelle der Starttaste */
+/* Karte "Offenes Spiel" auf der Seite "Neues Spiel" */
+.open-game {
+  margin: var(--s-3) 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+.open-game__player {
+  display: grid;
+  grid-template-columns: minmax(0, 1.2fr) minmax(max-content, 1fr) minmax(max-content, 1fr);
+  gap: var(--s-2);
+  align-items: baseline;
+  padding: var(--s-1) 0;
+  color: var(--c-text-2);
+}
+
+.open-game__player > :last-child {
+  text-align: right;
+}
+
+.open-game__player strong {
+  font-size: var(--fs-lg);
+  color: var(--c-text);
+}
+
+.open-game__player--active > :first-child {
+  font-weight: 650;
+  color: var(--c-accent-text);
+}
+
+.open-game__state {
+  margin: var(--s-1) 0 var(--s-2);
+  font-weight: 600;
+}
+
+/* iPhone quer: Die Starttaste unten verdeckt sonst "Zurück zum Spiel", deshalb steht es oben rechts */
+@media (orientation: landscape) and (max-height: 500px) {
+  .card--open-game {
+    position: relative;
+  }
+
+  .card--open-game .card__actions {
+    position: absolute;
+    top: 0;
+    right: 18px;
+  }
+}
+
+/* "Spiel starten" und "Jetzt aktualisieren" bei noch offenem Spiel: Abfrage an der Stelle der Taste */
 .start-ask {
   display: flex;
   flex-direction: column;

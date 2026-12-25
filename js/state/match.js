@@ -16,15 +16,27 @@ import { buildMatchView } from './match-view.js';
 /** Interne Kennungen der Spieler. Die Namen gehören zur Oberfläche, Profile folgen in Phase 4. */
 export const PLAYER_IDS = Object.freeze(['player-1', 'player-2']);
 
+/** Läuft: Es gibt ein Spiel und das Match ist noch nicht beendet. view kommt aus getView(). */
+export const isRunning = (view) => view !== null && view.phase !== 'matchFinished';
+
 /** Eigener Spielzustand. env (Uhr und IDs) lässt sich für Tests festlegen, die App benutzt matchStore. */
 export function createMatchStore(env = defaultEnv) {
   let match = null;
+  const listeners = new Set();
+  const getView = () => (match ? buildMatchView(match) : null);
+
+  /** Einzige Stelle, die den Spielstand ersetzt. */
+  function setMatch(next) {
+    match = next;
+    const view = getView();
+    for (const fn of listeners) fn(view);
+  }
 
   /** Führt eine Aktion des Kerns aus und übernimmt den neuen Spielstand nur, wenn sie angenommen wurde. */
   function run(action) {
     if (!match) return { type: 'rejected', reason: 'noMatch' };
     const { state, event } = action(match);
-    if (event.type !== 'rejected') match = state;
+    if (event.type !== 'rejected') setMatch(state);
     return event;
   }
 
@@ -36,7 +48,7 @@ export function createMatchStore(env = defaultEnv) {
   function start({ players, startScore, format, first = 0 }) {
     const playerIds = PLAYER_IDS.slice(0, players);
     // Unbekannter Index: als Text weitergeben, damit der Kern ablehnt und nicht still Spieler 1 beginnt
-    match = createMatch({ playerIds, startScore, format, firstPlayerId: playerIds[first] ?? String(first) }, env);
+    setMatch(createMatch({ playerIds, startScore, format, firstPlayerId: playerIds[first] ?? String(first) }, env));
     return { type: 'started' };
   }
 
@@ -58,17 +70,23 @@ export function createMatchStore(env = defaultEnv) {
     applyCorrection(correction) {
       const state = match && correction.result(match);
       if (!state) return { type: 'rejected', reason: 'notApplicable' };
-      match = state;
+      setMatch(state);
       return { type: 'corrected' };
     },
-    /** Spielbildschirm verlassen: Ein beendetes Match wird geschlossen und entfernt, ein laufendes bleibt erhalten. */
+    /** "Fertig": Ein beendetes Match wird geschlossen und entfernt, ein laufendes bleibt erhalten. */
     leave() {
-      const event = run((state) => closeMatch(state, env));
-      if (event.type === 'closed') match = null;
+      if (!match) return { type: 'rejected', reason: 'noMatch' };
+      const { event } = closeMatch(match, env);
+      if (event.type === 'closed') setMatch(null);
       return event;
     },
     /** Anzeigewerte oder null, wenn kein Spiel vorhanden ist. */
-    getView: () => (match ? buildMatchView(match) : null),
+    getView,
+    /** Ruft fn(getView()) nach jeder angenommenen Änderung auf. Liefert die Abmeldung. */
+    subscribe(fn) {
+      listeners.add(fn);
+      return () => listeners.delete(fn);
+    },
     /** Spielstand des Kerns (nur lesen) oder null. */
     getMatch: () => match,
   };

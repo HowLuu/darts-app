@@ -15,6 +15,8 @@ const state = {
 
 let registration = null;
 let reloading = false;
+let held = false; // Neuladen aufschieben, siehe holdReload()
+let reloadPending = false;
 
 export function getPwaState() {
   return { ...state };
@@ -71,6 +73,10 @@ export async function initPwa() {
     // Neue Version übernommen: einmal neu laden
     navigator.serviceWorker.addEventListener('controllerchange', () => {
       if (reloading || !state.updateAvailable) return;
+      if (held) {
+        reloadPending = true; // z. B. in einem zweiten Tab aktualisiert
+        return;
+      }
       reloading = true;
       location.reload();
     });
@@ -103,8 +109,24 @@ export async function checkForUpdate() {
   update({ checking: false, lastCheckResult: state.updateAvailable ? 'found' : 'none' });
 }
 
-/** Wartende neue Version aktivieren; die Seite lädt danach automatisch neu. */
+/**
+ * Schiebt das Neuladen nach einer Übernahme der neuen Version auf (true) oder holt es nach (false).
+ * Wann das nötig ist, entscheidet js/app.js.
+ */
+export function holdReload(on) {
+  held = on;
+  if (on || !reloadPending) return;
+  // Erst nach dem laufenden Klick: Die Seite, zu der er führt, steht dann schon in der Adresse
+  setTimeout(() => {
+    if (held || reloading) return;
+    reloading = true;
+    location.reload();
+  });
+}
+
+/** Wartende neue Version aktivieren; die Seite lädt danach automatisch neu. Ein Aufschub gilt dann nicht mehr. */
 export function applyUpdate() {
+  held = false;
   if (registration?.waiting) registration.waiting.postMessage({ type: 'SKIP_WAITING' });
   else location.reload();
 }

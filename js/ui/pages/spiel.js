@@ -14,11 +14,14 @@
  * Am Leg- und Matchende steht das Ergebnis (js/ui/game/result.js) an der Stelle der Eingabetasten. Ein neues Leg beginnt
  * nur über "Nächstes Leg".
  *
+ * "Verlassen" ändert am Spiel nichts, auf "Neues Spiel" führt eine Karte zurück. Solange das Match läuft und diese Seite
+ * offen ist, bleibt der Bildschirm wach (js/ui/wake-lock.js).
+ *
  * Ohne Spiel (z. B. nach dem Neuladen) öffnet sich "Neues Spiel".
  */
 
 import { getCheckoutHelp, setCheckoutHelp, subscribeCheckoutHelp } from '../../state/checkout-help.js';
-import { matchStore } from '../../state/match.js';
+import { isRunning, matchStore } from '../../state/match.js';
 import { subscribeQuickPicks } from '../../state/quickpicks.js';
 import { fill, T } from '../../texts/de.js';
 import { button } from '../components.js';
@@ -30,6 +33,7 @@ import { resultPanel } from '../game/result.js';
 import { icon } from '../icons.js';
 import { averageText, formatText, playerName, starterText, turnText } from '../match-text.js';
 import { points, segmentLabel, segmentShort } from '../segments.js';
+import { wakeLock } from '../wake-lock.js';
 
 export const title = T.game.title;
 
@@ -320,8 +324,10 @@ export function render(ctx) {
 
     keypad.setEnabled(playing); // Rückgängig bleibt immer möglich
     updateResult();
+    wakeLock.set(isRunning(view));
   }
 
+  ctx.onCleanup(() => wakeLock.set(false));
   ctx.onCleanup(subscribeQuickPicks(() => keypad.refreshQuickPicks()));
   ctx.onCleanup(
     subscribeCheckoutHelp((on) => {

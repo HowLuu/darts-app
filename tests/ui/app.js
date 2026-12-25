@@ -101,6 +101,39 @@ export async function startGame(app, { start = 501, players = 2, first = 0, form
   return store;
 }
 
+/**
+ * Der Rahmen läuft ohne Service Worker. Bildet einen nach und bindet die App neu daran an.
+ * offer(): Eine neue Version liegt bereit. takeOver(): Sie hat übernommen, z. B. in einem zweiten Tab bestätigt.
+ */
+export async function fakeUpdates(app) {
+  const { win } = app;
+  const target = (props) => Object.assign(new win.EventTarget(), props);
+  const worker = (state) => target({ state, messages: [], postMessage: function (message) { this.messages.push(message); } });
+  const registration = target({ waiting: null, installing: null, update: async () => {} });
+  const container = target({ controller: worker('activated'), register: async () => registration, ready: Promise.resolve(registration) });
+  Object.defineProperty(win.navigator, 'serviceWorker', { value: container, configurable: true });
+  const log = { reloads: 0 };
+  win.addEventListener('pagehide', () => log.reloads++);
+  const { initPwa } = await win.eval(`import('${new URL('../../js/pwa/register.js', import.meta.url).href}')`);
+  await initPwa();
+  return {
+    log,
+    offer() {
+      const next = worker('installing');
+      registration.installing = next;
+      registration.dispatchEvent(new win.Event('updatefound'));
+      next.state = 'installed';
+      Object.assign(registration, { installing: null, waiting: next });
+      next.dispatchEvent(new win.Event('statechange'));
+      return next;
+    },
+    takeOver() {
+      registration.waiting = null;
+      container.dispatchEvent(new win.Event('controllerchange'));
+    },
+  };
+}
+
 /** Darts, mit denen ein Leg ohne Fehlwurf endet. */
 export const LEG = { 301: 'T20 T20 T20 T20 T7 D20'.split(' '), 501: 'T20 T20 T20 T20 T20 T20 T20 T19 D12'.split(' ') };
 
