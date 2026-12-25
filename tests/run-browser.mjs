@@ -759,7 +759,7 @@ try {
       eq(await page.locator('.checkout--on').count(), 0, 'keine Checkout-Hilfe mehr');
       eq(await page.locator('.key--num[disabled]').count(), 20, 'Eingabe gesperrt');
     });
-    await check('Checkout mit zwei Darts zeigt nur zwei Darts (Rest 40 → S20, D10)', async () => {
+    await check('Checkout mit zwei Darts zeigt nur zwei Darts (Rest 60 → S20, D20)', async () => {
       await undo(); // Checkout-Aufnahme wieder offen: T20, T19
       eq(await rests(), ['24', '501'], 'Rest bei offener Aufnahme');
       await undo();
@@ -813,8 +813,7 @@ try {
       eq([await page.locator('.pcard--active').getAttribute('data-player'), await page.locator('.result').count()], ['1', 0], 'Gast beginnt Leg 2');
       await undo();
       eq([await rests(), await page.locator('.game__status').innerText()], [['24', '501'], 'Leg 1 läuft wieder, letzter Dart entfernt.'], 'Rückgängig');
-      await page.waitForTimeout(SWITCH);
-      await tap('D12');
+      await tap('D12'); // sofort nach Rückgängig, ohne Wartezeit
       await page.waitForTimeout(SWITCH);
       await press('Nächstes Leg');
       await page.waitForTimeout(SWITCH);

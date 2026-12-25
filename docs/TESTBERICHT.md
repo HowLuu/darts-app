@@ -1,5 +1,34 @@
 # Testbericht Phase 3, Schritt 5 (Leg- und Matchende, Version weiterhin 0.4.0)
 
+## Nachtrag, 2026-12-25: Eingabesperre nach Rückgängig
+
+**Anlass:** Der [GitHub-Lauf](https://github.com/HowLuu/darts-app/actions/runs/51622836159) zu `a71cd15` ist in Chromium (399 bestanden, 2 fehlgeschlagen) und
+WebKit (391 bestanden, 2 fehlgeschlagen) an denselben zwei Prüfungen gescheitert: „Checkout mit zwei Darts“ und „Neu“ fragt nach.
+
+**Ursache:** Nach einem Checkout ist die Eingabe eine halbe Sekunde gesperrt (Schutz vor Doppeltipps). Rückgängig öffnete das Leg wieder, hob die Sperre
+aber nicht auf. Sofort danach getippte Darts gingen verloren, der Rest blieb bei 141. Die Prüfung von „Neu“ spielt dasselbe Spiel weiter und war
+nur eine Folge. Die Spiellogik war nicht betroffen. Die Tests unten hatten den Fehler verdeckt: Sie stellten die Uhr vor oder warteten.
+
+**Korrektur:** Ein angenommenes Rückgängig hebt die Sperre auf (`undo()` in `js/ui/pages/spiel.js`). Dauer und Auslöser der Sperre sind unverändert. Hat
+Rückgängig nichts zurückzunehmen, bleibt sie bestehen. In `tests/run-browser.mjs` ist die verdeckende Wartezeit entfernt und der Name der Prüfung
+berichtigt (Rest 60 mit S20, D20). Die Prüfungen selbst sind unverändert.
+
+| Test (Windows-PC) | Umgebung | Ergebnis |
+|---|---|---|
+| Neuer Test „Rückgängig hebt die Sperre auf“ ohne Korrektur | Google Chrome 158, drei Läufe | jedes Mal fehlgeschlagen, alle anderen 244 bestanden |
+| Testseite mit Korrektur: 98 Spiellogik und Aufbau, 37 Spielzustand, 73 Oberfläche (1 neu), 37 bestehende Prüfungen | Google Chrome 158, zwei Läufe | je 245 bestanden, 0 fehlgeschlagen |
+| Dieselbe Testseite mit breiter Schrift (Verdana) | Google Chrome 158, Wegwerfkopie | 245 bestanden, 0 fehlgeschlagen |
+| `run-core.mjs` / `run-logic.mjs` / `run-static.mjs` | Node | 135 / 37 / 172 bestanden, 0 fehlgeschlagen |
+| Prüfcode aus `run-browser.mjs`, Abschnitt G2, mit nachgebildeter Playwright-Bedienung und echten Mausklicks, drei Geschwindigkeiten | Google Chrome 158, Wegwerfkopie | mit Korrektur je 17 von 17, ohne je 14 von 17 |
+| Beide gescheiterten Prüfungen einzeln | wie oben | mit Korrektur beide bestanden; ohne scheitert nur der Checkout |
+| Gegenprobe: 6 absichtliche Fehler an Korrektur und Doppeltipp-Schutz | Google Chrome 158, Wegwerfkopie | alle 6 erkannt |
+| Offline: ganzes Match bei gestopptem Server | Google Chrome 158 | bis „Fertig“ gespielt |
+
+Noch offen: Der Nachweis in Playwright mit Chromium und WebKit folgt erst mit dem GitHub-Lauf nach dem nächsten Push.
+Der folgende Bericht beschreibt den Stand vor dem ersten GitHub-Lauf.
+
+## Bericht vom 2026-12-24
+
 Stand: 2026-12-24. Getestet am Windows-PC. **Kein Test auf iPhone oder iPad, keiner in Safari oder WebKit.**
 
 | Test | Umgebung | Ergebnis |

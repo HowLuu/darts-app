@@ -193,6 +193,7 @@ export function render(ctx) {
   function undo() {
     const before = view;
     const event = matchStore.undo();
+    if (event.type !== 'rejected') lockedUntil = 0; // bewusst zurückgenommen: Der nächste Dart zählt sofort
     view = matchStore.getView();
     mult = 1;
     if (event.type === 'rejected') status = { text: t.undoNone };

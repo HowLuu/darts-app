@@ -289,6 +289,43 @@ suite('Oberfläche: Leg- und Matchende', () => {
   );
 
   test(
+    'Rückgängig hebt die Sperre auf: Sofort danach getippte Darts zählen, der Schutz vor Doppeltipps bleibt',
+    inGame({ start: 301, format: bestOf(3) }, (game, app, store) => {
+      // Ohne app.pass() direkt nach Rückgängig: Alles läuft innerhalb der halben Sekunde ab
+      game.tap('T20 T20 T20 MISS MISS MISS T20 T7 D20');
+      game.undo(3);
+      eq(game.rests(), ['121', '301'], 'Checkout-Aufnahme zurückgenommen');
+      game.tap('T20 S1 S20');
+      eq([game.rests(), game.active()], [['40', '301'], [1]], 'nach Leg-Ende: neue Aufnahme');
+      game.tap('MISS MISS MISS D20');
+      eq(game.result().title, 'Du gewinnst Leg 1', 'neuer Checkout');
+      app.press('Nächstes Leg');
+      eq(store.getView().phase, 'legFinished', 'Doppeltipp nach dem neuen Checkout');
+      app.pass();
+      app.press('Nächstes Leg');
+      game.tap('S5');
+      eq([store.getView().legNumber, game.slots()], [2, NOTHING], 'Doppeltipp auf „Nächstes Leg“');
+      game.undo();
+      game.tap('D20');
+      eq([store.getView().legNumber, game.result()?.title], [1, 'Du gewinnst Leg 1'], 'nach „Nächstes Leg“');
+      app.pass();
+      pressResult(app, 'Nächstes Leg');
+      game.tap('MISS MISS MISS T20 T20 T20 MISS MISS MISS T20 T7 D20');
+      eq(store.getView().phase, 'matchFinished', 'Matchende');
+      game.undo();
+      game.tap('S20');
+      eq([game.result(), game.rests()], [null, ['20', '301']], 'nach Matchende');
+      game.undo();
+      game.tap('D20');
+      app.pass();
+      app.press('Nochmal');
+      game.undo(); // nichts zurückzunehmen: Der Schutz nach „Nochmal“ bleibt
+      game.tap('T20');
+      eq([store.getMatch().darts.length, game.status()], [0, 'Noch nichts zum Rückgängigmachen.'], 'Doppeltipp auf „Nochmal“');
+    }),
+  );
+
+  test(
     'Rückgängig nach Leg-Ende, nach „Nächstes Leg“ und nach Matchende: genau der frühere Stand, danach neu entscheidbar',
     inGame({ start: 301, format: bestOf(3) }, (game, app, store) => {
       game.tap('T20 T20 T20 MISS MISS MISS T20 T7');
