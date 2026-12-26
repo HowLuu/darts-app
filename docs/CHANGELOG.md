@@ -1,5 +1,35 @@
 # Änderungen
 
+## 0.5.0 – Phase 3: Spielbildschirm (2026-12-25)
+
+Der Spielbildschirm benutzt jetzt die getestete Spiellogik aus 0.4.0. Regeln und Datenkern sind unverändert. Auf iPhone und iPad ist diese Version noch nicht geprüft.
+
+Neu
+- Neues Spiel: 301 oder 501, Best of 1/3/5/7 zu zweit, Leg-Anzahl 1–10 zu zweit oder solo, erster Anwurf wählbar oder ausgelost. „Leg-Anzahl“ ersetzt überall die Bezeichnung „Feste Legs“.
+- Ganze Matches: Leg-Ende mit Stand, nächstem Werfer, Average und Darts; erst „Nächstes Leg“ startet weiter. Matchende mit Sieger, Unentschieden oder Solo-Ergebnis, danach „Nochmal“ oder „Fertig“.
+- Average und Dartzahl je Spieler für das Match, am Leg-Ende zusätzlich für das Leg.
+- Checkout-Hilfe aus der abgestimmten Tabelle ab Rest 170, abschaltbar im Menü und in den Einstellungen (gilt bis zum Neuladen).
+- Menü im Spiel statt „Neu“: Checkout-Hilfe, Aufnahmen korrigieren, neues Spiel starten (ab dem ersten Dart mit Abfrage).
+- Korrektur: Treffer ändern, entfernen oder vergessene Darts ergänzen, auch in früheren Legs. Immer mit Vorschau und „Übernehmen“. Ergänzte und entfernte Darts lassen die folgenden nachrücken, nur im zuletzt gespielten Leg und bis das nächste gestartet ist. Bei einem Widerspruch bleibt alles unverändert.
+- „Verlassen“ statt „Beenden“: Das Spiel bleibt offen, eine Karte auf „Neues Spiel“ führt zurück. Auch ein beendetes Match bleibt bis „Fertig“ offen.
+- Schutz des laufenden Spiels: Browser am PC fragen vor dem Neuladen nach, im Spiel erscheint kein Update-Hinweis und die App lädt nicht neu.
+- Der Bildschirm bleibt im Spiel an, wenn das Gerät es erlaubt (https, als installierte App ab iOS 18.4).
+
+Behoben
+- Aktualisierte ein zweiter Tab, während der Tab mit dem Spiel eingefroren war, konnten danach Seiten aus der neuen Version erscheinen. Die App lädt jetzt beim Spielstart alle Seiten vor.
+
+Technik
+- Spielzustand und Anzeigewerte in `js/state/` (match, match-view, match-setup, correction, checkout-help). Die Oberfläche enthält keine Spielregel.
+- Schnellstart (501, zwei Spieler, Best of 3) ist technisch vorhanden, aber ohne Taste.
+- Die Vorschau-Rechnung aus Phase 1b ist vollständig entfernt, ebenso vier unbenutzte Texte.
+- Service Worker und Cache-Strategie sind unverändert, der Speicher heißt jetzt `darts-shell-0.5.0`.
+
+Tests
+- Automatische Tests bei GitHub in Chromium und WebKit nach jedem Push. Neue Prüfungen für Spielzustand und Oberfläche in elf Größen und allen vier Erscheinungsbildern.
+- 24 feste Fälle der alten Vorschau-Rechnung prüfen jetzt Spielzustand und Kern, 300 Zufallsspiele vergleichen Anzeige und Kern.
+
+Bewusst noch nicht enthalten: Speicherung sowie Pausieren, Fortsetzen und Abbrechen (Phase 4). Der Netzwerkabbruch in WebKit aus den Tests ist weiter ungeklärt (siehe Testbericht).
+
 ## 0.4.0 – Phase 2: Spiellogik und Datenkern (2026-12-22)
 
 In der App ändert sich fast nichts: Der Spielbildschirm benutzt bis Phase 3 weiter die Vorschau-Logik. Die neue Spiellogik liegt fertig und getestet daneben.

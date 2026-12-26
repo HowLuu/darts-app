@@ -1,9 +1,9 @@
 # Darts – Scoreboard & Training
 
 Persönliche Darts-App (Dartszähler, Training, Statistik). Läuft im Browser, ohne Server und ohne Cloud.
-**Stand: Version 0.4.0 – Phase 2 (Spiellogik).** Die App ist auf das iPhone ausgerichtet und hat vier Erscheinungsbilder.
-Die Spiellogik (Regeln, Best of, Feste Legs, Rückgängig, Korrektur, Checkout-Tabelle, Statistik) ist fertig und getestet. „Neues Spiel“
-und der Spielbildschirm benutzen sie (Phase 3, in Arbeit). Ganze Matches mit mehreren Legs sind spielbar, aber es wird noch nichts gespeichert:
+**Stand: Version 0.5.0 – Phase 3 (Spielbildschirm).** Die App ist auf das iPhone ausgerichtet und hat vier Erscheinungsbilder.
+Ganze Matches (301/501, Best of oder Leg-Anzahl, zu zweit oder solo) sind spielbar, mit Checkout-Hilfe, Rückgängig und Korrektur.
+Getestet ist die Version am Windows-PC, **auf iPhone und iPad noch nicht**. Es wird noch nichts gespeichert, das folgt in Phase 4:
 Beim Neuladen oder Schließen der App geht das Spiel verloren. Browser am PC fragen ab dem ersten Dart vorher nach, Safari auf iPhone und iPad
 kann das nicht. Konzept: Version 1.0 mit Ergänzung „Mobile First“.
 
@@ -19,14 +19,15 @@ Das schwarze Fenster offen lassen, solange du die App benutzt.
 4. Optional: Teilen › „Zum Home-Bildschirm“. Dann startet die App ohne Safari-Leisten.
 
 Wichtig: Über das WLAN gibt es **keinen Offline-Betrieb** (dafür braucht Safari https). In den Einstellungen steht dann
-„Offline-Betrieb: Nur über HTTPS oder localhost“ – das ist in diesem Fall richtig. Offline auf dem iPhone kommt mit GitHub Pages in Phase 7.
+„Offline-Betrieb: Nur über HTTPS oder localhost“ – das ist in diesem Fall richtig. Offline geht auf dem iPhone mit der
+veröffentlichten App auf GitHub Pages (https).
 
-## So prüfst du Phase 2 (ca. 1 Minute, am PC)
+## Automatische Prüfung (ca. 1 Minute, am PC)
 
-**Doppelklick auf `start-tests.bat`.** Der Browser öffnet eine Testseite, oben steht nach ein bis zwei Minuten „323 bestanden, 0 fehlgeschlagen“.
+**Doppelklick auf `start-tests.bat`.** Der Browser öffnet eine Testseite, oben steht nach ein bis zwei Minuten „322 bestanden, 0 fehlgeschlagen“.
 Das schwarze Fenster danach schließen.
 
-## So prüfst du die Oberfläche aus Phase 1b (ca. 10 Minuten, am besten auf dem iPhone)
+## So prüfst du die Oberfläche von Hand (ca. 10 Minuten, am besten auf dem iPhone)
 
 Navigation und Design
 - [ ] Einstellungen › Erscheinungsbild: Green, Dark, Blue und Red antippen; Auswahl bleibt nach dem Neustart der App.
@@ -100,9 +101,9 @@ js/data/                         leer, für die Speicherung (Phase 4)
 js/pwa/     Service-Worker-Anbindung
 assets/icons/                    App-Icons
 tools/      serve.py (lokaler Server, --lan für iPhone), serve.ps1, make_icons.py
-tests/      index.html (Testseite im Browser), core/ (Spiellogik), state/ (Spielzustand; x01-preview.js ist die
-            alte Vorschau-Rechnung, nur noch als Vergleich), ui/ (Oberfläche),
-            run-core.mjs, run-static.mjs, run-logic.mjs (nur Node), run-browser.mjs (Node + Python + Playwright)
+tests/      index.html (Testseite im Browser), core/ (Spiellogik), state/ (Spielzustand), ui/ (Oberfläche),
+            run-core.mjs, run-static.mjs, run-logic.mjs (nur Node; run-logic: Treffer-Kürzel, Schnellwahl, feste Spielfälle),
+            run-browser.mjs (Node + Python + Playwright)
 .github/    workflows/tests.yml – automatische Tests bei GitHub in Chromium und WebKit
 docs/       CHANGELOG.md, TESTBERICHT.md
 ```
@@ -121,10 +122,11 @@ und erstem Anwurf auf „Neues Spiel“.
 ## Updates der App
 
 Die App legt sich im Browser-Zwischenspeicher ab und erkennt neue Versionen selbst („Aktualisieren“).
-Während eines Spiels erscheint kein Hinweis und die App lädt nicht neu, auch wenn ein zweiter Tab aktualisiert. In den Einstellungen geht es trotzdem,
-dort fragt die App bei einem offenen Spiel vorher nach.
+Während eines Spiels erscheint kein Hinweis und die App lädt nicht neu, auch wenn ein zweiter Tab aktualisiert.
+Dafür lädt sie beim Spielstart alle Seiten vor. In den Einstellungen geht es trotzdem, dort fragt die App bei einem offenen Spiel vorher nach.
 Wer Dateien ändert, muss in `version.js` die Versionsnummer erhöhen.
-Hast du Version 0.1.0 schon im Browser geöffnet, erscheint beim nächsten Öffnen der Hinweis zum Aktualisieren.
+Ist noch eine ältere Version geöffnet oder installiert, erscheint beim nächsten Öffnen der Hinweis zum Aktualisieren. Vor dem Wechsel von 0.4.0
+auf 0.5.0 bitte weitere Tabs mit der App schließen: 0.4.0 kennt den Schutz des laufenden Spiels noch nicht.
 
 ## Tests (optional, nur für die Entwicklung)
 

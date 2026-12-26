@@ -1,3 +1,104 @@
+# Testbericht Version 0.5.0 (Phase 3, Schritt 9: Abschluss und Bereinigung)
+
+Stand: 2026-12-25. Getestet am Windows-PC. **Kein Test auf iPhone oder iPad, keiner in Safari oder WebKit.** Die Läufe bei GitHub folgen nach dem Push.
+
+| Test | Umgebung | Ergebnis |
+|---|---|---|
+| Testseite: 102 Spiellogik und Aufbau, 61 Spielzustand, 122 Oberfläche, 37 Kürzel, Schnellwahl und feste Spielfälle | Google Chrome 159, unsichtbar gestartet | 322 bestanden, 0 fehlgeschlagen |
+| Dieselbe Testseite mit breiter Schrift (Verdana) | Google Chrome 159, Wegwerfkopie | 322 bestanden, 0 fehlgeschlagen |
+| `run-core.mjs` / `run-logic.mjs` / `run-static.mjs` | Node | 163 / 37 / 172 bestanden, 0 fehlgeschlagen |
+| `run-browser.mjs` mit nachgebildeter Playwright-Bedienung (2 Prüfungen neu) | Google Chrome 159, Wegwerfkopie | 492 bestanden, 0 fehlgeschlagen |
+| Gegenprobe: 11 absichtliche Fehler in Anzeigewerten, Kern und Schutzprüfung | Node, Wegwerfkopie | alle 11 erkannt |
+| Gegenprobe: Browsertest ohne das Vorladen beim Spielstart | Google Chrome 159, Wegwerfkopie | genau die 2 neuen Prüfungen schlagen an |
+| Update von der echten Version 0.4.0 (aus `main`) auf 0.5.0 und Rückweg | Google Chrome 159, Wegwerfkopie | bestanden, siehe unten |
+| Offline-Speicher, Verlassen, Rückkehr, Korrektur und ganzes Match bei gestopptem Server | Google Chrome 159 | 56 von 56 Dateien gespeichert, Match bis „Fertig“ gespielt |
+
+**Eingefrorener Tab:** Mit 09614e7 kamen nach der Rückkehr noch nie geöffnete Seiten aus der neuen Version. Seit 0.5.0 lädt die App beim Spielstart alle neun
+Seiten vor. Mit eingefrorenem und mit nicht eingefrorenem Tab zeigen danach alle Seiten die laufende Version, das Spiel bleibt, am Matchende erscheint der
+Hinweis und nach „Fertig“ lädt die neue Version. Ohne Spiel lädt der Tab nach der Rückkehr gleich die neue Version.
+
+**Startzeit des Spiels**, vom Tippen auf „Spiel starten“ bis zum gezeichneten Spielbildschirm, Chrome am PC, Median (90 % der Durchläufe schneller als):
+
+| Lage | Vorher (09614e7) | 0.5.0 | Durchläufe je Stand |
+|---|---|---|---|
+| Installiert, volle Leistung | 62 ms (75) | 66 ms (84) | 25 |
+| Installiert, Prozessor sechsfach gebremst | 542 ms (756) | 573 ms (764) | 25 |
+| Ohne Service Worker, Server antwortet nach 100 ms | 386 ms (403) | 392 ms (399) | 10 |
+
+Der Unterschied ist kleiner als die Streuung zwischen den Durchläufen. Auf einem iPhone ist die Startzeit nicht gemessen.
+
+**Update von 0.4.0:** Die App fand 0.5.0 bei einer nachgestellten Rückkehr aus dem Hintergrund und lief bis „Aktualisieren“ mit 0.4.0 weiter. Danach: Version 0.5.0,
+„Phase 3 – Spielbildschirm“, Speicher `darts-shell-0.5.0` mit 56 Dateien, alter Speicher gelöscht, Design „Blue“ erhalten. Ohne Netz ließen sich danach alle
+Seiten öffnen und ein Spiel beginnen. Der Rückweg (Inhalt von 0.4.0 als 0.5.1) wurde ebenso übernommen.
+
+**300 Vergleichsspiele:** Best of 1/3/5/7 und Leg-Anzahl 1–5, zu zweit und solo, 301 und 501, beide ersten Spieler. Nach jeder der 17.554 Eingaben stimmen Spielphase,
+Spieler am Zug, Rest, Legs, laufende und letzte Aufnahme, Darts und Average mit dem Kern überein, Darts, Average und Punkte zusätzlich mit einer Nachzählung im Test. Enthalten sind 875
+Rückgängig, 394 Bust, 1.038 Checkouts und 695 Legwechsel. Der frühere Vergleich mit der Vorschau-Rechnung (300 Spiele mit einem Leg) ist damit ersetzt.
+
+**Zuordnung der 24 umgestellten Prüfungen.** Alle stehen mit demselben Fall weiter in `tests/run-logic.mjs` und prüfen jetzt die App. Die letzte Spalte nennt eine Prüfung, die
+den Fall zusätzlich abdeckt.
+
+| Nr. | Fall | Prüft jetzt | Zusätzlich |
+|---|---|---|---|
+| 1 | Drei Darts: Rest sinkt, Spielerwechsel | Spielzustand | match.test: Laufende Aufnahme, Spielerwechsel |
+| 2 | Laufende Aufnahme zieht Darts ab | Spielzustand | match.test: Laufende Aufnahme, Spielerwechsel |
+| 3 | Checkout 13 über S1, D6: Anzeige 0 | Spielzustand | rules.test: Checkout mit Dart 1 bis 3 |
+| 4 | Checkout 75 über Bull, Bullseye: Anzeige 0 | Spielzustand | rules.test: jeder Rest mit jedem Treffer |
+| 5 | Checkout mit dem ersten Dart | Spielzustand | rules.test: Checkout mit Dart 1 bis 3 |
+| 6 | Nach dem Checkout kein weiterer Dart | Spielzustand | rules.test: danach kein weiterer Dart |
+| 7 | Bust bei Überwerfen: 0 Punkte, Gegner dran | Spielzustand | rules.test: Bust mit Dart 1 bis 3 |
+| 8 | Bust bei Rest 1 | Spielzustand | rules.test: jeder Rest mit jedem Treffer |
+| 9 | Bust bei Rest 0 ohne Double | Spielzustand | rules.test: jeder Rest mit jedem Treffer |
+| 10 | Average mit Bust-Darts | Spielzustand | 300 Zufallsspiele |
+| 11 | Solo: derselbe Spieler bleibt dran | Spielzustand | match.test: Solo |
+| 12 | Erster Anwurf durch Spieler 2 | Spielzustand | match.test: Anwurf wechselt |
+| 13 | Ungültiger Dart | Spielzustand | rules.test: ungültiger Treffer |
+| 14 | Zustand wird nie verändert | Kern (`x01.js`) | match.test: Anzeigewerte ändern nichts |
+| 15 | Rückgängig in der laufenden Aufnahme | Spielzustand | undo.test: von jeder Stelle |
+| 16 | Rückgängig öffnet die vorige Aufnahme | Spielzustand | undo.test: von jeder Stelle |
+| 17 | Neun Schritte zurück über drei Aufnahmen | Spielzustand | match.test: Schritt für Schritt bis zum ersten Dart |
+| 18 | Bust rückgängig | Spielzustand | undo.test: nach einem Bust |
+| 19 | Checkout rückgängig | Spielzustand | match.test: nach dem Checkout |
+| 20 | Rückgängig und neuer Dart | Spielzustand | undo.test: gleicher Dart erneut |
+| 21 | Bekannte Checkout-Wege (170, 40, 50, 61) | Kern (`checkout.js`) | checkout.test: 285 Einträge |
+| 22 | Jeder Rest 2–170: Summe, Double, Reste ohne Weg | Kern (`checkout.js`) | checkout.test: vollständig (162 / 102 / 21) |
+| 23 | Rest 100 mit einem und zwei Darts | Kern (`checkout.js`) | checkout.test: 285 Einträge |
+| 24 | Kein Vorschlag außerhalb 2–170 | Kern (`checkout.js`) | checkout.test: vollständig (162 / 102 / 21) |
+
+In den Fällen mit vorgegebenem Rest wird dieser Rest jetzt erspielt, weil er sich im echten Spiel nicht einfach setzen lässt. Beim Average ist es statt 180 Punkten
+mit 4 Darts (135) nun 493 Punkte mit 10 Darts (147,9), weiter mit einem Bust aus einem Dart. Abgelehnte Darts und leeres Rückgängig meldet der Kern als „rejected“
+statt „ignored“ und „none“. Die 13 Prüfungen zu Treffer-Kürzeln und Schnellwahl sind unverändert.
+
+**Layout, Spielschutz und Wake Lock:** unverändert geprüft, elf Größen (320 x 568 bis 1440 x 900) in allen vier Erscheinungsbildern, gemessen ohne Safe Areas. Im echten Chrome wurde
+die Bildschirmsperre im Spiel verhindert und nach „Verlassen“ und am Matchende wieder freigegeben.
+
+Bekannt:
+- Restfall ohne offenes Spiel: Kommt die Meldung über den Versionswechsel in einem angehaltenen Tab gar nicht an, können dort weiter Seiten aus der neuen Version erscheinen.
+  Das ließ sich nur mit dem angehaltenen Debugger auslösen. Mit offenem Spiel mischt sich auch dann nichts, der Update-Hinweis fehlt aber bis zum nächsten Neuladen.
+- Beim ersten Update läuft noch der Code von 0.4.0 ohne Spielschutz. Weitere Tabs vorher schließen.
+- Safari auf iPhone und iPad zeigt keine Rückfrage beim Neuladen oder Schließen. Dort warnt nur die Karte.
+- Beendet das System die App im Hintergrund, ist das Spiel verloren. Das ändert erst die Speicherung in Phase 4.
+- Das Einfrieren lässt sich nur in Chromium nachstellen. In WebKit wird geprüft, dass nach dem Spielstart alle Seiten geladen sind.
+- Das Konzept schließt eine dunkle Oberfläche aus. „Dark“ bleibt nach Entscheidung vom 2026-12-25, das Konzept ist noch zu ergänzen.
+
+Nicht durchgeführt: `tests/run-browser.mjs` mit echtem Playwright in Chromium und WebKit (läuft bei GitHub nach dem Push) und alle Gerätetests auf iPhone und iPad
+(Installation, Offline, Wake Lock, App-Wechsel, Update). Sie brauchen https und folgen nach der Veröffentlichung.
+
+## Offen: Netzwerkabbruch in WebKit (ungeklärt, nicht behoben)
+
+Im [GitHub-Lauf](https://github.com/HowLuu/darts-app/actions/runs/51776668915) zu `1adf716` ist in WebKit eine Prüfung gescheitert („keine fehlgeschlagenen
+Anfragen“): Vier Anfragen nach App-Dateien wurden mit „Load request cancelled“ abgebrochen. Chromium war fehlerfrei. Im
+[nächsten Lauf](https://github.com/HowLuu/darts-app/actions/runs/51780480748) zu `fba71d3` gab es in WebKit keine fehlgeschlagene Anfrage. Am App-Code war
+dazwischen nichts geändert, nur die Diagnose im Test kam dazu. Der Abbruch tritt also nicht in jedem Lauf auf.
+
+Die Ursache ist **ungeklärt, der Fehler gilt nicht als behoben**. Die Diagnose in `tests/run-browser.mjs` bleibt erhalten, ebenso die strenge Prüfung.
+Tritt der Abbruch wieder auf, wird der Lauf rot und das Protokoll zeigt zusätzliche Angaben zur Auswertung.
+
+Schritt 8 ändert, wann die App im Spiel neu lädt. Das betrifft eine der vermuteten Ursachen, ist aber keine gezielte Korrektur. Ein grüner Lauf beweist nichts.
+
+Auch die Läufe zu den Schritten 6, 7 und 8 waren in WebKit grün. An Diagnose und strenger Prüfung ändert Schritt 9 nichts.
+
+---
 # Testbericht Phase 3, Schritt 8 (Spielschutz und Bildschirm wach halten, Version weiterhin 0.4.0)
 
 Stand: 2026-12-25. Getestet am Windows-PC. **Kein Test auf iPhone oder iPad, keiner in Safari oder WebKit.**
@@ -46,18 +147,6 @@ Bekannt:
 - Das Ziehen nach unten ist auf dem Spielbildschirm per CSS abgeschaltet, auf einem Gerät aber nicht geprüft.
 
 Nicht durchgeführt: `tests/run-browser.mjs` mit echtem Playwright in Chromium und WebKit (läuft bei GitHub nach dem Push), Update einer installierten App.
-
-## Offen: Netzwerkabbruch in WebKit (ungeklärt, nicht behoben)
-
-Im [GitHub-Lauf](https://github.com/HowLuu/darts-app/actions/runs/51776668915) zu `1adf716` ist in WebKit eine Prüfung gescheitert („keine fehlgeschlagenen
-Anfragen“): Vier Anfragen nach App-Dateien wurden mit „Load request cancelled“ abgebrochen. Chromium war fehlerfrei. Im
-[nächsten Lauf](https://github.com/HowLuu/darts-app/actions/runs/51780480748) zu `fba71d3` gab es in WebKit keine fehlgeschlagene Anfrage. Am App-Code war
-dazwischen nichts geändert, nur die Diagnose im Test kam dazu. Der Abbruch tritt also nicht in jedem Lauf auf.
-
-Die Ursache ist **ungeklärt, der Fehler gilt nicht als behoben**. Die Diagnose in `tests/run-browser.mjs` bleibt erhalten, ebenso die strenge Prüfung.
-Tritt der Abbruch wieder auf, wird der Lauf rot und das Protokoll zeigt zusätzliche Angaben zur Auswertung.
-
-Schritt 8 ändert, wann die App im Spiel neu lädt. Das betrifft eine der vermuteten Ursachen, ist aber keine gezielte Korrektur. Ein grüner Lauf beweist nichts.
 
 ---
 # Testbericht Phase 3, Schritt 7 (Aufnahmen korrigieren, Version weiterhin 0.4.0)

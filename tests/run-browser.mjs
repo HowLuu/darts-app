@@ -540,7 +540,7 @@ try {
       await page.waitForFunction(() => document.querySelector('[data-value="offline"]')?.textContent === 'Bereit');
       const text = await page.locator('.page').innerText();
       assert(text.includes(version), 'Version fehlt');
-      assert(text.includes('Phase 2 – Spiellogik'), 'Entwicklungsstand fehlt');
+      assert(text.includes('Phase 3 – Spielbildschirm'), 'Entwicklungsstand fehlt');
       eq(await page.locator('[data-value="online"]').innerText(), 'Online', 'Verbindung');
       eq(await page.locator('[data-value="installed"]').innerText(), 'Nein, im Browser', 'Installation');
     });
@@ -633,6 +633,17 @@ try {
         dialogs++;
         d.accept();
       });
+      /** Spielt das Match im Spielzustand zu Ende. Das Ergebnis wird danach über die Oberfläche geschlossen. */
+      const finishMatch = () =>
+        page.evaluate(async () => {
+        const { matchStore } = await import('./js/state/match.js');
+        const codes = 'T20 T20 T20 T20 T20 T20 T20 T19 D12'.split(' ');
+        matchStore.undo();
+        while (matchStore.getView().phase !== 'matchFinished') {
+          if (matchStore.getView().phase === 'legFinished') matchStore.startNextLeg();
+          for (let i = 0; matchStore.getView().phase === 'playing'; ) matchStore.throwDart(matchStore.getView().activePlayerId === 'player-1' ? codes[i++] : 'MISS');
+        }
+      });
       const startWithDart = async () => {
         await go('spielen', '.action-bar');
         await pressStart(page);
@@ -678,16 +689,7 @@ try {
           if (route === 'start') assert(text.includes('NEUE VERSION'), 'Startseite der laufenden Version');
           if (route === 'einstellungen') assert(text.includes('9.9.9'), 'laufende Version');
         }
-        // Match im Spielzustand zu Ende spielen, das Ergebnis über die Oberfläche schließen
-        await page.evaluate(async () => {
-          const { matchStore } = await import('./js/state/match.js');
-          const codes = 'T20 T20 T20 T20 T20 T20 T20 T19 D12'.split(' ');
-          matchStore.undo();
-          while (matchStore.getView().phase !== 'matchFinished') {
-            if (matchStore.getView().phase === 'legFinished') matchStore.startNextLeg();
-            for (let i = 0; matchStore.getView().phase === 'playing'; ) matchStore.throwDart(matchStore.getView().activePlayerId === 'player-1' ? codes[i++] : 'MISS');
-          }
-        });
+        await finishMatch();
         await go('spiel', '.result');
         eq([await page.locator('.result__title').innerText(), await page.locator('.toast').count(), await page.evaluate(() => window.sameDocument === true)], ['Du gewinnst das Match', 1, true], 'Matchende: Ergebnis bleibt stehen, Hinweis erscheint');
         await page.getByRole('button', { name: 'Fertig' }).click();
@@ -707,6 +709,53 @@ try {
         await page.waitForFunction(() => document.querySelector('.page')?.innerText.includes('9.9.11'), null, { timeout: 8000 });
         await go('spielen', '.action-bar');
         eq([await page.locator('.open-game').count(), dialogs], [0, 0], 'offenes Spiel und Rückfragen');
+      });
+
+      await check('Eingefrorener Tab mit Spiel, zweiter Tab aktualisiert: danach keine Seite aus der neuen Version, nach "Fertig" kommt sie', async () => {
+        await startWithDart();
+        await page.evaluate(() => {
+          window.sameDocument = true;
+          window.ticks = [];
+          setInterval(() => window.ticks.push(Date.now()), 50);
+        });
+        const cdp = await ctx.newCDPSession(page);
+        await cdp.send('Emulation.setFocusEmulationEnabled', { enabled: false }); // sonst gilt der Tab als aktiv und friert nicht ein
+        await cdp.send('Page.setWebLifecycleState', { state: 'frozen' });
+        const from = Date.now() + 200;
+        await deliver('9.9.12', 'VIERTE VERSION');
+        // Jede Seite der neuen Version meldet sich, sobald sie geladen wird
+        for (const name of ['start', 'training', 'statistik', 'design', 'erscheinungsbild', 'schnellwahl']) {
+          const file = join(tmp, `js/ui/pages/${name}.js`);
+          writeFileSync(file, `${readFileSync(file, 'utf8')}\n(globalThis.newPages ??= []).push('${name}');\n`);
+        }
+        const other = await ctx.newPage();
+        watch(other, 'D, Tab neben dem eingefrorenen');
+        await other.goto(`${url}#/einstellungen`);
+        await other.waitForSelector('.toast');
+        await other.locator('.toast').getByRole('button', { name: 'Aktualisieren' }).click();
+        await other.waitForFunction(() => document.querySelector('.page')?.innerText.includes('9.9.12'), null, { timeout: 8000 });
+        await other.waitForFunction(async () => (await caches.keys()).join() === 'darts-shell-9.9.12');
+        const to = Date.now();
+        await cdp.send('Page.setWebLifecycleState', { state: 'active' });
+        await cdp.send('Emulation.setFocusEmulationEnabled', { enabled: true });
+        await cdp.send('Page.bringToFront'); // Rückkehr zum Tab
+        await page.waitForTimeout(500);
+        eq(await page.evaluate(([a, b]) => window.ticks.filter((t) => t > a && t < b).length, [from, to]), 0, 'Tab war nicht eingefroren, Takte');
+        for (const route of ['start', 'training', 'statistik', 'einstellungen', 'design', 'erscheinungsbild', 'schnellwahl', 'spielen']) {
+          await go(route);
+          assert(!/VIERTE VERSION|9\.9\.12|schiefgelaufen/.test(await page.locator('.page').innerText()), `${route}: Teile der neuen Version oder Fehler`);
+        }
+        eq(await page.evaluate(() => [window.sameDocument === true, globalThis.newPages ?? []]), [true, []], 'gleiches Dokument, Seiten aus der neuen Version');
+        await go('spiel', '.game .key--num');
+        eq(await page.locator('.pcard__rest').allInnerTexts(), ['481', '501'], 'Spiel');
+        await go('start'); // der Spielbildschirm zeigt nur eigene Eingaben, daher erst verlassen
+        await finishMatch();
+        await go('spiel', '.result');
+        await page.getByRole('button', { name: 'Fertig' }).click();
+        await page.waitForFunction(() => window.sameDocument === undefined && document.querySelector('h1')?.innerText === 'Neues Spiel', null, { timeout: 8000 });
+        await go('start');
+        assert((await page.locator('.page').innerText()).includes('VIERTE VERSION'), 'neue Version nach Fertig');
+        eq(dialogs, 0, 'Rückfragen');
       });
     } finally {
       await ctx.close();
@@ -829,6 +878,9 @@ try {
     await openGame(page);
     await page.waitForSelector('.key--num');
 
+    await check('Spielstart lädt alle neun Seiten vor (Schutz vor gemischten Versionen, siehe js/app.js)', async () => {
+      await page.waitForFunction(() => new Set(performance.getEntriesByType('resource').map((r) => r.name.match(/ui\/pages\/(\w+)\.js/)?.[1]).filter(Boolean)).size === 9, null, { timeout: 8000 });
+    });
     await check('Start: Single ist ausgewählt, Zahlentasten zeigen S1–S20', async () => {
       eq(await checkedMult(), 'Single', 'Trefferart');
       eq(await labels(), range('S'), 'Beschriftung');

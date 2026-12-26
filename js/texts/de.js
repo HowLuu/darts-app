@@ -6,12 +6,10 @@
 export const T = {
   app: {
     name: 'Darts',
-    tagline: 'Dein Dartszähler und Trainingstagebuch.',
   },
 
   nav: {
     label: 'Hauptnavigation',
-    skip: 'Zum Inhalt springen',
     start: 'Start',
     spielen: 'Spielen',
     training: 'Training',
@@ -21,8 +19,6 @@ export const T = {
 
   phase: {
     // Zuordnung entspricht dem Phasenplan im Konzept (Abschnitt 15)
-    spiellogik: 'Ab Phase 2',
-    spielbildschirm: 'Ab Phase 3',
     speicherung: 'Ab Phase 4',
     statistik: 'Ab Phase 5',
     backup: 'Ab Phase 6',

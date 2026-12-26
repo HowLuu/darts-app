@@ -31,12 +31,13 @@ suite('Aufbau', () => {
       'js/ui/segments.js > ../core/segments.js',
     ]);
   });
-  test('Keine App-Datei benutzt die alte Vorschau, sie wird nicht mehr ausgeliefert', async () => {
+  test('Die alte Vorschau-Rechnung (bis 0.4.0) kommt nicht zurück: weder ausgeliefert noch in App oder Tests benutzt', async () => {
     const list = await readText('service-worker.js');
     ok(!list.includes('preview'), 'Vorschau in der Dateiliste');
     const files = [...list.matchAll(/'\.\/([^']+\.(?:js|html))'/g)].map((m) => m[1]);
     ok(files.length > 30, 'Dateiliste nicht gefunden');
-    for (const file of files) ok(!/x01-preview|js\/preview|parseGameParams/.test(await readText(file)), file);
+    const tests = ['tests/run-logic.mjs', 'tests/state/match.test.js', 'tests/state/setup.test.js', 'tests/state/correction.test.js'];
+    for (const file of [...files, ...tests]) ok(!/x01-preview|js\/preview|parseGameParams/.test(await readText(file)), file);
   });
   test('Der Spielbildschirm enthält keine Spielregel und kennt nur den Spielzustand', async () => {
     const source = code(await readText('js/ui/pages/spiel.js'));

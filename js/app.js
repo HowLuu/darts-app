@@ -65,7 +65,10 @@ outlet.addEventListener(
 let updateToast = null;
 let pagesLoaded = false;
 
-/** Lädt alle Seiten der laufenden Version, bevor eine neue sie ersetzen kann. So mischen sich im Spiel nie zwei Versionen. */
+/**
+ * Lädt beim Spielstart alle Seiten der laufenden Version. So mischen sich im Spiel nie zwei Versionen, auch wenn dieser Tab
+ * eingefroren ist, während ein zweiter aktualisiert: Von der neuen Version erfährt er dann erst, wenn die alten Dateien weg sind.
+ */
 function loadAllPages() {
   if (pagesLoaded) return;
   pagesLoaded = true;
@@ -75,7 +78,7 @@ function loadAllPages() {
 function refreshUpdate() {
   const running = isRunning(matchStore.getView());
   const { updateAvailable } = getPwaState();
-  if (updateAvailable && running) loadAllPages();
+  if (running) loadAllPages();
   if (updateAvailable && !running && !updateToast) {
     updateToast = h(
       'div',

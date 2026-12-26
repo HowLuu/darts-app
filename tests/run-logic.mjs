@@ -1,7 +1,8 @@
 /*
- * Logik-Tests für Phase 1b (nur Node, keine Zusatzprogramme):  node tests/run-logic.mjs
- * Geprüft werden Treffer-Kürzel, Schnellwahl-Speicher und die alte Rechenlogik der Vorschau (tests/state/x01-preview.js).
- * Sie gehört nicht mehr zur App und dient nur noch als Vergleich. Die Spiellogik selbst prüft tests/run-core.mjs.
+ * Logik-Tests seit Phase 1b (nur Node, keine Zusatzprogramme):  node tests/run-logic.mjs
+ * Geprüft werden Treffer-Kürzel, Schnellwahl-Speicher und 24 feste Fälle zu Rest, Bust, Checkout, Average, Rückgängig und
+ * Checkout-Wegen. Sie prüften früher die Vorschau-Rechnung und laufen seit 0.5.0 über Spielzustand und Kern der App.
+ * Ausführlich prüft tests/run-core.mjs die Spiellogik.
  */
 import { dirname, join } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
@@ -11,7 +12,10 @@ const load = (p) => import(pathToFileURL(join(ROOT, p)));
 
 const S = await load('js/ui/segments.js');
 const Q = await load('js/state/quickpicks.js');
-const X = await load('tests/state/x01-preview.js');
+const { createMatchStore, PLAYER_IDS } = await load('js/state/match.js');
+const X = await load('js/core/x01.js');
+const C = await load('js/core/checkout.js');
+const H = await load('tests/core/harness.js');
 
 let passed = 0;
 const failed = [];
@@ -28,13 +32,33 @@ function check(name, fn) {
 const eq = (got, want, what = 'Wert') => {
   if (JSON.stringify(got) !== JSON.stringify(want)) throw new Error(`${what}: erwartet ${JSON.stringify(want)}, erhalten ${JSON.stringify(got)}`);
 };
-/** Spielt eine Folge von Darts; gibt Spiel und letztes Ereignis zurück. */
-function play(game, ...codes) {
-  let event;
-  for (const c of codes) ({ game, event } = X.throwDart(game, c));
-  return { game, event };
+const near = H.near;
+/** Neues Spiel mit einem Leg. */
+function game(options = {}) {
+  const store = createMatchStore(H.makeEnv());
+  store.start({ players: 2, startScore: 501, format: H.fixed(1), ...options });
+  return store;
 }
-const withScores = (scores, opts) => ({ ...X.createGame(opts), scores });
+/** Wirft eine Folge von Darts, jeder muss angenommen werden. Liefert das letzte Ereignis. */
+function play(store, ...codes) {
+  let event;
+  for (const code of codes) {
+    event = store.throwDart(code);
+    if (event.type === 'rejected') throw new Error(`${code} abgelehnt: ${event.reason}`);
+  }
+  return event;
+}
+/** Spiel (301), in dem Spieler 1 am Zug ist und genau diesen Rest hat. Der Gast hat nur Miss geworfen. */
+function at(rest) {
+  const store = game({ startScore: 301 });
+  const codes = H.dartsTo(301, rest);
+  while (codes.length) play(store, ...codes.splice(0, 3), 'MISS', 'MISS', 'MISS');
+  eq([rests(store), active(store)], [[rest, 301], 0], 'Ausgangslage');
+  return store;
+}
+const one = (store) => store.getView().players[0];
+const rests = (store) => store.getView().players.map((p) => p.rest);
+const active = (store) => PLAYER_IDS.indexOf(store.getView().activePlayerId);
 
 console.log('\nTreffer-Kürzel');
 check('Punkte: S20=20, D20=40, T20=60, T19=57, Bull=25, Bullseye=50, Miss=0', () => {
@@ -93,141 +117,162 @@ check('Rückgabe ist eine Kopie (kein Ändern von außen)', () => {
   eq(Q.getQuickPicks()[0], 'T20');
 });
 
-console.log('\nVorschau-Rechenlogik: Aufnahmen, Bust, Checkout');
+console.log('\nSpielzustand: Aufnahmen, Bust, Checkout');
 check('Drei Darts: Rest sinkt, Spielerwechsel, Aufnahme gespeichert', () => {
-  const { game, event } = play(X.createGame(), 'T20', 'T20', 'T20');
-  eq(event.type, 'turn');
-  eq(game.scores, [321, 501]);
-  eq(game.active, 1);
-  eq(X.lastTurn(game, 0).darts, ['T20', 'T20', 'T20']);
-  eq(X.lastTurn(game, 0).total, 180);
+  const store = game();
+  eq(play(store, 'T20', 'T20', 'T20').type, 'turn');
+  eq(rests(store), [321, 501]);
+  eq(active(store), 1);
+  eq(one(store).lastTurn, { darts: ['T20', 'T20', 'T20'], points: 180, bust: false, checkout: false });
 });
 check('Laufende Aufnahme: Rest des aktiven Spielers zieht die bisherigen Darts ab', () => {
-  const { game } = play(X.createGame(), 'T20', 'S5');
-  eq(X.displayRest(game, 0), 436);
-  eq(X.currentTotal(game), 65);
-  eq(X.displayRest(game, 1), 501);
+  const store = game();
+  play(store, 'T20', 'S5');
+  eq(rests(store), [436, 501]);
+  eq(store.getView().turn.points, 65);
 });
 check('Checkout 13 → S1, D6: Leg gewonnen, Anzeige 0 (nicht −13)', () => {
-  const { game, event } = play(withScores([13, 501]), 'S1', 'D6');
-  eq(event.type, 'win');
-  eq(X.displayRest(game, 0), 0);
-  eq(X.lastTurn(game, 0).darts, ['S1', 'D6'], 'nur geworfene Darts');
-  eq(X.lastTurn(game, 0).total, 13);
+  const store = at(13);
+  eq(play(store, 'S1', 'D6').type, 'match');
+  eq(store.getView().legWinnerId, PLAYER_IDS[0]);
+  eq(rests(store)[0], 0);
+  eq(one(store).lastTurn, { darts: ['S1', 'D6'], points: 13, bust: false, checkout: true }, 'nur geworfene Darts');
 });
 check('Checkout 75 → Bull (25), Bullseye (50): Leg gewonnen, Anzeige 0 (nicht −75)', () => {
-  const { game, event } = play(withScores([75, 501]), 'BULL', 'BULLSEYE');
-  eq(event.type, 'win');
-  eq(X.displayRest(game, 0), 0);
+  const store = at(75);
+  eq(play(store, 'BULL', 'BULLSEYE').type, 'match');
+  eq(rests(store)[0], 0);
 });
 check('Checkout mit dem ersten Dart (D20 bei 40): nur ein Dart in der letzten Aufnahme', () => {
-  const { game } = play(withScores([40, 501]), 'D20');
-  eq(X.lastTurn(game, 0).darts, ['D20']);
-  eq(game.darts[0], 1);
+  const store = at(40);
+  const before = one(store).darts;
+  play(store, 'D20');
+  eq(one(store).lastTurn.darts, ['D20']);
+  eq(one(store).darts - before, 1);
 });
-check('Nach dem Checkout werden weitere Darts ignoriert', () => {
-  const { game } = play(withScores([40, 501]), 'D20');
-  eq(X.throwDart(game, 'T20').event.type, 'ignored');
+check('Nach dem Checkout werden weitere Darts abgelehnt', () => {
+  const store = at(40);
+  play(store, 'D20');
+  const match = store.getMatch();
+  eq(store.throwDart('T20').type, 'rejected');
+  eq(store.getMatch() === match, true, 'Spielstand unverändert');
 });
 check('Bust bei Überwerfen: 0 Punkte, nur geworfene Darts zählen, Gegner ist dran', () => {
-  const { game, event } = play(withScores([50, 501]), 'T20');
-  eq(event.type, 'bust');
-  eq(game.scores, [50, 501]);
-  eq(game.darts[0], 1);
-  eq(game.points[0], 0);
-  eq(game.active, 1);
-  eq(X.lastTurn(game, 0).bust, true);
+  const store = at(50);
+  const before = one(store).darts;
+  eq(play(store, 'T20').type, 'bust');
+  eq(rests(store), [50, 301]);
+  eq(one(store).darts - before, 1);
+  near(one(store).average, ((301 - 50) / (before + 1)) * 3, 'Punkte');
+  eq(active(store), 1);
+  eq(one(store).lastTurn, { darts: ['T20'], points: 0, bust: true, checkout: false });
 });
-check('Bust bei Rest 1', () => eq(play(withScores([21, 501]), 'S20').event.type, 'bust'));
+check('Bust bei Rest 1', () => eq(play(at(21), 'S20').type, 'bust'));
 check('Bust bei Rest 0 ohne Double (S16, S16 bei 32; Bull bei 25)', () => {
-  eq(play(withScores([32, 501]), 'S16', 'S16').event.type, 'bust');
-  eq(play(withScores([25, 501]), 'BULL').event.type, 'bust');
+  eq(play(at(32), 'S16', 'S16').type, 'bust');
+  eq(play(at(25), 'BULL').type, 'bust');
 });
 check('Average = Punkte ÷ Darts × 3 (Bust-Darts zählen mit 0 Punkten)', () => {
-  let { game } = play(X.createGame(), 'T20', 'T20', 'T20'); // Du: 180 mit 3 Darts
-  ({ game } = play(game, 'S1', 'S1', 'S1')); // Gast
-  ({ game } = play({ ...game, scores: [10, game.scores[1]] }, 'T20')); // Du: Bust mit 1 Dart
-  eq(game.darts[0], 4);
-  eq(X.average(game, 0), 135);
-  eq(X.average(X.createGame(), 0), null);
+  const store = game();
+  eq(one(store).average, null, 'ohne Darts');
+  for (const turn of [['T20', 'T20', 'T20'], ['T20', 'T20', 'T20'], ['T20', 'T19', 'S16']]) play(store, ...turn, 'S1', 'S1', 'S1');
+  eq(rests(store)[0], 8);
+  eq(play(store, 'T20').type, 'bust'); // Bust mit einem Dart
+  eq(one(store).darts, 10);
+  near(one(store).average, 147.9); // 493 Punkte mit 10 Darts
 });
 check('Solo-Spiel: derselbe Spieler bleibt dran', () => {
-  const { game } = play(X.createGame({ names: ['Du'] }), 'S20', 'S20', 'S20');
-  eq(game.active, 0);
-  eq(game.scores, [441]);
+  const store = game({ players: 1 });
+  play(store, 'S20', 'S20', 'S20');
+  eq(active(store), 0);
+  eq(rests(store), [441]);
 });
-check('Erster Anwurf durch Spieler 2', () => eq(X.createGame({ first: 1 }).active, 1));
-check('Ungültiger Dart wird ignoriert', () => eq(X.throwDart(X.createGame(), 'S25').event.type, 'ignored'));
-check('Zustand wird nie verändert (reine Funktionen)', () => {
-  const g = X.createGame();
-  const copy = JSON.stringify(g);
-  play(g, 'T20', 'T20', 'T20');
-  X.undo(g);
-  eq(JSON.stringify(g), copy);
+check('Erster Anwurf durch Spieler 2', () => eq(active(game({ first: 1 })), 1));
+check('Ungültiger Dart wird abgelehnt', () => {
+  const store = game();
+  eq(store.throwDart('S25').type, 'rejected');
+  eq(store.getView().hasDarts, false);
+});
+check('Zustand wird nie verändert (reine Funktionen des Kerns)', () => {
+  const env = H.makeEnv();
+  const states = [H.newMatch(env)]; // eingefroren
+  const copy = JSON.stringify(states[0]);
+  for (const code of ['T20', 'T20', 'T20']) states.push(H.deepFreeze(X.throwDart(states.at(-1), code, {}, env).state));
+  const copies = states.map((s) => JSON.stringify(s));
+  X.undo(states.at(-1), env);
+  eq(JSON.stringify(states[0]), copy);
+  eq(states.map((s) => JSON.stringify(s)), copies);
 });
 
-console.log('\nVorschau-Rechenlogik: Rückgängig über mehrere Aufnahmen');
+console.log('\nSpielzustand: Rückgängig über mehrere Aufnahmen');
 check('Rückgängig entfernt zuerst Darts der laufenden Aufnahme', () => {
-  let { game } = play(X.createGame(), 'T20', 'S20');
-  const r = X.undo(game);
-  eq(r.event.type, 'dart');
-  eq(r.game.current, ['T20']);
+  const store = game();
+  play(store, 'T20', 'S20');
+  const event = store.undo();
+  eq([event.type, event.reopened, event.segment], ['undo', false, 'S20']);
+  eq(store.getView().turn.darts, ['T20']);
 });
 check('Leere Aufnahme: öffnet die vorige Aufnahme des Gegners wieder (Spielerwechsel zurück)', () => {
-  let { game } = play(X.createGame(), 'T20', 'T20', 'T20'); // Du → 321, Gast dran
-  const r = X.undo(game);
-  eq(r.event, { type: 'reopen', player: 0 });
-  eq(r.game.active, 0);
-  eq(r.game.current, ['T20', 'T20']);
-  eq(r.game.scores, [501, 501]);
-  eq(X.displayRest(r.game, 0), 381);
-  eq([r.game.points[0], r.game.darts[0]], [0, 0], 'Punkte und Darts zurückgerechnet');
+  const store = game();
+  play(store, 'T20', 'T20', 'T20'); // Du → 321, Gast dran
+  const event = store.undo();
+  eq([event.type, event.reopened, event.playerId], ['undo', true, PLAYER_IDS[0]]);
+  eq(active(store), 0);
+  eq(store.getView().turn, { darts: ['T20', 'T20'], points: 120 });
+  eq(rests(store), [381, 501]);
+  eq([one(store).darts, one(store).average, one(store).lastTurn], [0, null, null], 'Punkte und Darts zurückgerechnet');
 });
 check('Mehrere Schritte zurück über drei Aufnahmen und zwei Spielerwechsel', () => {
-  let { game } = play(X.createGame(), 'T20', 'T20', 'T20', 'S1', 'S2', 'S3', 'T19', 'T19', 'T19');
-  eq(game.scores, [150, 495]);
-  for (let i = 0; i < 9; i++) game = X.undo(game).game;
-  eq(game.scores, [501, 501]);
-  eq(game.current, []);
-  eq(game.history, []);
-  eq(game.active, 0);
-  eq(X.undo(game).event.type, 'none');
+  const store = game();
+  play(store, 'T20', 'T20', 'T20', 'S1', 'S2', 'S3', 'T19', 'T19', 'T19');
+  eq(rests(store), [150, 495]);
+  for (let i = 0; i < 9; i++) eq(store.undo().type, 'undo');
+  eq(rests(store), [501, 501]);
+  eq(store.getView().turn.darts, []);
+  eq([store.getView().hasDarts, store.getView().players.map((p) => p.lastTurn)], [false, [null, null]]);
+  eq(active(store), 0);
+  eq(store.undo().type, 'rejected');
 });
 check('Bust rückgängig: Darts zählen nicht mehr, Rest unverändert, Spieler wieder dran', () => {
-  let { game } = play(withScores([50, 501]), 'S10', 'T20'); // Bust
-  const r = X.undo(game);
-  eq(r.game.active, 0);
-  eq(r.game.current, ['S10']);
-  eq(r.game.darts[0], 0);
-  eq(X.displayRest(r.game, 0), 40);
+  const store = at(50);
+  const before = one(store).darts;
+  play(store, 'S10', 'T20'); // Bust
+  store.undo();
+  eq(active(store), 0);
+  eq(store.getView().turn.darts, ['S10']);
+  eq(one(store).darts, before);
+  eq(rests(store)[0], 40);
 });
 check('Checkout rückgängig: Leg wieder offen, Rest zurück', () => {
-  let { game } = play(withScores([13, 501]), 'S1', 'D6');
-  const r = X.undo(game);
-  eq(r.game.winner, null);
-  eq(r.game.current, ['S1']);
-  eq(X.displayRest(r.game, 0), 12);
-  eq(r.game.points[0], 0);
+  const store = at(13);
+  const before = one(store).average;
+  play(store, 'S1', 'D6');
+  store.undo();
+  eq([store.getView().phase, store.getView().legWinnerId, store.getView().result], ['playing', null, null]);
+  eq(store.getView().turn.darts, ['S1']);
+  eq(rests(store)[0], 12);
+  eq(one(store).average, before, 'Punkte');
 });
 check('Nach Rückgängig und neuem Dart wird korrekt weitergerechnet (Korrektur einer Aufnahme)', () => {
-  let { game } = play(X.createGame(), 'T20', 'T20', 'T20');
-  game = X.undo(game).game; // T20 T20 offen
-  ({ game } = play(game, 'T19'));
-  eq(game.scores, [324, 501]);
-  eq(X.lastTurn(game, 0).darts, ['T20', 'T20', 'T19']);
+  const store = game();
+  play(store, 'T20', 'T20', 'T20');
+  store.undo(); // T20 T20 offen
+  play(store, 'T19');
+  eq(rests(store), [324, 501]);
+  eq(one(store).lastTurn.darts, ['T20', 'T20', 'T19']);
 });
 
-console.log('\nCheckout-Vorschlag (vereinfacht, Vorschau)');
+console.log('\nCheckout-Tabelle des Kerns');
 check('Bekannte Wege: 170 = T20 T20 Bullseye, 40 = D20, 50 = Bullseye, 61 endet auf Double', () => {
-  eq(X.suggestCheckout(170), ['T20', 'T20', 'BULLSEYE']);
-  eq(X.suggestCheckout(40), ['D20']);
-  eq(X.suggestCheckout(50), ['BULLSEYE']);
-  eq(S.parseSegment(X.suggestCheckout(61).at(-1)).isDouble, true);
+  eq(C.getRoute(170), ['T20', 'T20', 'BULLSEYE']);
+  eq(C.getRoute(40), ['D20']);
+  eq(C.getRoute(50, 1), ['BULLSEYE']);
+  eq(S.parseSegment(C.getRoute(61).at(-1)).isDouble, true);
 });
 check('Jeder Rest 2–170: Weg summiert richtig, endet auf Double; keiner bei 159, 162, 163, 165, 166, 168, 169', () => {
   const none = [];
   for (let r = 2; r <= 170; r++) {
-    const route = X.suggestCheckout(r, 3);
+    const route = C.getRoute(r, 3);
     if (!route.length) {
       none.push(r);
       continue;
@@ -238,10 +283,10 @@ check('Jeder Rest 2–170: Weg summiert richtig, endet auf Double; keiner bei 15
   eq(none, [159, 162, 163, 165, 166, 168, 169]);
 });
 check('Mit weniger Darts: 100 mit 1 Dart nicht möglich, mit 2 Darts T20 D20', () => {
-  eq(X.suggestCheckout(100, 1), []);
-  eq(X.suggestCheckout(100, 2), ['T20', 'D20']);
+  eq(C.getRoute(100, 1), []);
+  eq(C.getRoute(100, 2), ['T20', 'D20']);
 });
-check('Außerhalb 2–170 kein Vorschlag (0, 1, 171, 501)', () => eq([0, 1, 171, 501].map((r) => X.suggestCheckout(r).length), [0, 0, 0, 0]));
+check('Außerhalb 2–170 kein Vorschlag (0, 1, 171, 501)', () => eq([0, 1, 171, 501].map((r) => C.getRoute(r).length), [0, 0, 0, 0]));
 
 console.log(`\n${passed} Prüfungen bestanden, ${failed.length} fehlgeschlagen.`);
 if (failed.length) {

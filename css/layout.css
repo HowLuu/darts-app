@@ -318,9 +318,9 @@ html:has(body[data-route="spiel"]) {
   overscroll-behavior: none;
 }
 
-/* ---------- Streifen gegen die iOS-Unschärfe am oberen Rand (seit 0.3.1, Versuch) ----------
+/* ---------- Streifen gegen die iOS-Unschärfe am oberen Rand (seit 0.3.1, auf dem iPhone bestätigt) ----------
  * iOS legt bei Apps vom Home-Bildschirm eine Unschärfe über den oberen Rand. Ein fest stehendes Element über
- * die ganze Breite mit angegebener Hintergrundfarbe soll das verhindern (mehr als 10 px hoch, daher 11 px).
+ * die ganze Breite mit angegebener Hintergrundfarbe verhindert das (mehr als 10 px hoch, daher 11 px).
  * Der Streifen ist vollständig durchsichtig und verdeckt nichts: background-clip: text zeichnet die Farbe nur
  * hinter Text, und das Element ist leer. Deshalb keinen Text einfügen und die Hintergrundfarbe nicht entfernen.
  * Nur iOS/iPadOS (@supports), nur installierte App, nur Hochformat; sonst gibt es den Streifen nicht.

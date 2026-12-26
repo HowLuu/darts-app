@@ -1,13 +1,12 @@
 /* Spielzustand und Anzeigewerte (js/state/match.js, js/state/match-view.js). */
 import { suggestRoute } from '../../js/core/checkout.js';
 import { createDraft, addChange, applyDraft } from '../../js/core/correction.js';
-import { ALL_SEGMENTS } from '../../js/core/segments.js';
+import { ALL_SEGMENTS, parseSegment } from '../../js/core/segments.js';
 import { liveAverage } from '../../js/core/stats.js';
 import { replay } from '../../js/core/x01.js';
 import { buildMatchView } from '../../js/state/match-view.js';
 import { createMatchStore, isRunning, PLAYER_IDS } from '../../js/state/match.js';
 import { bestOf, dartsTo, deepFreeze, eq, fixed, makeEnv, near, ok, random, randomDart, suite, test, throws } from '../core/harness.js';
-import * as Preview from './x01-preview.js';
 
 const [P1, P2] = PLAYER_IDS;
 const LEG_301 = 'T20 T20 T20 T20 T7 D20'.split(' '); // sechs Darts, danach Checkout
@@ -421,83 +420,59 @@ suite('Spielzustand: Nichts ändert sich unbemerkt', () => {
 });
 
 suite('Spielzustand: Zufallsspiele', () => {
-  test('300 Spiele mit einem Leg: Anzeige stimmt nach jeder Eingabe mit der alten Vorschau überein', () => {
-    let undos = 0;
-    let busts = 0;
-    let checkouts = 0;
+  test('300 Spiele in allen Formaten: Anzeige stimmt nach jeder Eingabe mit dem Kern überein, auch mit Rückgängig', () => {
+    const count = { inputs: 0, undos: 0, busts: 0, checkouts: 0, legEnds: 0, refused: 0 };
     for (let seed = 1; seed <= 300; seed++) {
-      const rnd = random(seed);
-      const players = seed % 3 === 0 ? 1 : 2;
-      const first = players === 2 ? seed % 2 : 0;
-      const startScore = seed % 5 ? 301 : 501;
-      const store = newStore({ players, startScore, first });
-      let game = Preview.createGame({ start: startScore, names: players === 1 ? ['Du'] : ['Du', 'Gast'], first });
-      for (let step = 0; step < 400; step++) {
-        const back = rnd() < 0.1;
-        const { phase } = store.getView();
-        if (phase !== 'playing' && !back) break;
-        if (back) {
-          const event = store.undo();
-          const old = Preview.undo(game);
-          eq(event.type === 'rejected', old.event.type === 'none', `Spiel ${seed}: Rückgängig`);
-          game = old.game;
-          undos++;
-        } else {
-          const code = randomDart(replay(store.getMatch()), rnd, ALL_SEGMENTS);
-          const event = hit(store, [code]);
-          const old = Preview.throwDart(game, code);
-          eq(event.type === 'match' ? 'win' : event.type, old.event.type, `Spiel ${seed}: Ereignis`);
-          game = old.game;
-          if (event.type === 'bust') busts++;
-          if (event.type === 'match') checkouts++;
-        }
-        const view = store.getView();
-        const at = `Spiel ${seed}, Eingabe ${step + 1}`;
-        eq(view.activePlayerId, game.winner === null ? PLAYER_IDS[game.active] : null, `${at}: am Zug`);
-        eq([view.turn.darts, view.turn.points], [game.current, Preview.currentTotal(game)], `${at}: Aufnahme`);
-        eq(view.legWinnerId, game.winner === null ? null : PLAYER_IDS[game.winner], `${at}: Sieger`);
-        view.players.forEach((p, i) => {
-          const last = Preview.lastTurn(game, i);
-          eq([p.rest, p.darts, p.average], [Preview.displayRest(game, i), game.darts[i], Preview.average(game, i)], `${at}: Rest, Darts, Average`);
-          eq(p.lastTurn, last && { darts: last.darts, points: last.bust ? 0 : last.total, bust: last.bust, checkout: last.win }, `${at}: letzte Aufnahme`);
-        });
-      }
-    }
-    ok(undos > 300 && busts > 100 && checkouts > 200, `zu wenige Fälle: ${undos} Rückgängig, ${busts} Bust, ${checkouts} Checkout`);
-  });
-  test('60 Spiele mit mehreren Legs: Anzeige stimmt nach jeder Eingabe mit dem Kern überein, auch mit Rückgängig', () => {
-    let legEnds = 0;
-    for (let seed = 1; seed <= 60; seed++) {
       const rnd = random(1000 + seed);
       const players = seed % 4 === 0 ? 1 : 2;
-      const format = players === 2 && seed % 2 ? bestOf([3, 5, 7][seed % 3]) : fixed(2 + (seed % 4));
-      const store = newStore({ players, startScore: 301, format, first: players === 2 && seed % 3 === 0 ? 1 : 0 });
+      const format = players === 2 && seed % 2 ? bestOf([1, 3, 5, 7][seed % 8 >> 1]) : fixed(1 + (seed % 5));
+      const store = newStore({ players, startScore: seed % 5 ? 301 : 501, format, first: players === 2 && seed % 3 === 0 ? 1 : 0 });
       for (let step = 0; step < 3000; step++) {
-        const { phase } = store.getView();
+        const { phase, hasDarts } = store.getView();
         const back = rnd() < 0.05;
         if (phase === 'matchFinished' && !back) break;
-        if (back) store.undo();
-        else if (phase === 'legFinished') {
+        count.inputs++;
+        if (back) {
+          eq(store.undo().type, hasDarts ? 'undo' : 'rejected', `Spiel ${seed}: Rückgängig`);
+          count[hasDarts ? 'undos' : 'refused']++;
+        } else if (phase === 'legFinished') {
           const announced = store.getView().nextStarterId;
           store.startNextLeg();
           eq(store.getView().activePlayerId, announced, `Spiel ${seed}: angekündigter Werfer`);
-          legEnds++;
-        } else hit(store, [randomDart(replay(store.getMatch()), rnd, ALL_SEGMENTS)]);
+          count.legEnds++;
+        } else {
+          const { type } = hit(store, [randomDart(replay(store.getMatch()), rnd, ALL_SEGMENTS)]);
+          if (type === 'bust') count.busts++;
+          if (type === 'leg' || type === 'match') count.checkouts++;
+        }
         const match = store.getMatch();
         const core = replay(match);
         const view = store.getView();
         const at = `Spiel ${seed}, Eingabe ${step + 1}`;
-        eq([view.phase, view.activePlayerId, view.legNumber, view.result], [core.phase, core.activePlayerId, core.legs.length, core.result], at);
+        eq([view.phase, view.activePlayerId, view.legNumber, view.legWinnerId, view.result], [core.phase, core.activePlayerId, core.legs.length, core.leg.winnerId, core.result], at);
         eq(core.issues, [], `${at}: Widersprüche`);
+        const open = core.currentTurn?.darts.map((d) => d.segmentKey) ?? [];
+        eq(view.turn, { darts: open, points: open.reduce((sum, code) => sum + parseSegment(code).points, 0) }, `${at}: laufende Aufnahme`);
         for (const p of view.players) {
-          const closed = core.leg.turns.filter((t) => t.playerId === p.id && t.status !== 'open');
+          const closed = (legs) => legs.flatMap((l) => l.turns).filter((t) => t.playerId === p.id && t.status !== 'open');
+          // Darts und Average hier einzeln nachgezählt: Bust-Darts zählen mit, bringen aber keine Punkte
+          const totals = (turns) => {
+            const darts = turns.flatMap((t) => t.darts).length;
+            const points = turns.filter((t) => t.status !== 'bust').flatMap((t) => t.darts).reduce((sum, d) => sum + parseSegment(d.segmentKey).points, 0);
+            return { darts, average: darts ? (points / darts) * 3 : null };
+          };
+          const [whole, leg] = [totals(closed(core.legs)), totals(closed([core.leg]))];
           eq([p.rest, p.legsWon, p.average], [core.rests[p.id], core.legsWon[p.id], liveAverage(match, p.id)], at);
-          eq(p.lastTurn?.darts ?? null, closed.at(-1)?.darts.map((d) => d.segmentKey) ?? null, `${at}: letzte Aufnahme`);
-          eq(p.leg.darts, closed.reduce((sum, t) => sum + t.darts.length, 0), `${at}: Darts im Leg`);
+          eq([p.darts, p.leg.darts, p.average === null, p.leg.average === null], [whole.darts, leg.darts, whole.average === null, leg.average === null], `${at}: Darts`);
+          if (whole.darts) near(p.average, whole.average, `${at}: Average`);
+          if (leg.darts) near(p.leg.average, leg.average, `${at}: Average im Leg`);
+          const last = closed([core.leg]).at(-1);
+          const bust = last?.status === 'bust';
+          eq(p.lastTurn, last ? { darts: last.darts.map((d) => d.segmentKey), points: bust ? 0 : last.darts.reduce((sum, d) => sum + parseSegment(d.segmentKey).points, 0), bust, checkout: last.status === 'checkout' } : null, `${at}: letzte Aufnahme`);
         }
       }
       eq(store.getView().phase, 'matchFinished', `Spiel ${seed} beendet`);
     }
-    ok(legEnds > 60, `zu wenige Legwechsel: ${legEnds}`);
+    ok(count.legEnds > 300 && count.undos > 500 && count.busts > 300 && count.checkouts > 600 && count.refused > 0, `zu wenige Fälle: ${JSON.stringify(count)}`);
   });
 });

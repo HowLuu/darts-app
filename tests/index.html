@@ -58,7 +58,7 @@
 
   /** Führt tests/run-logic.mjs (für Node geschrieben) unverändert im Browser aus und liest die Ausgabe mit. */
   async function runLogic() {
-    const name = 'Bestehende Prüfungen der Vorschau (tests/run-logic.mjs)';
+    const name = 'Treffer-Kürzel, Schnellwahl und feste Spielfälle (tests/run-logic.mjs)';
     let source = await readText('tests/run-logic.mjs');
     const replaceOnce = (pattern, text) => {
       if (!pattern.test(source)) throw new Error(`run-logic.mjs: ${pattern} nicht gefunden`);

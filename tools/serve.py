@@ -100,7 +100,7 @@ def main():
             print(f"Auf dem iPhone/iPad (gleiches WLAN) in Safari öffnen: http://{ip}:{port}/")
         else:
             print("Die Adresse im WLAN konnte nicht ermittelt werden (ipconfig zeigt die IPv4-Adresse).")
-        print("Hinweis: Ohne HTTPS gibt es auf dem iPhone keinen Offline-Betrieb; das folgt mit GitHub Pages in Phase 7.")
+        print("Hinweis: Ohne HTTPS gibt es auf dem iPhone keinen Offline-Betrieb. Den gibt es mit der veröffentlichten App auf GitHub Pages.")
     print("Beenden mit Strg+C oder durch Schließen dieses Fensters.")
     if not args.no_browser:
         threading.Timer(0.6, lambda: webbrowser.open(url)).start()
