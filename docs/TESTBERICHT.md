@@ -1,13 +1,15 @@
 # Testbericht Version 0.5.0 (Phase 3, Schritt 9: Abschluss und Bereinigung)
 
-Stand: 2026-12-25. Getestet am Windows-PC. **Kein Test auf iPhone oder iPad, keiner in Safari oder WebKit.** Die Läufe bei GitHub folgen nach dem Push.
+Stand: 2026-12-26. Getestet am Windows-PC. **Kein Test auf iPhone oder iPad, keiner in Safari.** Lauf 13 bei GitHub zu `95980b8`: WebKit bestanden, in Chromium 491 bestanden
+und 1 fehlgeschlagen („Eingefrorener Tab mit Spiel“). Das war ein Fehler des Tests, nicht der App (siehe „Prüfung mit eingefrorenem Tab“). Seither ist nur der Test
+geändert, der App-Code nicht. Der Lauf bei GitHub mit dem korrigierten Test steht noch aus.
 
 | Test | Umgebung | Ergebnis |
 |---|---|---|
 | Testseite: 102 Spiellogik und Aufbau, 61 Spielzustand, 122 Oberfläche, 37 Kürzel, Schnellwahl und feste Spielfälle | Google Chrome 159, unsichtbar gestartet | 322 bestanden, 0 fehlgeschlagen |
 | Dieselbe Testseite mit breiter Schrift (Verdana) | Google Chrome 159, Wegwerfkopie | 322 bestanden, 0 fehlgeschlagen |
 | `run-core.mjs` / `run-logic.mjs` / `run-static.mjs` | Node | 163 / 37 / 172 bestanden, 0 fehlgeschlagen |
-| `run-browser.mjs` mit nachgebildeter Playwright-Bedienung (2 Prüfungen neu) | Google Chrome 159, Wegwerfkopie | 492 bestanden, 0 fehlgeschlagen |
+| `run-browser.mjs` mit nachgebildeter Playwright-Bedienung (2 Prüfungen neu, eine davon korrigiert) | Google Chrome 159, Wegwerfkopie | 492 bestanden, 0 fehlgeschlagen |
 | Gegenprobe: 11 absichtliche Fehler in Anzeigewerten, Kern und Schutzprüfung | Node, Wegwerfkopie | alle 11 erkannt |
 | Gegenprobe: Browsertest ohne das Vorladen beim Spielstart | Google Chrome 159, Wegwerfkopie | genau die 2 neuen Prüfungen schlagen an |
 | Update von der echten Version 0.4.0 (aus `main`) auf 0.5.0 und Rückweg | Google Chrome 159, Wegwerfkopie | bestanden, siehe unten |
@@ -16,6 +18,27 @@ Stand: 2026-12-25. Getestet am Windows-PC. **Kein Test auf iPhone oder iPad, kei
 **Eingefrorener Tab:** Mit 09614e7 kamen nach der Rückkehr noch nie geöffnete Seiten aus der neuen Version. Seit 0.5.0 lädt die App beim Spielstart alle neun
 Seiten vor. Mit eingefrorenem und mit nicht eingefrorenem Tab zeigen danach alle Seiten die laufende Version, das Spiel bleibt, am Matchende erscheint der
 Hinweis und nach „Fertig“ lädt die neue Version. Ohne Spiel lädt der Tab nach der Rückkehr gleich die neue Version.
+
+**Prüfung mit eingefrorenem Tab (Korrektur vom 2026-12-26)**
+
+- Ursache des Fehlers: Der Tab war bei GitHub nie eingefroren, die Meldung lautete „Tab war nicht eingefroren, Takte: erwartet 0, erhalten 97“. Die Takte stammen aus einem Zähler,
+  den nur der Test in die Seite einsetzt (alle 50 ms).
+- Warum Playwright den Tab nicht einfrieren konnte: Playwright hält jeden Tab dauerhaft als sichtbar fest, und Chromium friert sichtbare Tabs nicht ein. Der Test wollte das über eine
+  zweite Verbindung abschalten, das gilt aber nur für diese Verbindung. Die Nachbildung am PC hatte nur eine Verbindung, deshalb war der Test dort grün. Mit zwei Verbindungen
+  tritt derselbe Fehler auch am PC auf.
+- Neue Methode: Nur diese Prüfung startet einen eigenen Chromium-Prozess ohne Playwright, gesteuert über das DevTools-Protokoll. Ablauf: zwei Tabs mit der echten Version 0.5.0, Spiel mit einem Dart,
+  einfrieren, Nachweis, erst dann das Update im zweiten Tab, Rückkehr, alle Seiten öffnen, Spielstand vergleichen, Match beenden, „Fertig“, neue Version.
+- Nachweis des Einfrierens: Der Tab meldet sich als verborgen, hat das Ereignis „freeze“ gemeldet, und sein Zähler steht eine Sekunde lang still. Nach dem Update steht er
+  noch auf demselben Wert. Trifft eines davon nicht zu, schlägt die Prüfung fehl.
+
+| Nachweis (Google Chrome 159, Wegwerfkopie) | Ergebnis |
+|---|---|
+| Aktuelle App, Tab nachweislich eingefroren | bestanden, 8 von 8 Wiederholungen |
+| Tab bleibt wach, weil er wie bei Playwright als sichtbar gilt | fehlgeschlagen wie erwartet, noch vor dem Update |
+| Befehl zum Einfrieren fehlt | fehlgeschlagen wie erwartet, noch vor dem Update |
+| App ohne das Vorladen der neun Seiten | fehlgeschlagen wie erwartet, sechs Seiten aus der neuen Version |
+
+WebKit führt diese Prüfung nicht aus, der ganze Update-Abschnitt läuft nur in Chromium. Über eingefrorene Tabs in Safari sagt sie nichts aus.
 
 **Startzeit des Spiels**, vom Tippen auf „Spiel starten“ bis zum gezeichneten Spielbildschirm, Chrome am PC, Median (90 % der Durchläufe schneller als):
 
@@ -81,7 +104,7 @@ Bekannt:
 - Das Einfrieren lässt sich nur in Chromium nachstellen. In WebKit wird geprüft, dass nach dem Spielstart alle Seiten geladen sind.
 - Das Konzept schließt eine dunkle Oberfläche aus. „Dark“ bleibt nach Entscheidung vom 2026-12-25, das Konzept ist noch zu ergänzen.
 
-Nicht durchgeführt: `tests/run-browser.mjs` mit echtem Playwright in Chromium und WebKit (läuft bei GitHub nach dem Push) und alle Gerätetests auf iPhone und iPad
+Nicht durchgeführt: der korrigierte `tests/run-browser.mjs` mit echtem Playwright (läuft bei GitHub nach dem Push) und alle Gerätetests auf iPhone und iPad
 (Installation, Offline, Wake Lock, App-Wechsel, Update). Sie brauchen https und folgen nach der Veröffentlichung.
 
 ## Offen: Netzwerkabbruch in WebKit (ungeklärt, nicht behoben)
@@ -96,7 +119,7 @@ Tritt der Abbruch wieder auf, wird der Lauf rot und das Protokoll zeigt zusätzl
 
 Schritt 8 ändert, wann die App im Spiel neu lädt. Das betrifft eine der vermuteten Ursachen, ist aber keine gezielte Korrektur. Ein grüner Lauf beweist nichts.
 
-Auch die Läufe zu den Schritten 6, 7 und 8 waren in WebKit grün. An Diagnose und strenger Prüfung ändert Schritt 9 nichts.
+Auch die Läufe zu den Schritten 6, 7, 8 und 9 waren in WebKit grün. An Diagnose und strenger Prüfung ändert Schritt 9 nichts.
 
 ---
 # Testbericht Phase 3, Schritt 8 (Spielschutz und Bildschirm wach halten, Version weiterhin 0.4.0)
