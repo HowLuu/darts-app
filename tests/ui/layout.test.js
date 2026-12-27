@@ -1,7 +1,7 @@
 /* Oberfläche: Spielbildschirm und Seiten in festen Größen (ohne Safe Areas). */
 import { fill, T } from '../../js/texts/de.js';
 import { eq, ok, suite, test } from '../core/harness.js';
-import { askRestart, fakeUpdates, fixOf, gameOf, pressResult, startGame, storeOf, winLeg, withApp } from './app.js';
+import { askRestart, fakeUpdates, fixOf, gameOf, pressResult, startGame, storeOf, waitFor, winLeg, withApp } from './app.js';
 
 // [Name, Breite, Höhe, kleinste Tastenhöhe]
 const GAME_SIZES = [
@@ -124,7 +124,7 @@ function checkResult(app, state, buttons) {
   const pad = box(app.one('.pad'));
   const shown = app.all('.pad .btn');
   eq(shown.map((b) => b.textContent), buttons, `${state}: Tasten`);
-  const keys = [...shown, app.one('.key--undo')];
+  const keys = [...shown, ...app.all('.pad .key--undo')]; // im Hochformat steht es neben der Aufnahme
   const top = Math.min(...keys.map((b) => box(b).top));
   const parts = app.all('.result > *');
   parts.forEach((el, i) => {
@@ -215,6 +215,17 @@ function longest(view, format) {
   return view;
 }
 
+/** Merkt sich, wo „Rückgängig“ steht. Neben der Aufnahme darf es mit der Höhe der Karten wandern, aber nur so weit, dass die frühere Mitte noch gut in der Tippfläche liegt. */
+function holdUndo(app) {
+  const at = () => { const r = app.one('.key--undo').getBoundingClientRect(); return [r.left, r.width, r.height, r.top]; };
+  const before = at();
+  return (state) => {
+    const now = at();
+    const slack = app.one('.key--undo').closest('.turn') ? now[2] / 2 - 10 : 0.5; // ein Tipp auf die frühere Mitte trifft weiter sicher
+    now.forEach((n, i) => ok(Math.abs(n - before[i]) <= (i === 3 ? slack : 0.5), `${state}: Rückgängig verschoben, ${before.map(Math.round)} zu ${now.map(Math.round)}`));
+  };
+}
+
 suite('Oberfläche: Layout', () => {
   test('Checkout-Zeile: jedes Setup und der Hinweis ohne Vorschlag passen in allen Größen in eine Zeile, die Zeile bleibt gleich hoch', async () => {
     for (const [name, width, height] of GAME_SIZES) {
@@ -277,12 +288,14 @@ suite('Oberfläche: Layout', () => {
       await withApp({ width, height, hash: '#/spielen' }, async (app) => {
         const store = await startGame(app, { start: 301, format: { type: 'fixedLegs', legs: 2 } });
         const game = gameOf(app);
-        const keys = () => app.all('.game .key').map((k) => { const r = k.getBoundingClientRect(); return [r.left, r.top, r.width, r.height].map((n) => n.toFixed(1)).join(); });
+        const keys = () => app.all('.pad .key').map((k) => { const r = k.getBoundingClientRect(); return [r.left, r.top, r.width, r.height].map((n) => n.toFixed(1)).join(); });
         const place = keys();
+        const undoStays = holdUndo(app);
         const check = (text) => {
           eq(game.status(), text);
           checkStatus(app, name);
           eq(keys(), place, `${name}: „${text}“ verschiebt Tasten`);
+          undoStays(`${name}: „${text}“`);
         };
         // Im Spiel ausgelöst
         check('Du beginnst.');
@@ -350,7 +363,8 @@ suite('Oberfläche: Layout', () => {
         await startGame(app, { start: 501, format: { type: 'fixedLegs', legs: 10 } });
         gameOf(app).tap('BULLSEYE BULLSEYE BULLSEYE T20 T20 T20 BULLSEYE BULLSEYE BULLSEYE T20 T20 T20 S1');
         const fix = fixOf(app);
-        const keys = (root) => app.all(`${root} .key`).map((k) => { const r = k.getBoundingClientRect(); return [r.left, r.top, r.width, r.height]; });
+        // Miss und die untere Reihe sind im Hochformat des Spiels anders aufgeteilt
+        const keys = (root) => app.all(`${root} .key`).filter((k) => k.matches('.key--quick, .key--mult, .key--num')).map((k) => { const r = k.getBoundingClientRect(); return [r.left, r.top, r.width, r.height]; });
         const inGame = keys('.game');
         const samePlace = (now, state) => {
           eq(now.length, inGame.length, `${state}: Anzahl`);
@@ -397,17 +411,89 @@ suite('Oberfläche: Layout', () => {
       }));
   }
 
-  test('Leg-Ende verschiebt nichts: Rückgängig und Tastenfeld bleiben in allen Größen genau stehen', async () => {
+  test('Rückgängig: im Hochformat „Zurück“ neben der Aufnahme mit großer Tippfläche und weit weg von den Eingabetasten, im Querformat wie bisher', async () => {
+    for (const [name, width, height] of GAME_SIZES) {
+      await withApp({ width, height, hash: '#/spielen' }, async (app) => {
+        const store = await startGame(app, { start: 301 });
+        const game = gameOf(app);
+        const box = (el) => el.getBoundingClientRect();
+        game.tap('BULLSEYE BULLSEYE');
+        const key = app.one('.key--undo');
+        eq(app.all('.key--undo').length, 1, `${name}: Tasten`);
+        const others = app.all('.game .pad .key').filter((k) => k !== key).map(box);
+        const missGap = box(app.one('.key--miss')).left - box(app.all('.key--quick').at(-1)).right;
+        if (width > height) {
+          eq([key.innerText.trim(), key.previousElementSibling.dataset.key, Math.round(missGap)], ['Rückgängig', 'bullseye', 6], `${name}: Querformat`);
+          return;
+        }
+        const tap = box(key);
+        const border = parseFloat(app.win.getComputedStyle(key).borderTopWidth);
+        eq([key.innerText.trim(), key.parentElement.className], ['Zurück', 'turn turn--undo'], `${name}: Platz`);
+        ok(tap.width >= 60 && tap.height >= 54, `${name}: Tippfläche nur ${tap.width.toFixed(1)} x ${tap.height.toFixed(1)} px`);
+        ok(tap.left >= 0 && tap.right <= width && key.scrollWidth <= key.clientWidth && key.scrollHeight <= key.clientHeight, `${name}: „Zurück“ abgeschnitten`);
+        // Auch der unsichtbare Rand trifft die Taste und nimmt keiner anderen etwas weg
+        const [x, y] = [(tap.left + tap.right) / 2, (tap.top + tap.bottom) / 2];
+        for (const [px, py] of [[x, y], [tap.left + 1, y], [tap.right - 1, y], [x, tap.top + 1], [x, tap.bottom - 1]]) {
+          ok(app.doc.elementFromPoint(px, py)?.closest('button') === key, `${name}: Tipp bei ${px.toFixed(0)}, ${py.toFixed(0)} trifft nicht`);
+        }
+        ok(tap.left >= box(app.one('.turn__sum')).right - 0.5, `${name}: überdeckt die Summe`);
+        const nearest = Math.min(...others.map((r) => r.top)) - (tap.bottom - border);
+        ok(nearest >= 30, `${name}: nur ${nearest.toFixed(1)} px bis zur nächsten Eingabetaste`);
+        ok(missGap >= 11.5, `${name}: Miss nur ${missGap.toFixed(1)} px neben der Schnellwahl`);
+        key.click();
+        eq(store.getView().turn.darts, ['BULLSEYE'], `${name}: ein Dart entfernt`);
+      });
+    }
+  });
+
+  test('Drehen während des Spiels: immer genau eine Rückgängig-Taste am richtigen Platz, der Spielstand bleibt', async () => {
+    await withApp({ width: 390, height: 844, hash: '#/spielen' }, async (app) => {
+      const store = await startGame(app);
+      const game = gameOf(app);
+      game.tap('T20 S20');
+      const frame = app.win.frameElement;
+      const turn = async (width, height) => {
+        frame.style.width = `${width}px`;
+        frame.style.height = `${height}px`;
+        const parent = width > height ? '.pad__row--extra' : '.turn';
+        await waitFor(() => app.doc.querySelector(`${parent} > .key--undo`), `${width} x ${height}`);
+        checkGame(app, width > height ? 34 : 44, `${width} x ${height}`);
+        eq(app.all('.pad__row--extra > .key').map((k) => k.dataset.key ?? k.textContent.trim()), ['bull', 'bullseye', ...(width > height ? ['Rückgängig'] : [])], 'untere Reihe');
+      };
+      await turn(844, 390);
+      game.undo();
+      await turn(390, 844);
+      eq(store.getView().turn.darts, ['T20'], 'nach dem Drehen');
+      app.press('Menü');
+      await turn(844, 390);
+      eq(app.one('.key--undo').disabled, true, 'gedreht mit offenem Menü');
+      app.press('Schließen');
+      app.pass();
+      await turn(390, 844);
+      game.undo();
+      eq(store.getView().turn.darts, [], 'danach frei');
+      winLeg(app, store, 0);
+      await turn(844, 390);
+      eq(game.result().buttons.includes('Rückgängig'), true, 'Ende im Querformat');
+      await turn(390, 844);
+      eq(game.result().buttons, ['Zurück', 'Nochmal', 'Fertig'], 'Ende im Hochformat');
+    });
+  });
+
+  test('Leg-Ende verschiebt nichts: Das Tastenfeld bleibt in allen Größen genau stehen, Rückgängig innerhalb seiner Tippfläche', async () => {
     for (const [name, width, height] of GAME_SIZES) {
       await withApp({ width, height, hash: '#/spielen' }, async (app) => {
         const store = await startGame(app, { start: 301, format: { type: 'fixedLegs', legs: 2 } });
-        const place = () => ['.pad', '.key--undo'].flatMap((s) => { const r = app.one(s).getBoundingClientRect(); return [r.top, r.left, r.width, r.height].map(Math.round); });
+        const undoStays = holdUndo(app);
+        const place = () => ['.pad'].flatMap((s) => { const r = app.one(s).getBoundingClientRect(); return [r.top, r.left, r.width, r.height].map(Math.round); });
         const before = place();
         winLeg(app, store, 0);
         eq(place(), before, `${name}: Leg-Ende`);
+        undoStays(`${name}: Leg-Ende`);
         pressResult(app, 'Nächstes Leg');
         winLeg(app, store, 1);
         eq(place(), before, `${name}: Matchende`);
+        undoStays(`${name}: Matchende`);
       });
     }
   });

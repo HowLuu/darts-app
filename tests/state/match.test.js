@@ -430,6 +430,32 @@ suite('Spielzustand: Rückgängig', () => {
     bust.undo();
     eq([bust.getView().turn, player(bust).rest], [{ darts: ['S10'], points: 10 }, 30]);
   });
+  test('Miss als erster, zweiter und dritter Dart: zählt als Dart mit 0 Punkten, Spielerwechsel erst nach dem dritten, Rückgängig stellt alles wieder her', () => {
+    // [Darts davor, Aufnahme danach, am Zug, Rest, Darts im Leg, Average]
+    for (const [before, turn, active, rest, darts, average] of [
+      ['', ['MISS'], P1, 301, 0, null],
+      ['S20', ['S20', 'MISS'], P1, 281, 0, null],
+      ['S20 S10', [], P2, 271, 3, 30],
+      ['MISS MISS', [], P2, 301, 3, 0],
+    ]) {
+      const store = newStore({ startScore: 301 });
+      if (before) hit(store, before);
+      const [view, stats] = [JSON.stringify(store.getView()), JSON.stringify(matchStats([store.getMatch()], P1))];
+      eq(hit(store, 'MISS').type, turn.length ? 'dart' : 'turn', before);
+      const now = store.getView();
+      eq([now.turn.darts, now.activePlayerId, player(store).rest, player(store).leg.darts, player(store).leg.average], [turn, active, rest, darts, average], `„${before}“ und Miss`);
+      store.undo();
+      eq([JSON.stringify(store.getView()), JSON.stringify(matchStats([store.getMatch()], P1))], [view, stats], `„${before}“: Rückgängig`);
+    }
+  });
+  test('Miss auf einen Checkout-Rest: Rest bleibt, nach Rückgängig geht der Checkout mit demselben Dart', () => {
+    const store = newStore({ startScore: 301 });
+    hit(store, 'T20 T20 T20 MISS MISS MISS T20 T7 MISS');
+    eq([player(store).rest, store.getView().activePlayerId, store.getView().phase], [40, P2, 'playing']);
+    store.undo();
+    hit(store, 'D20');
+    eq([player(store).rest, store.getView().phase === 'playing'], [0, false]);
+  });
   test('Nach dem Checkout, nach „Nächstes Leg“ und mitten im nächsten Leg', () => {
     const store = newStore({ startScore: 301, format: fixed(2) });
     winLeg(store, P1);

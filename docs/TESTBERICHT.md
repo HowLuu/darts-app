@@ -1,6 +1,49 @@
-# Nach dem Praxistest, Schritt 3: Leg- und Match-Werte getrennt
+# Nach dem Praxistest, Schritt 4: Rückgängig und Miss
 
 Stand: 2026-12-27, lokal auf `phase-3`, noch nicht bei GitHub gelaufen. Getestet am Windows-PC. **Kein Test auf iPhone oder iPad, keiner in Safari oder WebKit.**
+
+| Test | Umgebung | Ergebnis |
+|---|---|---|
+| Testseite (7 Prüfungen neu) | Google Chrome 159, unsichtbar gestartet | 349 bestanden, 0 fehlgeschlagen |
+| Dieselbe Testseite mit breiter Schrift (Verdana) | Google Chrome 159, Wegwerfkopie | 349 bestanden, 0 fehlgeschlagen |
+| `run-core.mjs` / `run-logic.mjs` / `run-static.mjs` | Node | 178 / 37 / 176 bestanden, 0 fehlgeschlagen |
+| `run-browser.mjs` mit nachgebildeter Playwright-Bedienung | Google Chrome 159, Wegwerfkopie | 520 bestanden, 0 fehlgeschlagen |
+| Offline-Speicher und ganzes Match bei gestopptem Server | Google Chrome 159 | 56 von 56 Dateien gespeichert, Match bis „Fertig“ gespielt |
+| Gegenprobe: 6 absichtliche Fehler in Tippfläche, Sperre, Drehen, Abstand, Miss und Rückgängig | Google Chrome 159 und Node, Wegwerfkopie | alle 6 erkannt |
+
+Tippfläche von „Zurück“ (gemessen in Chrome, ohne Safe Areas; Apple empfiehlt mindestens 44 x 44)
+
+| Größe | Sichtbar | Tippfläche | Abstand der sichtbaren Taste zur nächsten Eingabetaste |
+|---|---|---|---|
+| 320 x 568 | 46 x 38 | 62 x 54 | 43 |
+| 375 x 547 | 46 x 38 | 62 x 54 | 32 |
+| 360 x 780 | 46 x 54 | 62 x 70 | 52 |
+| 375 x 667 | 46 x 42 | 62 x 58 | 43 |
+| 393 x 659 | 46 x 42 | 62 x 58 | 38 |
+| 390 x 844 | 46 x 54 | 62 x 70 | 64 |
+| 430 x 932 | 48 x 54 | 64 x 70 | 78 |
+| 820 x 1180 (iPad) | 72 x 54 | 88 x 70 | 201 |
+
+Im Querformat ist „Rückgängig“ unverändert: 215 x 46 px bei 844 x 390, 260 x 62 px bei 1180 x 820, 260 x 64 px bei 1440 x 900, mit 5 bis 6 px Abstand.
+
+Neu geprüft
+- Miss als erster, zweiter und dritter Dart und auf einen Checkout-Rest, jeweils mit Rückgängig: Rest, Aufnahme, Spielerwechsel, Average, Darts und Statistik.
+- 200 Zufallsspiele mit mehrfachem Rückgängig und anderen Darts danach enden gleich wie ein Spiel ohne die entfernten Darts. Beides bestand schon vor dem Umbau, `js/core` und `js/state` sind unverändert.
+- Auch der unsichtbare Rand der Taste trifft „Zurück“, sie überdeckt weder Darts noch Summe.
+- Bei offenem Menü und offener Abfrage ist „Zurück“ gesperrt, danach geht es wieder.
+- Drehen im Spiel, mit offenem Menü und am Leg-Ende: immer genau eine Taste am richtigen Platz, der Spielstand bleibt.
+
+Angepasst: Prüfungen mit der alten Beschriftung und dem alten Platz der Taste. Das Tastenfeld muss weiter auf den Pixel genau stehen bleiben. „Zurück“ darf in
+der Höhe etwas wandern, solange ein Tipp auf die frühere Mitte sicher trifft.
+
+Bekannt
+- Bei Unentschieden rückt die Aufnahme samt „Zurück“ bei 390 x 844 um 6 px nach oben, weil keine Spielerkarte hervorgehoben ist. Die Aufnahme tat das schon vorher.
+- In der Korrektur sehen Miss, Bull und Bullseye aus wie bisher, dort steht „Entfernen“ neben Bullseye.
+- Die Versionsnummer ist unverändert 0.5.0 (siehe Schritt 1).
+
+# Nach dem Praxistest, Schritt 3: Leg- und Match-Werte getrennt
+
+Stand: 2026-12-27, Commit `6c4dbc5`, bei GitHub laut Lukas in Chromium und WebKit bestanden. Eigene Tests am Windows-PC. **Kein Test auf iPhone oder iPad, keiner in Safari.**
 
 | Test | Umgebung | Ergebnis |
 |---|---|---|

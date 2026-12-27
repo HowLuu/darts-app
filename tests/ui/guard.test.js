@@ -161,7 +161,7 @@ suite('Oberfläche: Verlassen und Zurückkehren', () => {
         await back(app);
       }
       ok(store.getMatch() === match, 'Match geändert');
-      eq(game.result().buttons, ['Rückgängig', 'Nochmal', 'Fertig'], 'Tasten');
+      eq(game.result().buttons, ['Zurück', 'Nochmal', 'Fertig'], 'Tasten');
       game.undo();
       eq([game.result(), game.status(), store.getView().phase], [null, 'Leg 2 läuft wieder.', 'playing'], 'Rückgängig');
       await leave(app);

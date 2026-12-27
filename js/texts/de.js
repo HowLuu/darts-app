@@ -105,6 +105,8 @@ export const T = {
     miss: 'Miss',
     undo: 'Rückgängig',
     undoLabel: 'Rückgängig: letzten Dart entfernen',
+    undoShort: 'Zurück', // im Hochformat neben der Aufnahme
+    undoShortLabel: 'Zurück: letzten Dart entfernen',
     hello: '{name} beginnt.',
     helloYou: 'Du beginnst.',
     next: '{name} ist dran.',
@@ -171,10 +173,10 @@ export const T = {
     issues: {
       incompleteTurn: '{turn}: Es fehlen {n} Darts.',
       surplusDarts: '{turn}: {n} Darts zu viel.',
-      turnAfterLegEnd: 'Leg {leg} wäre schon zu Ende, danach stehen aber noch Darts. Nimm sie zuerst mit „Rückgängig“ zurück.',
-      legNotFinished: 'Leg {leg} hätte keinen Sieger mehr, das nächste Leg läuft aber schon. Geh zuerst mit „Rückgängig“ zurück.',
+      turnAfterLegEnd: 'Leg {leg} wäre schon zu Ende, danach stehen aber noch Darts. Nimm sie zuerst im Spiel zurück.',
+      legNotFinished: 'Leg {leg} hätte keinen Sieger mehr, das nächste Leg läuft aber schon. Geh zuerst im Spiel in dieses Leg zurück.',
       legAfterMatchEnd: 'Das Match wäre schon vor Leg {leg} zu Ende.',
-      matchNotFinished: 'Das Match wäre nicht mehr zu Ende. Nimm zuerst den letzten Dart mit „Rückgängig“ zurück.',
+      matchNotFinished: 'Das Match wäre nicht mehr zu Ende. Nimm zuerst im Spiel den letzten Dart zurück.',
       other: 'Das ergibt keinen stimmigen Spielverlauf.',
     },
     issuesOne: {

@@ -13,7 +13,7 @@ const inGame = (options, fn) => () =>
     await fn(gameOf(app), app, store);
   });
 /** Alles, was sich mit dem Spielstand ändert, ohne Statuszeile. */
-const snapshot = (app) => ['.game__title', '.game__players', '.checkout', '.turn'].map((s) => app.one(s).outerHTML).join('\n');
+const snapshot = (app) => app.all('.game__title, .game__players, .checkout, .turn__slot, .turn__sum').map((el) => el.outerHTML).join('\n');
 const comma = (value) => (value === null ? '–' : value.toFixed(2).replace('.', ','));
 const labels = (prefix) => Array.from({ length: 20 }, (_, i) => `${prefix}${i + 1}`);
 const NOTHING = ['–', '–', '–'];
@@ -193,6 +193,65 @@ suite('Oberfläche: Spielbildschirm', () => {
   );
 
   test(
+    'Miss als zweiter und dritter Dart: Karte, Aufnahme und Spielerwechsel stimmen, „Zurück“ stellt die Anzeige genau wieder her',
+    inGame({}, (game, app) => {
+      const seen = [snapshot(app)];
+      const add = (code) => {
+        game.tap(code);
+        seen.push(snapshot(app));
+      };
+      add('S20');
+      add('MISS');
+      eq([game.slots(), game.sum(), game.rests(), game.active()], [['S20', 'Miss', '–'], '20', ['481', '501'], [0]], 'zweiter Dart');
+      add('MISS');
+      eq([game.slots(), game.last(0), game.rests(), game.active(), game.meta(0)], [NOTHING, { darts: ['S20', 'Miss', 'Miss'], sum: '20' }, ['481', '501'], [1], 'Leg-Ø 20,00 · 3 Darts'], 'dritter Dart');
+      add('MISS');
+      add('MISS');
+      add('MISS');
+      eq([game.last(1), game.active()], [{ darts: ['Miss', 'Miss', 'Miss'], sum: '0' }, [0]], 'dreimal Miss');
+      while (seen.length > 1) {
+        seen.pop();
+        game.undo();
+        eq(snapshot(app), seen.at(-1), `noch ${seen.length - 1} Darts`);
+      }
+    }),
+  );
+
+  test(
+    '„Zurück“ ist bei offenem Menü und offener Abfrage gesperrt, danach geht es wieder',
+    inGame({}, (game, app, store) => {
+      game.tap('T20 S5');
+      const darts = () => store.getView().turn.darts.length;
+      const blocked = (at) => {
+        app.pass();
+        eq(app.one('.key--undo').disabled, true, `${at}: gesperrt`);
+        game.undo();
+        app.one('.key--undo').dispatchEvent(new app.win.MouseEvent('click', { bubbles: true }));
+        eq(darts(), 2, `${at}: kein Dart entfernt`);
+      };
+      const free = (at, left) => {
+        app.pass();
+        eq(app.one('.key--undo').disabled, false, `${at}: frei`);
+        game.undo();
+        eq(darts(), left, `${at}: ein Dart entfernt`);
+      };
+      app.press('Menü');
+      blocked('Menü');
+      app.press('Schließen');
+      free('nach dem Menü', 1);
+      game.tap('S1');
+      askRestart(app);
+      blocked('Abfrage');
+      app.press('Abbrechen');
+      free('nach der Abfrage', 1);
+      game.tap('S1');
+      askRestart(app);
+      app.press('Neu starten');
+      eq([darts(), app.one('.key--undo').disabled], [0, false], 'nach dem Neustart');
+    }),
+  );
+
+  test(
     'Bust bei Rest 1 und bei Rest 0 ohne Double, danach Rückgängig',
     inGame({ start: 301, players: 1 }, (game) => {
       game.tap('T20 T20 T20 T20 S20 S9'); // Rest 32
@@ -261,7 +320,7 @@ suite('Oberfläche: Leg- und Matchende', () => {
       eq(game.result(), {
         title: 'Du gewinnst Leg 1', score: '1 : 0', sub: 'Gast beginnt das nächste Leg.',
         table: [['Leg 1', 'Du', 'Gast'], ['Average', '150,50', '0,00'], ['Darts', '6', '3']],
-        buttons: ['Rückgängig', 'Nächstes Leg'],
+        buttons: ['Zurück', 'Nächstes Leg'],
       });
       eq([game.status(), game.active()], ['Leg gewonnen mit D20!', [0]], 'Meldung und Hervorhebung');
       eq([game.meta(0), game.meta(1)], ['Leg-Ø 150,50 · 6 Darts', 'Leg-Ø 0,00 · 3 Darts'], 'Karten nach Leg 1');
@@ -274,7 +333,7 @@ suite('Oberfläche: Leg- und Matchende', () => {
       eq(game.result(), {
         title: 'Gast gewinnt Leg 2', score: '1 : 1', sub: 'Du beginnst das nächste Leg.',
         table: [['Leg 2', 'Du', 'Gast'], ['Average', '3,00', '150,50'], ['Darts', '3', '6']],
-        buttons: ['Rückgängig', 'Nächstes Leg'],
+        buttons: ['Zurück', 'Nächstes Leg'],
       });
       eq([game.meta(0), game.meta(1)], ['Leg-Ø 3,00 · 3 Darts', 'Leg-Ø 150,50 · 6 Darts'], 'Karten: nur Leg 2');
     }),
@@ -296,7 +355,7 @@ suite('Oberfläche: Leg- und Matchende', () => {
       eq(game.result(), {
         title: 'Du gewinnst das Match', score: '2 : 0', sub: 'Du gewinnst Leg 2',
         table: [['Match', 'Du', 'Gast'], ['Match-Average', '30,06', '0,00'], ['Gesamtdarts', '100', '99'], ['Gespielte Legs', '2']],
-        buttons: ['Rückgängig', 'Nochmal', 'Fertig'],
+        buttons: ['Zurück', 'Nochmal', 'Fertig'],
       });
       eq([game.meta(0), game.meta(1)], ['Leg-Ø 31,31 · 48 Darts', 'Leg-Ø 0,00 · 48 Darts'], 'Karten: letztes Leg');
       game.undo();
@@ -317,7 +376,7 @@ suite('Oberfläche: Leg- und Matchende', () => {
       eq(game.result(), {
         title: 'Alle Legs gespielt', score: '2 / 2 Legs', sub: 'Leg 2 beendet',
         table: [['Match-Average', '120,40'], ['Gesamtdarts', '15'], ['Gespielte Legs', '2']],
-        buttons: ['Rückgängig', 'Nochmal', 'Fertig'],
+        buttons: ['Zurück', 'Nochmal', 'Fertig'],
       });
     }),
   );
@@ -501,7 +560,7 @@ suite('Oberfläche: Leg- und Matchende', () => {
       eq(app.win.getComputedStyle(app.all('.btn').find((b) => b.textContent === 'Nächstes Leg')).visibility, 'hidden', 'Taste hinter der Abfrage');
       app.press('Abbrechen');
       eq(fullSnapshot(app), screen, 'nach Abbrechen');
-      eq(game.result().buttons, ['Rückgängig', 'Nächstes Leg'], 'Tasten');
+      eq(game.result().buttons, ['Zurück', 'Nächstes Leg'], 'Tasten');
       app.pass();
       askRestart(app);
       app.press('Neu starten');
@@ -589,7 +648,7 @@ suite('Oberfläche: Neustart, „Verlassen“ und Rückkehr', () => {
       const copy = JSON.stringify(match);
       askRestart(app);
       eq([app.text('.pad__ask-title'), app.visible('.pad__ask')], ['Spiel neu starten?', true], 'Abfrage');
-      eq(app.all('.game .key').filter((k) => app.win.getComputedStyle(k).visibility !== 'hidden').length, 0, 'Tasten hinter der Abfrage');
+      eq(app.all('.game .pad .key').filter((k) => app.win.getComputedStyle(k).visibility !== 'hidden').length, 0, 'Tasten hinter der Abfrage');
       ok(store.getMatch() === match, 'Spiel schon vor der Bestätigung geändert');
       app.press('Abbrechen');
       ok(store.getMatch() === match && JSON.stringify(match) === copy, 'Spiel geändert');
@@ -701,7 +760,7 @@ suite('Oberfläche: Menü', () => {
       ok(store.getMatch() === match && app.visible('.pad__menu'), 'hat etwas bewirkt');
       await app.navigate('spielen', () => app.press('Verlassen'));
       await app.go('#/spiel');
-      eq([app.all('.pad__menu').length, shownKeys(app)], [0, 31], 'nach der Rückkehr');
+      eq([app.all('.pad__menu').length, shownKeys(app)], [0, 30], 'nach der Rückkehr');
       ok(store.getMatch() === match, 'Spiel geändert');
     }),
   );

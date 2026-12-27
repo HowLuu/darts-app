@@ -137,7 +137,7 @@ suite('Oberfläche: Korrektur', () => {
       fix.openTurn(1);
       fix.pickDart(2);
       fix.tap('S20');
-      eq([app.text('.fix__issue'), fix.facts()], ['So nicht möglich Leg 1 hätte keinen Sieger mehr, das nächste Leg läuft aber schon. Geh zuerst mit „Rückgängig“ zurück.', []], 'Grund');
+      eq([app.text('.fix__issue'), fix.facts()], ['So nicht möglich Leg 1 hätte keinen Sieger mehr, das nächste Leg läuft aber schon. Geh zuerst im Spiel in dieses Leg zurück.', []], 'Grund');
       eq(app.one('.fix__actions .btn--primary').disabled, true, 'gesperrt');
       app.click('.fix__actions .btn--primary');
       ok(store.getMatch() === match && fix.view() === 'preview', 'gesperrte Taste wirkt');

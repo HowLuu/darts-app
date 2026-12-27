@@ -119,9 +119,24 @@ export function render(ctx) {
   const middle = h('div', { class: 'game__middle' }, checkoutEl, turnEl, statusEl);
 
   // ---------- Tastenfeld ----------
-  const undoKey = h('button', { class: 'key key--undo', type: 'button', 'aria-label': t.undoLabel, onClick: () => undo() }, icon('undo', { size: 20 }), t.undo);
+  const undoKey = h('button', { class: 'key key--undo', type: 'button', onClick: () => undo() });
   const keypad = createKeypad({ onHit: (code) => hit(code), lastKey: undoKey, canSelect: () => !panelLocked() });
   const { el: pad, extraRow } = keypad;
+
+  /** Hochformat: „Zurück“ neben der Aufnahme, weit weg von den Eingabetasten. Querformat: „Rückgängig“ neben Bullseye. */
+  const portrait = window.matchMedia('(orientation: portrait)');
+  function placeUndo() {
+    const inTurn = portrait.matches;
+    undoKey.setAttribute('aria-label', inTurn ? t.undoShortLabel : t.undoLabel);
+    undoKey.replaceChildren(icon('undo', { size: 20 }), inTurn ? t.undoShort : t.undo);
+    turnEl.classList.toggle('turn--undo', inTurn);
+    extraRow.classList.toggle('pad__row--bulls', inTurn);
+    if (inTurn) turnEl.append(undoKey);
+    else extraRow.querySelector('[data-key="bullseye"]').after(undoKey);
+  }
+  placeUndo();
+  portrait.addEventListener('change', placeUndo);
+  ctx.onCleanup(() => portrait.removeEventListener('change', placeUndo));
 
   // ---------- Leg- und Matchende: Ergebnis über den ausgeblendeten Tasten, Rückgängig bleibt an seiner Stelle ----------
   const nextLegBtn = button({ label: t.nextLeg, variant: 'primary', onClick: () => nextLeg() });
@@ -163,6 +178,7 @@ export function render(ctx) {
     panel = next;
     if (panel) pad.append(panel);
     pad.classList.toggle('pad--ask', panel !== null);
+    undoKey.disabled = panel !== null; // steht im Hochformat außerhalb des verdeckten Tastenfelds
     menuBtn.setAttribute('aria-expanded', String(panel !== null));
     panelLockedUntil = performance.now() + SWITCH_LOCK;
     const target = panel === askEl ? cancelBtn : (panel?.querySelector('button') ?? menuBtn);
@@ -235,7 +251,7 @@ export function render(ctx) {
   }
 
   function undo() {
-    if (panelLocked()) return;
+    if (panel || panelLocked()) return;
     const before = view;
     const event = matchStore.undo();
     if (event.type !== 'rejected') lockedUntil = 0; // bewusst zurückgenommen: Der nächste Dart zählt sofort

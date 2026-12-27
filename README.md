@@ -24,7 +24,7 @@ veröffentlichten App auf GitHub Pages (https).
 
 ## Automatische Prüfung (ca. 1 Minute, am PC)
 
-**Doppelklick auf `start-tests.bat`.** Der Browser öffnet eine Testseite, oben steht nach ein bis zwei Minuten „342 bestanden, 0 fehlgeschlagen“.
+**Doppelklick auf `start-tests.bat`.** Der Browser öffnet eine Testseite, oben steht nach ein bis zwei Minuten „349 bestanden, 0 fehlgeschlagen“.
 Das schwarze Fenster danach schließen.
 
 ## So prüfst du die Oberfläche von Hand (ca. 10 Minuten, am besten auf dem iPhone)
@@ -45,6 +45,9 @@ Spielbildschirm (ohne Tab-Leiste, nichts scrollt)
 - [ ] Bull (25), Bullseye (50), Miss und die Schnellwahl erfassen je genau einen Dart.
 - [ ] Nach drei Darts wechselt der Spieler; die **letzte Aufnahme** bleibt in der Spielerkarte sichtbar (Darts + Summe).
 - [ ] Rückgängig: erst die Darts der laufenden Aufnahme, dann die vorige Aufnahme – auch über den Spielerwechsel hinweg.
+- [ ] Hochkant heißt die Taste „Zurück“ und steht rechts neben der Summe der Aufnahme. Sie lässt sich mit dem Daumen gut treffen, auch knapp neben dem
+      sichtbaren Rand. Quer steht „Rückgängig“ unten rechts neben Bullseye.
+- [ ] Miss steht hochkant etwas abgesetzt neben der Schnellwahl und ist nur umrandet.
 - [ ] Ab Rest 170 erscheint der Checkout-Weg in Orange.
 - [ ] Reichen ein oder zwei Darts nicht mehr, steht dort ein Setup, zum Beispiel bei Rest 94 mit einem Dart: „Setup T18 → 40, dann D20“.
 - [ ] Bust (z. B. überwerfen): Darts rot durchgestrichen, „Bust“, Rest bleibt.

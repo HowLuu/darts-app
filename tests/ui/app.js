@@ -240,7 +240,7 @@ export function gameOf(app) {
             score: app.text('.result__score'),
             sub: app.texts('.result__sub').join(),
             table: app.all('.result__table tr').map((tr) => [...tr.children].map((c) => c.innerText.trim())),
-            buttons: app.all('.pad button').filter((b) => app.win.getComputedStyle(b).visibility !== 'hidden').map((b) => b.innerText.trim()),
+            buttons: app.all('.pad button, .turn .key--undo').filter((b) => app.win.getComputedStyle(b).visibility !== 'hidden').map((b) => b.innerText.trim()),
           },
   };
   return game;

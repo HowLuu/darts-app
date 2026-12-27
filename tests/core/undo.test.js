@@ -47,6 +47,33 @@ suite('Rückgängig', () => {
       forwardAndBack(start, (s) => randomDart(replay(s), rnd, ALL_SEGMENTS), env, 120);
     }
   });
+  test('200 Zufallsspiele, mehrfach zurück und anders weiter: gleich wie ohne die entfernten Darts', () => {
+    const step = (state, code, env) => throwDart(replay(state).phase === 'legFinished' ? startNextLeg(state, env).state : state, code, {}, env).state;
+    let removed = 0;
+    for (let seed = 1; seed <= 200; seed++) {
+      const rnd = random(4000 + seed);
+      const env = makeEnv();
+      const fresh = () => newMatch(env, { startScore: 301, format: seed % 2 ? bestOf(3) : fixed(2) });
+      let state = fresh();
+      const kept = [];
+      for (let i = 0; i < 60 && state.session.status === 'running'; i++) {
+        const code = randomDart(replay(state), rnd, ALL_SEGMENTS);
+        state = step(state, code, env);
+        kept.push(code);
+        for (let n = rnd() < 0.2 ? 1 + Math.floor(rnd() * 6) : 0; n > 0 && kept.length; n--, removed++) {
+          state = undo(state, env).state;
+          kept.pop();
+        }
+      }
+      // Ein Dart zum Schluss: Ein gestartetes Leg ohne Dart gibt es dann in keinem der beiden Spiele
+      if (state.session.status === 'running') {
+        state = step(state, 'MISS', env);
+        kept.push('MISS');
+      }
+      eq(essence(state), essence(kept.reduce((s, code) => step(s, code, env), fresh())), `Spiel ${seed}`);
+    }
+    ok(removed > 1000, `nur ${removed} Darts zurückgenommen`);
+  });
   test('Nach einem Bust: Aufnahme wieder offen, Spieler wieder dran', () => {
     const env = makeEnv();
     const { state } = play(newMatch(env, { startScore: 301 }), 'T20 T20 T20 S1 S1 S1 T20 S1 T20', env);

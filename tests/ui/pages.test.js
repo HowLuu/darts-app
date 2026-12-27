@@ -56,14 +56,14 @@ function playMatch(app, store, { startScore, solo, type, legs, first }, name) {
     eq(game.legsWon(), solo ? [leg] : won, `${at}, Karten`);
     if (!over) {
       const next = (first + leg) % 2;
-      eq([title, sub, buttons], [legText, solo ? '' : `${NAMES[next]} ${next ? 'beginnt' : 'beginnst'} das nächste Leg.`, ['Rückgängig', 'Nächstes Leg']], at);
+      eq([title, sub, buttons], [legText, solo ? '' : `${NAMES[next]} ${next ? 'beginnt' : 'beginnst'} das nächste Leg.`, ['Zurück', 'Nächstes Leg']], at);
       eq(store.getMatch().legs.length, leg, `${at}: Leg von selbst gestartet`);
       pressResult(app, 'Nächstes Leg');
       continue;
     }
     const kind = solo ? 'solo' : won[0] === won[1] ? 'draw' : 'win';
     const best = won[0] > won[1] ? 0 : 1;
-    eq([title, sub, buttons], [{ solo: 'Alle Legs gespielt', draw: 'Unentschieden', win: `${verb(best)} das Match` }[kind], legText, ['Rückgängig', 'Nochmal', 'Fertig']], at);
+    eq([title, sub, buttons], [{ solo: 'Alle Legs gespielt', draw: 'Unentschieden', win: `${verb(best)} das Match` }[kind], legText, ['Zurück', 'Nochmal', 'Fertig']], at);
     eq(game.active(), { solo: [0], draw: [], win: [best] }[kind], `${at}: hervorgehoben`);
     if (solo) ok(!/gewinn|Gast|Unentschieden/.test(app.text('.result')), `${at}: Wertung bei Solo`);
     return { type: kind, legs: leg };
