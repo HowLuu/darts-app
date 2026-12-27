@@ -287,15 +287,19 @@ export function render(ctx) {
   }
 
   // ---------- Anzeige aktualisieren ----------
-  /** Checkout-Hilfe (orange). Ausgeschaltet bleibt die Zeile leer stehen, damit nichts springt. */
+  /** Checkout-Hilfe (orange): Checkout, Setup oder kein Vorschlag. Ausgeschaltet bleibt die Zeile leer stehen, damit nichts springt. */
   function updateCheckout() {
     const shown = view.checkoutInRange && getCheckoutHelp();
-    checkoutEl.className = `checkout${shown ? ' checkout--on' : ''}`;
+    const { checkout, setup } = view;
+    const steps = (route) => route.map((c) => h('span', { class: 'checkout__step' }, segmentLabel(c)));
+    const note = (text) => h('span', { class: 'checkout__none' }, text);
+    checkoutEl.className = `checkout${shown ? ' checkout--on' : ''}${shown && setup ? ' checkout--setup' : ''}`;
+    checkoutEl.setAttribute('aria-label', setup ? t.setup : t.checkout);
     checkoutEl.replaceChildren(
       ...(shown
         ? [
-            h('span', { class: 'checkout__label' }, t.checkout),
-            ...(view.checkout.length ? view.checkout.map((c) => h('span', { class: 'checkout__step' }, segmentLabel(c))) : [h('span', { class: 'checkout__none' }, t.checkoutNone)]),
+            h('span', { class: 'checkout__label' }, setup ? t.setup : t.checkout),
+            ...(setup ? [...steps(setup.route), note(fill(setup.finish ? t.setupFinish : t.setupRest, setup))] : checkout.length ? steps(checkout) : [note(t.checkoutNone)]),
           ]
         : []),
     );

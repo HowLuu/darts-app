@@ -1,5 +1,5 @@
 /* Oberfläche: Bedienung des Spielbildschirms und Übereinstimmung mit dem Kern. */
-import { suggestRoute } from '../../js/core/checkout.js';
+import { suggestRoute, suggestSetup } from '../../js/core/checkout.js';
 import { ALL_SEGMENTS } from '../../js/core/segments.js';
 import { liveAverage } from '../../js/core/stats.js';
 import { replay } from '../../js/core/x01.js';
@@ -83,7 +83,7 @@ suite('Oberfläche: Spielbildschirm', () => {
   );
 
   test(
-    'Checkout-Hilfe mit drei, zwei und einem Dart, nach anderem Treffer neu, ohne möglichen Weg mit Hinweis',
+    'Checkout-Hilfe mit drei, zwei und einem Dart, nach anderem Treffer neu, ohne möglichen Weg mit Setup',
     inGame({ start: 301, players: 1 }, (game, app) => {
       const shown = () => [game.rests()[0], game.checkoutShown(), game.route()];
       game.tap('T20 T20 S11'); // Rest 170
@@ -94,9 +94,42 @@ suite('Oberfläche: Spielbildschirm', () => {
       eq(shown(), ['50', true, ['Bullseye']], 'ein Dart');
       game.undo();
       game.tap('S20'); // Rest 90, ein Dart
-      eq([shown(), app.text('.checkout__none').length > 0], [['90', true, []], true], 'kein Weg');
+      eq([shown(), game.setup()], [['90', true, []], 'Setup T18 → 36, dann D18'], 'kein Weg, aber Setup');
       game.tap('S20'); // Rest 70, neue Aufnahme
-      eq(shown(), ['70', true, suggestRoute(70, []).map(segmentLabel)], 'neue Aufnahme');
+      eq([shown(), game.setup()], [['70', true, suggestRoute(70, []).map(segmentLabel)], ''], 'neue Aufnahme');
+    }),
+  );
+
+  test(
+    'Checkout-Hilfe unterscheidet Checkout, Setup und keinen Vorschlag; 94 mit einem Dart zeigt T18, dann D20',
+    inGame({ start: 301, players: 1 }, (game, app) => {
+      const label = () => app.one('.checkout').getAttribute('aria-label');
+      game.tap('T20 T20 S12'); // Rest 169
+      eq([app.text('.checkout__none'), game.route(), game.setup(), label()], ['mit drei Darts nicht möglich', [], '', 'Checkout'], '169 mit drei Darts');
+      game.tap('S15'); // Rest 154
+      eq([game.route(), game.setup(), label()], [[], 'Setup T20 T18 → 40, dann D20', 'Setup'], '154 mit zwei Darts');
+      game.tap('T20'); // Rest 94
+      eq([game.route(), game.setup()], [[], 'Setup T18 → 40, dann D20'], '94 mit einem Dart');
+      game.tap('T18'); // Rest 40
+      eq([game.route(), game.setup(), label()], [['D20'], '', 'Checkout'], '40 mit drei Darts');
+      game.undo(2);
+      eq(game.setup(), 'Setup T20 T18 → 40, dann D20', 'nach Rückgängig');
+      game.tap('S5'); // Rest 149, ein Dart
+      eq(game.setup(), 'Setup T20 → 89', 'ohne Double danach');
+    }),
+  );
+
+  test(
+    'Bevorzugte Wege: 119 über T19 T10 D16, 74 über T14 D16',
+    inGame({ start: 301, players: 1 }, (game) => {
+      game.tap('T20 T20 D16 S18 S12 MISS MISS MISS MISS'); // 149, 119
+      eq([game.rests(), game.route()], [['119'], ['T19', 'T10', 'D16']], '119');
+      game.tap('S20 S20 S5'); // Rest 74
+      eq([game.rests(), game.route()], [['74'], ['T14', 'D16']], '74 mit drei Darts');
+      game.tap('MISS');
+      eq(game.route(), ['T14', 'D16'], '74 mit zwei Darts');
+      game.tap('MISS');
+      eq([game.route(), game.setup()], [[], 'Setup T14 → 32, dann D16'], '74 mit einem Dart');
     }),
   );
 
@@ -846,6 +879,9 @@ suite('Oberfläche: Schalter der Checkout-Hilfe', () => {
           const route = suggestRoute(turn?.restBefore ?? core.rests[core.activePlayerId], turn?.darts.map((d) => d.segmentKey) ?? []);
           eq(store.getView().checkout, route, 'Weg im Spielzustand');
           eq(game.route(), on ? route.map(segmentLabel) : [], `Spiel ${seed}, Schritt ${step}`);
+          const setup = suggestSetup(core.rests[core.activePlayerId], 3 - (turn?.darts.length ?? 0));
+          eq(store.getView().setup, setup, 'Setup im Spielzustand');
+          eq(game.setup() !== '', on && setup !== null, `Spiel ${seed}, Schritt ${step}: Setup`);
           eq(game.rests(), store.getMatch().session.players.map((p) => String(core.rests[p.playerId])), 'Rest');
           if (route.length) on ? shown++ : hidden++;
           game.tap(randomDart(core, rnd, ALL_SEGMENTS));
@@ -875,6 +911,10 @@ suite('Oberfläche: keine eigene Spiellogik', () => {
       eq([app.text('.game__title'), game.rests(), game.active()], ['777 · Best of 99', ['-5', '1'], [1]], 'Titel, Rest, am Zug');
       eq([game.slots(), game.sum(), game.route()], [['T20', 'S1', '–'], '999', ['S1', 'S2', 'S3']], 'Aufnahme und Weg');
       eq([game.last(0), game.last(1)], [{ darts: ['S1'], sum: '888' }, { darts: ['D20'], sum: 'Bust' }], 'letzte Aufnahme');
+      Object.assign(view, { checkout: [], setup: { route: ['S9'], rest: 777, finish: 'S4' } });
+      await app.go('#/spielen');
+      await app.go('#/spiel');
+      eq([game.route(), game.setup()], [[], 'Setup S9 → 777, dann S4'], 'Setup');
       eq([game.meta(0), game.locked()], [`Ø ${comma(12.345)} · 7 Darts`, false], 'Average, Tasten');
       // Rest 0 allein ist kein Leg-Gewinn; ihn meldet nur der Kern
       view.players[1].rest = 0;

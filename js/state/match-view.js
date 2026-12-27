@@ -1,14 +1,11 @@
 /*
  * Anzeigewerte des laufenden Spiels (Phase 3). Reine Funktion: liest den Spielstand und verändert ihn nie.
- * Alle Werte kommen aus dem Kern (replay, liveTotals, suggestRoute); hier werden sie nur zusammengestellt.
+ * Alle Werte kommen aus dem Kern (replay, liveTotals, suggestRoute, suggestSetup); hier werden sie nur zusammengestellt.
  */
 
-import { CHECKOUT_ENTRIES, suggestRoute } from '../core/checkout.js';
+import { HIGHEST_CHECKOUT, suggestRoute, suggestSetup } from '../core/checkout.js';
 import { liveTotals } from '../core/stats.js';
-import { replay, startNextLeg } from '../core/x01.js';
-
-/** Höchster Rest in der Checkout-Tabelle des Kerns. */
-const HIGHEST_CHECKOUT = Math.max(...CHECKOUT_ENTRIES.map((e) => e.rest));
+import { DARTS_PER_TURN, replay, startNextLeg } from '../core/x01.js';
 
 const segments = (turn) => turn.darts.map((d) => d.segmentKey);
 
@@ -34,9 +31,16 @@ function checkoutRoute(view) {
   return turn ? suggestRoute(turn.restBefore, segments(turn)) : suggestRoute(view.rests[view.activePlayerId]);
 }
 
+/** Setup für den Spieler am Zug, wenn die restlichen Darts der Aufnahme für keinen Checkout reichen, sonst null. */
+function setupRoute(view) {
+  if (view.activePlayerId === null) return null;
+  return suggestSetup(view.rests[view.activePlayerId], DARTS_PER_TURN - (view.currentTurn?.darts.length ?? 0));
+}
+
 /**
  * phase: playing, legFinished (wartet auf "Nächstes Leg") oder matchFinished.
- * checkoutInRange: Checkout-Hilfe anzeigen. Ist checkout dabei leer, geht es mit den restlichen Darts nicht.
+ * checkoutInRange: Checkout-Hilfe anzeigen. checkout ist der Weg zum Checkout. Ist er leer, nennt setup die Felder für
+ * eine gute nächste Aufnahme. Fehlt auch das, gibt es keinen Vorschlag.
  * turnId und players[].lastTurnId: Kennung der Aufnahme für die Korrektur oder null.
  * players[].average und .darts gelten für das Match, players[].leg für das aktuelle Leg (ungerundet, null ohne Darts).
  */
@@ -56,6 +60,7 @@ export function buildMatchView(match) {
     turn: { darts: view.currentTurn ? segments(view.currentTurn) : [], points: view.currentTurn?.points ?? 0 },
     turnId: view.currentTurn?.id ?? null,
     checkout: checkoutRoute(view),
+    setup: setupRoute(view),
     checkoutInRange: view.activePlayerId !== null && view.rests[view.activePlayerId] <= HIGHEST_CHECKOUT,
     players: players.map(({ playerId }) => {
       const { darts, average } = liveTotals(match, playerId);

@@ -21,6 +21,7 @@ const STATES = {
   'neues Spiel': '',
   'nach drei Darts': 'T20 T19 S20',
   'mit Checkout-Hilfe': 'T20 T20 T20 MISS MISS MISS T20 T20 T20 MISS MISS MISS',
+  'Setup mit zwei Darts': 'T20 T20 T20 MISS MISS MISS T20 T20 T20 MISS MISS MISS MISS',
   'nach Bust': 'T20 T20 T20 MISS MISS MISS T20 T20 T20 MISS MISS MISS T20 T20 T20',
   'nach Checkout': 'T20 T20 T20 MISS MISS MISS T20 T20 T20 MISS MISS MISS T20 T19 D12',
 };
@@ -215,6 +216,36 @@ function longest(view, format) {
 }
 
 suite('Oberfläche: Layout', () => {
+  test('Checkout-Zeile: jedes Setup und der Hinweis ohne Vorschlag passen in allen Größen in eine Zeile, die Zeile bleibt gleich hoch', async () => {
+    for (const [name, width, height] of GAME_SIZES) {
+      await withApp({ width, height, hash: '#/spielen' }, async (app) => {
+        const store = await startGame(app);
+        const real = store.getView;
+        let height = null;
+        const cases = [{}, ...[['T20', 'T20'], ['T20', 'BULL'], ['T17', 'T18'], ['T20']].flatMap((route) => [{ setup: { route, rest: 36, finish: 'D18' } }, { setup: { route, rest: 110, finish: null } }])];
+        for (const values of cases) {
+          store.getView = () => ({ ...real(), checkout: [], setup: null, checkoutInRange: true, ...values });
+          await app.go('#/spielen');
+          await app.go('#/spiel');
+          const row = app.one('.checkout');
+          const box = row.getBoundingClientRect();
+          const at = `${name}: „${app.text('.checkout')}“`;
+          ok(row.scrollWidth <= row.clientWidth + 1, `${at} läuft über`);
+          for (const el of app.all('.checkout > *')) {
+            const range = app.doc.createRange();
+            range.selectNodeContents(el);
+            ok(range.getClientRects().length === 1, `${at}: „${el.textContent}“ umgebrochen`);
+            const r = el.getBoundingClientRect();
+            ok(r.right <= box.right + 0.5 && r.top >= box.top - 0.5 && r.bottom <= box.bottom + 0.5, `${at} ragt heraus`);
+          }
+          height ??= box.height;
+          eq(box.height, height, `${at}: Höhe der Zeile`);
+        }
+        store.getView = real;
+      });
+    }
+  });
+
   for (const [name, width, height, minKey] of GAME_SIZES) {
     test(`Spielbildschirm ${name}: nichts scrollt, überlappt oder ragt heraus`, () =>
       withApp({ width, height, hash: '#/spielen' }, async (app) => {

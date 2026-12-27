@@ -2,13 +2,18 @@
 
 ## Nach dem Praxistest (noch ohne neue Versionsnummer)
 
-Korrekturen aus dem Praxistest von 0.5.0 auf iPhone und iPad, Schritt 1 von 6 (2026-12-27). Spielregeln, Datenkern und Statistik sind unverändert.
+Korrekturen aus dem Praxistest von 0.5.0 auf iPhone und iPad, Schritt 1 und 2 von 6 (2026-12-27). Spielregeln, Datenkern und Statistik sind unverändert.
+
+Neu
+- Setup-Hinweis: Reichen ein oder zwei Darts der Aufnahme für keinen Checkout, zeigt die Checkout-Hilfe die Felder für eine gute nächste Aufnahme, zum Beispiel bei Rest 94 mit einem Dart „Setup T18 → 40, dann D20“. Der Schalter der Checkout-Hilfe gilt auch dafür.
 
 Behoben
 - Der Hinweistext nach „Rückgängig“ und nach einem Bust wurde auf iPhones teilweise vom Tastenfeld verdeckt. Er hat jetzt festen Platz, die Texte sind kürzer: „Gast: Aufnahme wieder offen.“, „Leg 1 läuft wieder.“ und „Bust! 0 Punkte. Gast ist dran.“
 - Im Querformat ab 1024 px Breite (iPad, PC) blieb im Spiel links ein leerer Streifen von 248 px stehen. Das Spiel nutzt jetzt die ganze Breite.
 
 Geändert
+- Checkout-Hilfe: 119 über T19 T10 D16 und 74 über T14 D16. Alle anderen Wege sind unverändert, eine Prüfung der ganzen Tabelle ist für später vorgemerkt.
+- Mit drei Darts und einem Rest ohne Checkout (169, 168, 166, 165, 163, 162, 159) steht dort jetzt „mit drei Darts nicht möglich“.
 - Schnellwahl-Einstellung: Vorschau und Zusammenfassung zeigen 25 und 50 statt „Bull“ und „Bullseye“, die beiden Auswahltasten sehen aus wie im Spiel.
 - Auf iPhones ab 831 px Höhe sind die Tasten höchstens 2 px niedriger, damit der Hinweistext Platz hat.
 

@@ -46,6 +46,15 @@ export const STANDARD_ROUTES = [
   [4, 'D2'], [3, 'S1 D1'], [2, 'D1'],
 ];
 
+/**
+ * Bevorzugte Wege: haben Vorrang vor dem Standardweg desselben Rests, sobald die Darts reichen (Lukas, 2026-12-27).
+ * 119: T19 lässt 62, auch S19 lässt mit 100 noch ein Finish. 74: T14 lässt 32, also D16.
+ */
+export const PREFERRED_ROUTES = [[119, 'T19 T10 D16'], [74, 'T14 D16']];
+
+/** Setup statt des ersten Felds aus der Tabelle. 125: Bull ist nur mit drei Darts sinnvoll. */
+export const SETUP_FIELDS = [[125, 'T20']];
+
 /** Eigene Wege, wenn genau so viele Darts übrig sind: { Darts übrig: [[Rest, Weg], …] }. */
 export const SPECIAL_ROUTES = {
   2: [[110, 'T20 BULLSEYE'], [107, 'T19 BULLSEYE'], [104, 'T18 BULLSEYE'], [101, 'T17 BULLSEYE']],

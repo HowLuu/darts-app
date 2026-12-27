@@ -766,6 +766,16 @@
     white-space: nowrap;
   }
 
+  /* Zwei Setup-Felder und das Double danach in einer Zeile */
+  .checkout--setup {
+    gap: 4px;
+    padding: 0 8px;
+  }
+
+  .checkout--setup .checkout__step {
+    padding-inline: 5px;
+  }
+
   .game__status {
     font-size: var(--fs-xs);
   }

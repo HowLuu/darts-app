@@ -1092,6 +1092,16 @@ try {
       const fg = await page.locator('.checkout__step').first().evaluate((e) => getComputedStyle(e).color);
       eq(fg, 'rgb(154, 74, 0)', 'orange Schrift');
     });
+    await check('Setup statt Checkout: 141 mit zwei Darts über T17 T18, 81 mit einem Dart über T15, dann D18', async () => {
+      const line = async () => (await page.locator('.checkout').innerText()).replace(/\s+/g, ' ').toLowerCase();
+      await tap('MISS');
+      eq(await line(), 'setup t17 t18 → 36, dann d18', 'zwei Darts');
+      await tap('T20');
+      eq(await line(), 'setup t15 → 36, dann d18', 'ein Dart');
+      await undo();
+      await undo();
+      eq(await line(), 'checkout t17 t18 d18', 'drei Darts');
+    });
     await check('Bust: Aufnahme durchgestrichen mit "Bust", Rest unverändert, Gegner ist dran', async () => {
       await tap('T20', 'T20', 'T20');
       eq(await lastOf(0), { darts: ['T20', 'T20', 'T20'], sum: 'Bust' }, 'letzte Aufnahme');

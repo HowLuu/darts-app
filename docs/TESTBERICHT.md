@@ -1,6 +1,35 @@
-# Nach dem Praxistest, Schritt 1: Fehler und Bezeichnungen
+# Nach dem Praxistest, Schritt 2: Checkout-Wege und Setup-Hinweise
 
 Stand: 2026-12-27, lokal auf `phase-3`, noch nicht bei GitHub gelaufen. Getestet am Windows-PC. **Kein Test auf iPhone oder iPad, keiner in Safari oder WebKit.**
+
+| Test | Umgebung | Ergebnis |
+|---|---|---|
+| Testseite (10 Prüfungen neu) | Google Chrome 159, unsichtbar gestartet | 335 bestanden, 0 fehlgeschlagen |
+| Dieselbe Testseite mit breiter Schrift (Verdana) | Google Chrome 159, Wegwerfkopie | 335 bestanden, 0 fehlgeschlagen |
+| `run-core.mjs` / `run-logic.mjs` / `run-static.mjs` | Node | 170 / 37 / 172 bestanden, 0 fehlgeschlagen |
+| `run-browser.mjs` mit nachgebildeter Playwright-Bedienung (1 Prüfung neu, dazu die 10 der Testseite) | Google Chrome 159, Wegwerfkopie | 506 bestanden, 0 fehlgeschlagen |
+| Offline-Speicher und ganzes Match bei gestopptem Server | Google Chrome 159 | 56 von 56 Dateien gespeichert, Match bis „Fertig“ gespielt |
+| Gegenprobe: 5 absichtliche Fehler in Vorzug, Setup und Anzeige | Google Chrome 159, Wegwerfkopie | alle 5 erkannt |
+
+Regel für das Setup
+- Es gilt nur mit einem oder zwei verbleibenden Darts, bis Rest 170 und nur, wenn die Tabelle für diese Darts keinen Checkout hat.
+- Jedes Feld ist der Beginn des Wegs aus der Tabelle: erst der Weg für zwei Darts, sonst der für drei, sonst T20. Einzige Ausnahme ist 125 (T20 statt Bull).
+- Endet das Setup auf einem Rest, der mit einem Double zu beenden ist, steht dieses Double dabei, sonst nur der Rest.
+
+Neu geprüft
+- 119 und 74 benutzen den bevorzugten Weg, alle übrigen Einträge sind gleich der bisherigen Tabelle (weiter 285, jeder mit Double am Ende).
+- Alle Reste bis 170 mit einem und zwei Darts (148 und 67 Setups): Setup genau dann, wenn kein Checkout möglich ist, nie Bust, nie Rest 1, der neue Rest ist immer mit drei Darts checkbar.
+- Anzeige nach Rückgängig, Bust, Checkout und Spielerwechsel, 30 Zufallsspiele mit umgeschalteter Hilfe.
+- Die Zeile passt mit zwei Feldern in allen elf Größen in eine Zeile, auch mit breiter Schrift.
+
+Bekannt
+- Bei einem Dart und Rest ab 99 sowie bei zwei Darts und Rest 159 oder 161 bis 170 bleibt kein Rest, den ein einzelnes Double beendet. Dort steht nur der neue Rest.
+- Das Setup richtet sich nach der vorhandenen Tabelle. Wird sie später überarbeitet, ändert es sich mit.
+- Die Versionsnummer ist unverändert 0.5.0 (siehe Schritt 1).
+
+# Nach dem Praxistest, Schritt 1: Fehler und Bezeichnungen
+
+Stand: 2026-12-27, lokal auf `phase-3`, Commit `487abc3`, bei GitHub laut Lukas in Chromium und WebKit bestanden. Eigene Tests am Windows-PC. **Kein Test auf iPhone oder iPad, keiner in Safari.**
 
 | Test | Umgebung | Ergebnis |
 |---|---|---|

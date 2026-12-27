@@ -24,7 +24,7 @@ veröffentlichten App auf GitHub Pages (https).
 
 ## Automatische Prüfung (ca. 1 Minute, am PC)
 
-**Doppelklick auf `start-tests.bat`.** Der Browser öffnet eine Testseite, oben steht nach ein bis zwei Minuten „325 bestanden, 0 fehlgeschlagen“.
+**Doppelklick auf `start-tests.bat`.** Der Browser öffnet eine Testseite, oben steht nach ein bis zwei Minuten „335 bestanden, 0 fehlgeschlagen“.
 Das schwarze Fenster danach schließen.
 
 ## So prüfst du die Oberfläche von Hand (ca. 10 Minuten, am besten auf dem iPhone)
@@ -46,6 +46,7 @@ Spielbildschirm (ohne Tab-Leiste, nichts scrollt)
 - [ ] Nach drei Darts wechselt der Spieler; die **letzte Aufnahme** bleibt in der Spielerkarte sichtbar (Darts + Summe).
 - [ ] Rückgängig: erst die Darts der laufenden Aufnahme, dann die vorige Aufnahme – auch über den Spielerwechsel hinweg.
 - [ ] Ab Rest 170 erscheint der Checkout-Weg in Orange.
+- [ ] Reichen ein oder zwei Darts nicht mehr, steht dort ein Setup, zum Beispiel bei Rest 94 mit einem Dart: „Setup T18 → 40, dann D20“.
 - [ ] Bust (z. B. überwerfen): Darts rot durchgestrichen, „Bust“, Rest bleibt.
 - [ ] Checkout: Rest zeigt **0** und „Leg gewonnen mit …“, keine negative Zahl. Die Tasten sind gesperrt, Rückgängig geht.
 - [ ] Leg-Ende: An der Stelle der Tasten stehen Leggewinner, Stand, nächster Werfer, Average und Darts des Legs. Erst „Nächstes Leg“ startet weiter.

@@ -181,6 +181,33 @@ suite('Spielzustand: Eingabe und Anzeigewerte', () => {
     hit(done, 'D20');
     eq(done.getView().checkout, [], 'nach dem Checkout');
   });
+  test('Setup: mit einem und zwei Darts ohne Checkout, sonst null; richtig nach Rückgängig, Bust und Spielerwechsel', () => {
+    const store = soloAt(154);
+    const shown = () => [store.getView().checkout.join(' '), store.getView().setup];
+    eq(shown(), ['T20 T18 D20', null], '154 mit drei Darts');
+    hit(store, 'MISS');
+    eq(shown(), ['', { route: ['T20', 'T18'], rest: 40, finish: 'D20' }], '154 mit zwei Darts');
+    hit(store, 'T20');
+    eq(shown(), ['', { route: ['T18'], rest: 40, finish: 'D20' }], '94 mit einem Dart');
+    store.undo();
+    eq(shown(), ['', { route: ['T20', 'T18'], rest: 40, finish: 'D20' }], 'nach Rückgängig');
+    hit(store, 'T20 T18');
+    eq(shown(), ['D20', null], 'neue Aufnahme mit 40');
+    hit(store, 'MISS MISS');
+    eq(shown(), ['D20', null], '40 mit einem Dart bleibt Checkout');
+    eq(hit(store, 'T20').type, 'bust');
+    eq(shown(), ['D20', null], 'nach dem Bust wieder drei Darts');
+    hit(store, 'D20');
+    eq(shown(), ['', null], 'nach dem Checkout');
+    eq(soloAt(169).getView().setup, null, '169 mit drei Darts: kein Vorschlag');
+    const two = newStore({ startScore: 301 });
+    hit(two, 'T20 T20 T20 MISS MISS MISS T20'); // P1 hat 61 und zwei Darts, P2 wartet auf 301
+    eq([two.getView().checkout, two.getView().setup], [['T7', 'D20'], null], '61 mit zwei Darts, Weg von 121');
+    hit(two, 'MISS');
+    eq(two.getView().setup, { route: ['BULL'], rest: 36, finish: 'D18' }, '61 mit einem Dart');
+    hit(two, 'MISS');
+    eq([two.getView().checkoutInRange, two.getView().setup], [false, null], 'Gegner mit 301');
+  });
   test('Checkout-Hilfe erscheint von Rest 170 bis 2, auch ohne möglichen Weg, nie darüber und nie nach dem Checkout', () => {
     for (const [rest, shown] of [[301, false], [171, false], [170, true], [169, true], [40, true], [2, true]]) eq(soloAt(rest).getView().checkoutInRange, shown, `Rest ${rest}`);
     const store = soloAt(180);

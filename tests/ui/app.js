@@ -225,7 +225,9 @@ export function gameOf(app) {
     last: (i) => ({ darts: app.texts(`${card(i)} .dchip`), sum: app.text(`${card(i)} [data-last-sum]`) }),
     meta: (i) => app.one(`${card(i)} .pcard__meta`).textContent,
     status: () => app.text('.game__status'),
-    route: () => app.texts('.checkout__step'),
+    /** Weg zum Checkout. Ein Setup ist kein Checkout und steht nur in setup(). */
+    route: () => app.texts('.checkout:not(.checkout--setup) .checkout__step'),
+    setup: () => app.all('.checkout--setup > *').map((el) => el.textContent).join(' '),
     checkoutShown: () => app.all('.checkout--on').length === 1,
     locked: () => app.all('.game .key:not(.key--undo)').every((k) => k.disabled),
     legsWon: () => app.texts('.pcard__head span:last-child').map((s) => Number(s.replace(/\D/g, ''))),
