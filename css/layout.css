@@ -292,6 +292,12 @@
     padding: var(--s-6) var(--s-6) var(--s-8);
   }
 
+  /* Spielbildschirm: ohne Seitenleiste gehört auch ihre Spalte dem Spiel */
+  body[data-route="spiel"] .app {
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-areas: "main";
+  }
+
   /* Auf großen Bildschirmen braucht es keine verkleinerte Titelleiste */
   .topbar {
     display: none;

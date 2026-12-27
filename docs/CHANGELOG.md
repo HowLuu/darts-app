@@ -1,5 +1,17 @@
 # Änderungen
 
+## Nach dem Praxistest (noch ohne neue Versionsnummer)
+
+Korrekturen aus dem Praxistest von 0.5.0 auf iPhone und iPad, Schritt 1 von 6 (2026-12-27). Spielregeln, Datenkern und Statistik sind unverändert.
+
+Behoben
+- Der Hinweistext nach „Rückgängig“ und nach einem Bust wurde auf iPhones teilweise vom Tastenfeld verdeckt. Er hat jetzt festen Platz, die Texte sind kürzer: „Gast: Aufnahme wieder offen.“, „Leg 1 läuft wieder.“ und „Bust! 0 Punkte. Gast ist dran.“
+- Im Querformat ab 1024 px Breite (iPad, PC) blieb im Spiel links ein leerer Streifen von 248 px stehen. Das Spiel nutzt jetzt die ganze Breite.
+
+Geändert
+- Schnellwahl-Einstellung: Vorschau und Zusammenfassung zeigen 25 und 50 statt „Bull“ und „Bullseye“, die beiden Auswahltasten sehen aus wie im Spiel.
+- Auf iPhones ab 831 px Höhe sind die Tasten höchstens 2 px niedriger, damit der Hinweistext Platz hat.
+
 ## 0.5.0 – Phase 3: Spielbildschirm (2026-12-25)
 
 Der Spielbildschirm benutzt jetzt die getestete Spiellogik aus 0.4.0. Regeln und Datenkern sind unverändert. Auf iPhone und iPad ist diese Version noch nicht geprüft.

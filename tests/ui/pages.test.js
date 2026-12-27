@@ -350,9 +350,25 @@ suite('Oberfläche: Seiten und Spiel einrichten', () => {
       eq(app.text('h1'), 'Schnellwahl', 'Unterseite');
     }));
 
+  test('Schnellwahl-Einstellung: Bull und Bullseye heißen in Vorschau und Zusammenfassung 25 und 50, nichts läuft über', async () => {
+    for (const width of [320, 360, 390, 1180]) {
+      await withApp({ width, height: 820, hash: '#/schnellwahl' }, async (app) => {
+        const preview = () => app.all('.qp-preview button');
+        app.click('.qp-picker [data-key="bull"]');
+        app.click('.qp-picker [data-key="bullseye"]');
+        eq(preview().map((b) => b.textContent), ['25', '50', 'T19', 'D20'], `${width}: Vorschau`);
+        eq(preview().slice(0, 2).map((b) => b.getAttribute('aria-label')), ['Taste 1: Bull', 'Taste 2: Bullseye'], `${width}: Vorlesetext`);
+        eq(app.texts('.qp-picker .pad__row--two .key'), ['Bull 25', 'Bullseye 50'], `${width}: Auswahl wie im Spiel`);
+        for (const el of app.all('.qp-preview .key, .qp-picker .key')) ok(el.scrollWidth <= el.clientWidth + 1 && el.scrollHeight <= el.clientHeight + 1, `${width}: „${el.textContent}“ läuft über`);
+        await app.go('#/einstellungen');
+        eq(app.text('[data-hint="quickpicks"]'), '25 · 50 · T19 · D20 · Miss', `${width}: Zusammenfassung`);
+      });
+    }
+  });
+
   test('Geänderte Schnellwahl erscheint im Spiel und erfasst den richtigen Dart', () =>
     withApp({ hash: '#/schnellwahl' }, async (app) => {
-      app.press('Bullseye (50)'); // ersetzt Taste 1
+      app.click('.qp-picker [data-key="bullseye"]'); // ersetzt Taste 1
       await startGame(app);
       const game = gameOf(app);
       eq(game.quick(), ['50', 'S20', 'T19', 'D20', 'Miss'], 'Schnellwahl');

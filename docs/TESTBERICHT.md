@@ -1,3 +1,38 @@
+# Nach dem Praxistest, Schritt 1: Fehler und Bezeichnungen
+
+Stand: 2026-12-27, lokal auf `phase-3`, noch nicht bei GitHub gelaufen. Getestet am Windows-PC. **Kein Test auf iPhone oder iPad, keiner in Safari oder WebKit.**
+
+| Test | Umgebung | Ergebnis |
+|---|---|---|
+| Testseite (3 Prüfungen neu) | Google Chrome 159, unsichtbar gestartet | 325 bestanden, 0 fehlgeschlagen |
+| Dieselbe Testseite mit breiter Schrift (Verdana) | Google Chrome 159, Wegwerfkopie | 325 bestanden, 0 fehlgeschlagen |
+| `run-core.mjs` / `run-logic.mjs` / `run-static.mjs` | Node | 163 / 37 / 172 bestanden, 0 fehlgeschlagen |
+| `run-browser.mjs` mit nachgebildeter Playwright-Bedienung | Google Chrome 159, Wegwerfkopie | 495 bestanden, 0 fehlgeschlagen |
+| Offline-Speicher, Verlassen, Rückkehr, Korrektur und ganzes Match bei gestopptem Server | Google Chrome 159 | 56 von 56 Dateien gespeichert, Match bis „Fertig“ gespielt |
+| Gegenprobe: alter Textplatz, leerer Streifen, alte Beschriftung | Google Chrome 159, Wegwerfkopie | alle 3 erkannt |
+
+Neu geprüft
+- Jede Meldung des Spielbildschirms ist in elf Größen ganz zu sehen, liegt über den Tasten und verschiebt keine Taste.
+- Bei 1024 x 768, 1180 x 820, 1440 x 900 und 1920 x 1080 nutzt das Spiel die ganze Breite, danach steht die Seitenleiste wieder am alten Platz.
+- Schnellwahl-Einstellung bei 320, 360, 390 und 1180 px: 25 und 50 in Vorschau und Zusammenfassung, nichts läuft über.
+
+Angepasst: Prüfungen mit den alten Meldungstexten und Beschriftungen in `game.test.js`, `guard.test.js`, `pages.test.js` und `run-browser.mjs`.
+
+**Tastenhöhe der installierten App**, Safe Areas mit festen Werten nachgestellt (Chrome, Wegwerfkopie):
+
+| Größe | Vorher | Jetzt |
+|---|---|---|
+| 375 x 812 (iPhone mini) | 44,0 px | 44,0 px |
+| 390 x 844 | 48,4 px | 46,7 px |
+| 393 x 852 | 47,8 px | 46,1 px |
+| 402 x 874 | 50,6 px | 48,8 px |
+| 430 x 932 | 59,3 px | 57,6 px |
+
+Bekannt
+- Bis 830 px Höhe im Hochformat ist nur Platz für eine Zeile. Alle heutigen Meldungen passen, auch mit breiter Schrift. Mit frei wählbaren Spielernamen muss das neu geprüft werden.
+- Die Tasten im Querformat sind nur breiter, nicht höher. Das neue Querformat folgt in Schritt 5.
+- Die Versionsnummer ist unverändert 0.5.0. Eine installierte 0.5.0 erkennt diese Änderungen erst mit einer neuen Nummer (Schritt 6).
+
 # Testbericht Version 0.5.0 (Phase 3, Schritt 9: Abschluss und Bereinigung)
 
 Stand: 2026-12-26. Getestet am Windows-PC. **Kein Test auf iPhone oder iPad, keiner in Safari.** Lauf 13 bei GitHub zu `95980b8`: WebKit bestanden, in Chromium 491 bestanden

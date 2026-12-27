@@ -935,6 +935,7 @@ try {
         const keys = [...document.querySelectorAll('.game .key')].map((k) => k.getBoundingClientRect());
         return {
           scroll: main.scrollHeight - main.clientHeight,
+          main: [main.getBoundingClientRect().left, main.getBoundingClientRect().right],
           docOver: document.documentElement.scrollWidth - innerWidth,
           maxBottom: Math.max(...keys.map((r) => r.bottom)),
           minH: Math.min(...keys.map((r) => r.height)),
@@ -945,6 +946,7 @@ try {
       });
       assert(m.scroll <= 1, `Spielbildschirm scrollt (${m.scroll}px zu hoch)`);
       assert(m.docOver <= 0, 'seitliches Überlaufen');
+      eq(m.main, [0, vp.w], 'leerer Streifen neben dem Spiel');
       assert(m.maxBottom <= m.innerH + 0.5, `Tasten ragen unten heraus (${Math.round(m.maxBottom)} > ${m.innerH})`);
       assert(m.minH >= vp.minKey - 0.5, `kleinste Taste nur ${m.minH.toFixed(1)} px hoch`);
       assert(m.minW >= 44, `schmalste Taste nur ${m.minW.toFixed(1)} px breit`);
@@ -965,6 +967,15 @@ try {
         return top('.checkout') - bottom('.pcard');
       });
       assert(gap >= -0.5, `Checkout-Leiste überlappt die Spielerkarten um ${-gap} px`);
+      await page.locator('.key--undo').click();
+      const status = await page.evaluate(() => {
+        const el = document.querySelector('.game__status');
+        const range = document.createRange();
+        range.selectNodeContents(el);
+        const [text, field, pad] = [range, el, document.querySelector('.pad')].map((x) => x.getBoundingClientRect());
+        return { text: el.textContent, inside: text.top >= field.top - 0.5 && text.bottom <= field.bottom + 0.5, free: pad.left > 10 || text.bottom <= pad.top + 0.5 };
+      });
+      eq(status, { text: 'Du: Aufnahme wieder offen.', inside: true, free: true }, 'Hinweis nach Rückgängig');
       if (SHOTS) await page.screenshot({ path: join(SHOTS, `spiel__${vp.name.replace(/[^a-z0-9]+/gi, '_')}.png`) });
     });
     await ctx.close();
@@ -1233,7 +1244,7 @@ try {
       await press('Nächstes Leg');
       eq([await page.locator('.pcard--active').getAttribute('data-player'), await page.locator('.result').count()], ['1', 0], 'Gast beginnt Leg 2');
       await undo();
-      eq([await rests(), await page.locator('.game__status').innerText()], [['24', '501'], 'Leg 1 läuft wieder, letzter Dart entfernt.'], 'Rückgängig');
+      eq([await rests(), await page.locator('.game__status').innerText()], [['24', '501'], 'Leg 1 läuft wieder.'], 'Rückgängig');
       await tap('D12'); // sofort nach Rückgängig, ohne Wartezeit
       await page.waitForTimeout(SWITCH);
       await press('Nächstes Leg');
@@ -1296,12 +1307,12 @@ try {
     });
     await check('Taste 1 auf T18, Taste 2 auf Bullseye; schon belegter Treffer tauscht den Platz', async () => {
       await page.locator('.qp-picker .key--num').nth(17).click(); // T18 → Taste 1, weiter zu Taste 2
-      await page.getByRole('button', { name: 'Bullseye (50)' }).click(); // Taste 2
-      eq(await page.locator('.qp-preview button').allInnerTexts(), ['T18', 'Bullseye', 'T19', 'D20'], 'Tasten');
+      await page.getByRole('button', { name: 'Bullseye 50' }).click(); // Taste 2
+      eq(await page.locator('.qp-preview button').allInnerTexts(), ['T18', '50', 'T19', 'D20'], 'Tasten');
       await page.locator('.qp-preview button').nth(3).click(); // Taste 4 wählen
       await page.getByRole('radio', { name: 'Triple' }).click();
       await page.locator('.qp-picker .key--num').nth(18).click(); // T19 ist schon Taste 3 → Tausch
-      eq(await page.locator('.qp-preview button').allInnerTexts(), ['T18', 'Bullseye', 'D20', 'T19'], 'nach Tausch');
+      eq(await page.locator('.qp-preview button').allInnerTexts(), ['T18', '50', 'D20', 'T19'], 'nach Tausch');
     });
     await check('Neue Schnellwahl erscheint im Spielbildschirm und erfasst den richtigen Dart', async () => {
       await openGame(page); // gleiche Sitzung (Hash-Wechsel, kein Neuladen)

@@ -8,6 +8,17 @@ import { T } from '../../texts/de.js';
 import { h } from '../dom.js';
 import { BULL, BULLSEYE, MISS, segmentCode, segmentLabel, segmentShort } from '../segments.js';
 
+/** Die Tasten Bull (25) und Bullseye (50), im Spiel und in der Schnellwahl-Einstellung gleich beschriftet. */
+export function bullKeys(onHit) {
+  const t = T.game;
+  return [
+    [BULL, 'bull', t.bull, '25'],
+    [BULLSEYE, 'bullseye', t.bullseye, '50'],
+  ].map(([code, key, label, value]) =>
+    h('button', { class: 'key', type: 'button', 'data-key': key, 'aria-label': `${label} ${value}`, onClick: () => onHit(code) }, label, h('small', null, value)),
+  );
+}
+
 /**
  * @param {{onHit: (code: string) => void, lastKey: HTMLElement, canSelect?: () => boolean}} opts
  *   lastKey: Taste rechts neben Bullseye. canSelect: false sperrt den Wechsel der Trefferart.
@@ -37,8 +48,7 @@ export function createKeypad({ onHit, lastKey, canSelect = () => true }) {
   const extraRow = h(
     'div',
     { class: 'pad__row pad__row--extra' },
-    h('button', { class: 'key', type: 'button', 'data-key': 'bull', 'aria-label': `${t.bull} 25`, onClick: () => onHit(BULL) }, t.bull, h('small', null, '25')),
-    h('button', { class: 'key', type: 'button', 'data-key': 'bullseye', 'aria-label': `${t.bullseye} 50`, onClick: () => onHit(BULLSEYE) }, t.bullseye, h('small', null, '50')),
+    ...bullKeys(onHit),
     lastKey,
   );
   const el = h('div', { class: 'pad' }, quickRow, multRow, numRow, extraRow);

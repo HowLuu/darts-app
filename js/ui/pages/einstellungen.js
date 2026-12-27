@@ -6,7 +6,7 @@ import { getQuickPicks, subscribeQuickPicks } from '../../state/quickpicks.js';
 import { getTheme } from '../../state/theme.js';
 import { T } from '../../texts/de.js';
 import { h } from '../dom.js';
-import { segmentLabel } from '../segments.js';
+import { segmentShort } from '../segments.js';
 import { badge, button, list, pageHeader, section, sectionFoot, switchRow } from '../components.js';
 import { guardReload } from '../reload-guard.js';
 
@@ -31,7 +31,7 @@ function updateText(pwa) {
   return '';
 }
 
-const quickPickSummary = () => [...getQuickPicks().map(segmentLabel), T.game.miss].join(' · ');
+const quickPickSummary = () => [...getQuickPicks().map(segmentShort), T.game.miss].join(' · ');
 
 export function render(ctx) {
   const t = T.einstellungen;

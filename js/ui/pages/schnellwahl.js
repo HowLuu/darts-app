@@ -3,8 +3,9 @@
 import { getQuickPicks, QUICK_PICK_COUNT, resetQuickPicks, setQuickPick, subscribeQuickPicks } from '../../state/quickpicks.js';
 import { fill, T } from '../../texts/de.js';
 import { h } from '../dom.js';
-import { BULL, BULLSEYE, segmentCode, segmentLabel } from '../segments.js';
+import { segmentCode, segmentLabel, segmentShort } from '../segments.js';
 import { backLink, button, pageHeader, section, sectionFoot, segmented } from '../components.js';
+import { bullKeys } from '../game/keypad.js';
 
 export const title = T.schnellwahl.title;
 
@@ -43,12 +44,7 @@ export function render(ctx) {
     { class: 'qp-picker' },
     multControl,
     h('div', { class: 'pad__row' }, ...numButtons),
-    h(
-      'div',
-      { class: 'pad__row pad__row--two' },
-      h('button', { class: 'key', type: 'button', onClick: () => assign(BULL) }, t.bull),
-      h('button', { class: 'key', type: 'button', onClick: () => assign(BULLSEYE) }, t.bullseye),
-    ),
+    h('div', { class: 'pad__row pad__row--two' }, ...bullKeys(assign)),
     button({ label: t.reset, variant: 'ghost', block: true, onClick: () => { selected = 0; resetQuickPicks(); } }),
   );
 
@@ -68,7 +64,7 @@ export function render(ctx) {
   function refresh() {
     const keys = getQuickPicks();
     slotButtons.forEach((b, i) => {
-      b.textContent = segmentLabel(keys[i]);
+      b.textContent = segmentShort(keys[i]);
       b.setAttribute('aria-pressed', String(i === selected));
       b.setAttribute('aria-label', `${t.key} ${i + 1}: ${segmentLabel(keys[i])}`);
     });

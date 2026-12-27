@@ -335,10 +335,16 @@
   color: var(--c-sum-text-2);
 }
 
+/* Platz für zwei Zeilen: Eine lange Meldung läuft nie unter die Tasten und verschiebt nichts */
 .game__status {
-  min-height: 20px;
+  display: flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  min-height: 2.5em;
   font-size: var(--fs-sm);
   font-weight: 600;
+  line-height: 1.25;
   text-align: center;
   color: var(--c-status);
 }
@@ -629,10 +635,21 @@
 }
 
 /* Tastenhöhe aus dem wirklich freien Platz (Safe Areas abgezogen), damit sich nichts überlappt.
- * 424 px = Höhe von Kopfzeile, Spielerkarten, Mitte und Abständen; geteilt durch 7 Tastenreihen. */
+ * 436 px = Höhe von Kopfzeile, Spielerkarten, Mitte und Abständen; geteilt durch 7 Tastenreihen. */
 @supports (height: 100dvh) {
   .game {
-    --key-h: clamp(44px, (100dvh - env(safe-area-inset-top) - max(12px, env(safe-area-inset-bottom)) - 424px) / 7, 64px);
+    --key-h: clamp(44px, (100dvh - env(safe-area-inset-top) - max(12px, env(safe-area-inset-bottom)) - var(--game-info, 436px)) / 7, 64px);
+  }
+}
+
+/* iPhone mini und kleiner: kein Platz für eine zweite Zeile, dort passt jede Meldung in eine */
+@media (max-height: 830px) and (orientation: portrait) {
+  .game {
+    --game-info: 424px;
+  }
+
+  .game__status {
+    min-height: 20px;
   }
 }
 
@@ -747,6 +764,10 @@
   .game__title {
     font-size: var(--fs-xs);
     white-space: nowrap;
+  }
+
+  .game__status {
+    font-size: var(--fs-xs);
   }
 
   .turn {

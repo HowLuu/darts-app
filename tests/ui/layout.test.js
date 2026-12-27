@@ -1,4 +1,5 @@
 /* Oberfläche: Spielbildschirm und Seiten in festen Größen (ohne Safe Areas). */
+import { fill, T } from '../../js/texts/de.js';
 import { eq, ok, suite, test } from '../core/harness.js';
 import { askRestart, fakeUpdates, fixOf, gameOf, pressResult, startGame, storeOf, winLeg, withApp } from './app.js';
 
@@ -30,6 +31,7 @@ function checkGame(app, minKey, state) {
   const { innerWidth, innerHeight } = app.win;
   ok(main.scrollHeight - main.clientHeight <= 1, `${state}: scrollt um ${main.scrollHeight - main.clientHeight} px`);
   ok(app.doc.documentElement.scrollWidth <= innerWidth, `${state}: läuft seitlich über`);
+  eq([box(main).left, box(main).right], [0, innerWidth], `${state}: leerer Streifen am Rand`);
 
   const keys = app.all('.game .key').map(box);
   eq(keys.length, 31, `${state}: Tasten`);
@@ -163,6 +165,27 @@ function checkFix(app, minKey, state) {
   }
 }
 
+/** Alle Meldungen des Spielbildschirms mit den längsten Werten. */
+const MESSAGES = [
+  T.game.helloYou, fill(T.game.hello, { name: 'Gast' }), T.game.nextYou, fill(T.game.next, { name: 'Gast' }),
+  `${T.game.bustMsg} ${fill(T.game.next, { name: 'Gast' })}`, fill(T.game.winMsg, { dart: 'Bullseye' }),
+  T.game.undoDart, fill(T.game.undoReopen, { name: 'Gast' }), fill(T.game.undoLeg, { n: 10 }), T.game.undoNone,
+  'Korrektur übernommen. Gast ist dran.',
+];
+
+/** Die Meldung ist ganz zu sehen: Der Text liegt in seinem Feld und das Feld über den Tasten. */
+function checkStatus(app, state) {
+  const el = app.one('.game__status');
+  const range = app.doc.createRange();
+  range.selectNodeContents(el);
+  const [text, field, turn, pad] = [range, el, app.one('.turn'), app.one('.pad')].map((x) => x.getBoundingClientRect());
+  const at = `${state}: „${el.textContent}“`;
+  ok(text.height > 0 && text.top >= field.top - 0.5 && text.bottom <= field.bottom + 0.5, `${at} ragt aus dem Feld (${text.height.toFixed(1)} in ${field.height.toFixed(1)} px)`);
+  ok(text.left >= field.left - 0.5 && text.right <= field.right + 0.5, `${at} zu breit`);
+  ok(text.top >= turn.bottom - 0.5 && text.bottom <= app.win.innerHeight, `${at} verdeckt`);
+  if (pad.left < 10) ok(text.bottom <= pad.top + 0.5, `${at} um ${(text.bottom - pad.top).toFixed(1)} px von den Tasten verdeckt`);
+}
+
 /** Leg- und Matchende mit den längsten Werten: [Anzeigewerte, Tasten] */
 const END = ['Nochmal', 'Fertig'];
 const RESULTS = {
@@ -217,6 +240,57 @@ suite('Oberfläche: Layout', () => {
         }
       }));
   }
+
+  test('Jede Meldung ist in allen Größen ganz zu sehen und verschiebt keine Taste', async () => {
+    for (const [name, width, height] of GAME_SIZES) {
+      await withApp({ width, height, hash: '#/spielen' }, async (app) => {
+        const store = await startGame(app, { start: 301, format: { type: 'fixedLegs', legs: 2 } });
+        const game = gameOf(app);
+        const keys = () => app.all('.game .key').map((k) => { const r = k.getBoundingClientRect(); return [r.left, r.top, r.width, r.height].map((n) => n.toFixed(1)).join(); });
+        const place = keys();
+        const check = (text) => {
+          eq(game.status(), text);
+          checkStatus(app, name);
+          eq(keys(), place, `${name}: „${text}“ verschiebt Tasten`);
+        };
+        // Im Spiel ausgelöst
+        check('Du beginnst.');
+        game.tap('T20 T20 T20');
+        game.undo();
+        check('Du: Aufnahme wieder offen.');
+        game.tap('T20 T20 T20 T20');
+        game.undo();
+        check('Gast: Aufnahme wieder offen.');
+        game.tap('T20 T20 T20'); // beide Rest 121, dann Rest 1
+        check('Bust! 0 Punkte. Gast ist dran.');
+        game.undo(20);
+        winLeg(app, store, 0);
+        game.undo();
+        check('Leg 1 läuft wieder.');
+        // Alle Texte mit den längsten Werten
+        for (const text of MESSAGES) {
+          app.one('.game__status').textContent = text;
+          check(text);
+        }
+      });
+    }
+  });
+
+  test('Querformat ab 1024 px: Das Spiel nutzt die ganze Breite, danach ist die Seitenleiste wieder da', async () => {
+    for (const [width, height] of [[1024, 768], [1180, 820], [1440, 900], [1920, 1080]]) {
+      await withApp({ width, height, hash: '#/spielen' }, async (app) => {
+        const main = () => { const r = app.one('#main').getBoundingClientRect(); return [r.left, r.right]; };
+        const before = main();
+        ok(before[0] > 200, `${width}: Seitenleiste vor dem Spiel`);
+        await startGame(app);
+        checkGame(app, 44, `${width} x ${height}`);
+        const [left, right] = [app.one('.pcard').getBoundingClientRect().left, width - app.one('.pad').getBoundingClientRect().right];
+        ok(Math.abs(left - right) <= 20, `${width}: Rand links ${left.toFixed(0)} px, rechts ${right.toFixed(0)} px`);
+        await app.go('#/spielen');
+        eq(main(), before, `${width}: nach dem Spiel`);
+      });
+    }
+  });
 
   for (const [name, width, height, minKey] of GAME_SIZES) {
     test(`Leg- und Matchende ${name}: Ergebnis passt vollständig, in allen vier Erscheinungsbildern`, () =>

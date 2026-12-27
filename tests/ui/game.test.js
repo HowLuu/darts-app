@@ -195,7 +195,7 @@ suite('Oberfläche: Spielbildschirm', () => {
       game.tap('MISS MISS MISS');
       eq(game.status(), 'Du bist dran.');
       game.tap('T20 T20'); // Rest 121, 61, 1
-      eq(game.status(), 'Bust! Die Aufnahme zählt 0 Punkte. Gast ist dran.');
+      eq(game.status(), 'Bust! 0 Punkte. Gast ist dran.');
     }),
   );
 
@@ -337,12 +337,12 @@ suite('Oberfläche: Leg- und Matchende', () => {
       finish();
       const finished = fullSnapshot(app);
       game.undo();
-      eq([fullSnapshot(app), game.status()], [open, 'Leg 1 läuft wieder, letzter Dart entfernt.'], 'nach Leg-Ende');
+      eq([fullSnapshot(app), game.status()], [open, 'Leg 1 läuft wieder.'], 'nach Leg-Ende');
       finish();
       eq(fullSnapshot(app), finished, 'wieder beendet');
       pressResult(app, 'Nächstes Leg');
       game.undo();
-      eq([fullSnapshot(app), game.status(), store.getView().legNumber], [open, 'Leg 1 läuft wieder, letzter Dart entfernt.', 1], 'nach „Nächstes Leg“');
+      eq([fullSnapshot(app), game.status(), store.getView().legNumber], [open, 'Leg 1 läuft wieder.', 1], 'nach „Nächstes Leg“');
       finish('S20'); // statt des Doubles: Leg geht weiter
       eq([game.result(), game.active(), game.rests()], [null, [1], ['20', '301']], 'anders weiter');
       game.undo();
@@ -357,7 +357,7 @@ suite('Oberfläche: Leg- und Matchende', () => {
       for (const key of app.all('.game .key:not(.key--undo)')) key.click();
       ok(store.getMatch() === match, 'Eingabe nach dem Matchende');
       game.undo();
-      eq([game.result(), game.locked(), game.status(), game.legsWon()], [null, false, 'Leg 2 läuft wieder, letzter Dart entfernt.', [1, 0]], 'nach Matchende');
+      eq([game.result(), game.locked(), game.status(), game.legsWon()], [null, false, 'Leg 2 läuft wieder.', [1, 0]], 'nach Matchende');
       finish();
       eq(fullSnapshot(app), end, 'wieder beendet');
       game.undo();
@@ -410,7 +410,7 @@ suite('Oberfläche: Leg- und Matchende', () => {
         if (!last) pressResult(app, 'Nächstes Leg');
       }
       game.undo();
-      eq([game.result(), game.status()], [null, 'Leg 2 läuft wieder, letzter Dart entfernt.'], 'Rückgängig nach der Rückkehr');
+      eq([game.result(), game.status()], [null, 'Leg 2 läuft wieder.'], 'Rückgängig nach der Rückkehr');
     }),
   );
 

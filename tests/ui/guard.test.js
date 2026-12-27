@@ -163,7 +163,7 @@ suite('Oberfläche: Verlassen und Zurückkehren', () => {
       ok(store.getMatch() === match, 'Match geändert');
       eq(game.result().buttons, ['Rückgängig', 'Nochmal', 'Fertig'], 'Tasten');
       game.undo();
-      eq([game.result(), game.status(), store.getView().phase], [null, 'Leg 2 läuft wieder, letzter Dart entfernt.', 'playing'], 'Rückgängig');
+      eq([game.result(), game.status(), store.getView().phase], [null, 'Leg 2 läuft wieder.', 'playing'], 'Rückgängig');
       await leave(app);
       eq(app.text('.open-game__state'), 'Gast ist dran.', 'Karte nach Rückgängig');
       await back(app);
