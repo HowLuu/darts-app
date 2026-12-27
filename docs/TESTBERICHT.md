@@ -1,6 +1,37 @@
-# Nach dem Praxistest, Schritt 2: Checkout-Wege und Setup-Hinweise
+# Nach dem Praxistest, Schritt 3: Leg- und Match-Werte getrennt
 
 Stand: 2026-12-27, lokal auf `phase-3`, noch nicht bei GitHub gelaufen. Getestet am Windows-PC. **Kein Test auf iPhone oder iPad, keiner in Safari oder WebKit.**
+
+| Test | Umgebung | Ergebnis |
+|---|---|---|
+| Testseite (7 Prüfungen neu) | Google Chrome 159, unsichtbar gestartet | 342 bestanden, 0 fehlgeschlagen |
+| Dieselbe Testseite mit breiter Schrift (Verdana) | Google Chrome 159, Wegwerfkopie | 342 bestanden, 0 fehlgeschlagen |
+| `run-core.mjs` / `run-logic.mjs` / `run-static.mjs` | Node | 175 / 37 / 172 bestanden, 0 fehlgeschlagen |
+| `run-browser.mjs` mit nachgebildeter Playwright-Bedienung (ganzes Match um Karte und Zusammenfassung erweitert) | Google Chrome 159, Wegwerfkopie | 513 bestanden, 0 fehlgeschlagen |
+| Offline-Speicher und ganzes Match bei gestopptem Server | Google Chrome 159 | 56 von 56 Dateien gespeichert, Match bis „Fertig“ gespielt |
+| Gegenprobe: 6 absichtliche Fehler in Karte, Zusammenfassung und Zählung | Google Chrome 159, Wegwerfkopie | alle 6 erkannt |
+
+Wo welche Werte stehen
+- Spielerkarte: Rest, gewonnene Legs, Average, Darts und letzte Aufnahme des aktuellen Legs. Sie beginnt mit „Nächstes Leg“ neu.
+- Ergebnis am Leg-Ende: Average und Darts dieses Legs.
+- Ergebnis am Matchende: Ergebnis, Match-Average, Gesamtdarts und gespielte Legs.
+- Average und Darts zählen wie bisher abgeschlossene Aufnahmen. Der Match-Average entsteht aus allen Punkten und Darts, nicht aus den Leg-Averages. `js/core` ist unverändert.
+
+Neu geprüft
+- Best of 3 mit 2 : 1, feste Leg-Anzahl und Solo: Leg-Werte beginnen neu, frühere Legs bleiben erhalten, jeder Dart zählt im Match genau einmal.
+- Beispiel aus dem Praxistest: 52 und 48 Darts ergeben 100 Gesamtdarts und Match-Average 30,06, Leg 2 hat 31,31.
+- Bust im zweiten Leg, Rückgängig über die Leg-Grenze und Korrektur rechnen Leg und Match richtig neu.
+- Match-Zusammenfassung und `matchStats` nennen dieselben Darts, Legs und denselben Average. First 9 und Checkout-Quote mit festen Zahlen.
+- 24 Zufallsmatches: Zusammenfassung unabhängig nachgezählt.
+
+Bekannt
+- Auf sehr niedrigen Bildschirmen (bis 610 px Höhe) und im iPhone-Querformat ist die Zeile mit Average und Darts auf der Karte wie bisher ausgeblendet. Die Werte stehen dort am Leg-Ende im Ergebnis.
+- Eine Aufstellung aller einzelnen Legs gibt es am Matchende nicht: Bis zu zehn Legs passen auf kleinen iPhones nicht ohne Scrollen.
+- Die Versionsnummer ist unverändert 0.5.0 (siehe Schritt 1).
+
+# Nach dem Praxistest, Schritt 2: Checkout-Wege und Setup-Hinweise
+
+Stand: 2026-12-27, Commit `474bf17`, bei GitHub laut Lukas in Chromium und WebKit bestanden. Eigene Tests am Windows-PC. **Kein Test auf iPhone oder iPad, keiner in Safari.**
 
 | Test | Umgebung | Ergebnis |
 |---|---|---|

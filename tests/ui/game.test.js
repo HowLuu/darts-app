@@ -211,11 +211,11 @@ suite('Oberfläche: Spielbildschirm', () => {
   test(
     'Average mit zwei Nachkommastellen und Dartzahl zählen abgeschlossene Aufnahmen, ohne Darts steht „–“',
     inGame({}, (game) => {
-      eq(game.meta(0), 'Ø – · 0 Darts', 'Start');
+      eq(game.meta(0), 'Leg-Ø – · 0 Darts', 'Start');
       game.tap('T20 S20 S20 MISS MISS MISS S1 S1 S5');
-      eq([game.meta(0), game.meta(1)], ['Ø 53,50 · 6 Darts', 'Ø 0,00 · 3 Darts'], 'nach drei Aufnahmen');
+      eq([game.meta(0), game.meta(1)], ['Leg-Ø 53,50 · 6 Darts', 'Leg-Ø 0,00 · 3 Darts'], 'nach drei Aufnahmen');
       game.undo(1);
-      eq(game.meta(0), 'Ø 100,00 · 3 Darts', 'nach Rückgängig');
+      eq(game.meta(0), 'Leg-Ø 100,00 · 3 Darts', 'nach Rückgängig');
     }),
   );
 
@@ -255,7 +255,7 @@ suite('Oberfläche: Spielbildschirm', () => {
 
 suite('Oberfläche: Leg- und Matchende', () => {
   test(
-    'Ergebnis nach dem Leg: Sieger, Stand, nächster Werfer, Average und Darts dieses Legs; die Karten behalten das Match',
+    'Ergebnis nach dem Leg: Sieger, Stand, nächster Werfer, Average und Darts dieses Legs; die Karten zeigen dasselbe Leg',
     inGame({ start: 301, format: bestOf(5) }, (game, app, store) => {
       winLeg(app, store, 0); // Du: 6 Darts, Gast: 3 Darts
       eq(game.result(), {
@@ -264,7 +264,9 @@ suite('Oberfläche: Leg- und Matchende', () => {
         buttons: ['Rückgängig', 'Nächstes Leg'],
       });
       eq([game.status(), game.active()], ['Leg gewonnen mit D20!', [0]], 'Meldung und Hervorhebung');
+      eq([game.meta(0), game.meta(1)], ['Leg-Ø 150,50 · 6 Darts', 'Leg-Ø 0,00 · 3 Darts'], 'Karten nach Leg 1');
       pressResult(app, 'Nächstes Leg');
+      eq([game.meta(0), game.meta(1)], ['Leg-Ø – · 0 Darts', 'Leg-Ø – · 0 Darts'], 'Karten zu Beginn von Leg 2');
       eq([game.result(), game.status(), game.rests(), game.last(0), game.locked()], [null, 'Leg 2: Gast beginnt.', ['301', '301'], { darts: [], sum: '' }, false], 'Leg 2');
       game.tap('T20 T20 T20'); // Gast: Rest 121
       game.tap('S1 S1 S1'); // Du
@@ -274,7 +276,49 @@ suite('Oberfläche: Leg- und Matchende', () => {
         table: [['Leg 2', 'Du', 'Gast'], ['Average', '3,00', '150,50'], ['Darts', '3', '6']],
         buttons: ['Rückgängig', 'Nächstes Leg'],
       });
-      eq([game.meta(0), game.meta(1)], ['Ø 101,33 · 9 Darts', 'Ø 100,33 · 9 Darts'], 'Karten: ganzes Match');
+      eq([game.meta(0), game.meta(1)], ['Leg-Ø 3,00 · 3 Darts', 'Leg-Ø 150,50 · 6 Darts'], 'Karten: nur Leg 2');
+    }),
+  );
+
+  test(
+    'Match-Zusammenfassung: Ergebnis, Match-Average, Gesamtdarts und gespielte Legs; Beispiel mit 52 und 48 Darts, Karte bleibt beim Leg',
+    inGame({ start: 501, format: fixedLegs(2) }, (game, app) => {
+      const miss = (n) => Array(n).fill('MISS');
+      const score = 'T20 T20 T20 T20 T20 T20 T20 T19'.split(' ');
+      const play = (codes) => {
+        while (codes.length) game.tap(game.active()[0] === 0 ? codes.shift() : 'MISS');
+        app.pass();
+      };
+      play([...miss(42), ...score, 'MISS', 'D12']); // 52 Darts
+      eq([game.meta(0), game.result().table], ['Leg-Ø 28,90 · 52 Darts', [['Leg 1', 'Du', 'Gast'], ['Average', '28,90', '0,00'], ['Darts', '52', '51']]], 'Leg 1');
+      pressResult(app, 'Nächstes Leg');
+      play([...miss(39), ...score, 'D12']); // 48 Darts
+      eq(game.result(), {
+        title: 'Du gewinnst das Match', score: '2 : 0', sub: 'Du gewinnst Leg 2',
+        table: [['Match', 'Du', 'Gast'], ['Match-Average', '30,06', '0,00'], ['Gesamtdarts', '100', '99'], ['Gespielte Legs', '2']],
+        buttons: ['Rückgängig', 'Nochmal', 'Fertig'],
+      });
+      eq([game.meta(0), game.meta(1)], ['Leg-Ø 31,31 · 48 Darts', 'Leg-Ø 0,00 · 48 Darts'], 'Karten: letztes Leg');
+      game.undo();
+      eq([game.result(), game.meta(0)], [null, 'Leg-Ø 24,00 · 45 Darts'], 'nach Rückgängig');
+      game.tap('D12');
+      eq(game.result().table[1], ['Match-Average', '30,06', '0,00'], 'erneut beendet');
+    }),
+  );
+
+  test(
+    'Match-Zusammenfassung Solo: ohne Sieg und Niederlage, mit Match-Average, Gesamtdarts und gespielten Legs',
+    inGame({ start: 301, players: 1, format: fixedLegs(2) }, (game, app, store) => {
+      winLeg(app, store, 0);
+      eq([game.result().title, game.result().table], ['Leg 1 beendet', [['Average', '150,50'], ['Darts', '6']]], 'Leg 1');
+      pressResult(app, 'Nächstes Leg');
+      game.tap('MISS MISS MISS');
+      winLeg(app, store, 0);
+      eq(game.result(), {
+        title: 'Alle Legs gespielt', score: '2 / 2 Legs', sub: 'Leg 2 beendet',
+        table: [['Match-Average', '120,40'], ['Gesamtdarts', '15'], ['Gespielte Legs', '2']],
+        buttons: ['Rückgängig', 'Nochmal', 'Fertig'],
+      });
     }),
   );
 
@@ -486,11 +530,18 @@ suite('Oberfläche: Leg- und Matchende', () => {
           eq(shown === null, core.phase === 'playing', `${at}: Ergebnis sichtbar`);
           if (!shown) return core;
           const { darts } = store.getMatch();
-          const inLeg = ids.map((id) => core.leg.turns.filter((t) => t.playerId === id));
+          // Am Leg-Ende zählt nur das Leg, am Matchende zählen alle Legs. Hier unabhängig vom Kern nachgezählt
+          const inLeg = ids.map((id) => (result ? core.legs : [core.leg]).flatMap((l) => l.turns).filter((t) => t.playerId === id));
           const count = inLeg.map((turns) => turns.reduce((n, t) => n + t.darts.length, 0));
           const average = inLeg.map((turns, i) => comma(count[i] ? (turns.reduce((n, t) => n + (t.status === 'bust' ? 0 : t.points), 0) / count[i]) * 3 : null));
-          ok(darts.length >= count.reduce((a, b) => a + b), 'Darts');
-          eq(shown.table.slice(-2), [['Average', ...average], ['Darts', ...count.map(String)]], `${at}: Werte des Legs`);
+          if (result) eq(count.reduce((a, b) => a + b), darts.filter((d) => !d.deletedAt).length, `${at}: jeder Dart genau einmal`);
+          eq(
+            shown.table.slice(ids.length - 1),
+            result
+              ? [['Match-Average', ...average], ['Gesamtdarts', ...count.map(String)], ['Gespielte Legs', String(core.legs.filter((l) => l.winnerId !== null).length)]]
+              : [['Average', ...average], ['Darts', ...count.map(String)]],
+            `${at}: Werte`,
+          );
           if (result) ok(shown.title.includes({ win: 'das Match', draw: 'Unentschieden', solo: 'Alle Legs gespielt' }[result.type]), `${at}: ${shown.title}`);
           return core;
         };
@@ -903,7 +954,7 @@ suite('Oberfläche: keine eigene Spiellogik', () => {
         turn: { darts: ['T20', 'S1'], points: 999 },
         checkout: ['S1', 'S2', 'S3'],
         checkoutInRange: true,
-        players: [player('a', { rest: -5, legsWon: 42, darts: 7, average: 12.345, lastTurn: { darts: ['S1'], points: 888, bust: false, checkout: false } }), player('b', { rest: 1, lastTurn: { darts: ['D20'], points: 40, bust: true, checkout: false } })],
+        players: [player('a', { rest: -5, legsWon: 42, darts: 555, average: 99, leg: { darts: 7, average: 12.345 }, lastTurn: { darts: ['S1'], points: 888, bust: false, checkout: false } }), player('b', { rest: 1, lastTurn: { darts: ['D20'], points: 40, bust: true, checkout: false } })],
       };
       store.getView = () => view;
       await app.go('#/spiel');
@@ -915,7 +966,7 @@ suite('Oberfläche: keine eigene Spiellogik', () => {
       await app.go('#/spielen');
       await app.go('#/spiel');
       eq([game.route(), game.setup()], [[], 'Setup S9 → 777, dann S4'], 'Setup');
-      eq([game.meta(0), game.locked()], [`Ø ${comma(12.345)} · 7 Darts`, false], 'Average, Tasten');
+      eq([game.meta(0), game.locked()], [`Leg-Ø ${comma(12.345)} · 7 Darts`, false], 'Average, Tasten');
       // Rest 0 allein ist kein Leg-Gewinn; ihn meldet nur der Kern
       view.players[1].rest = 0;
       const { throwDart } = store;
@@ -935,11 +986,11 @@ suite('Oberfläche: keine eigene Spiellogik', () => {
       const store = await storeOf(app);
       const real = store.getView;
       const last = { darts: ['S1'], points: 1, bust: false, checkout: false };
-      const player = (id, legsWon, leg) => ({ id, rest: 5, legsWon, darts: 7, average: 1, leg, lastTurn: last });
+      const player = (id, legsWon, leg, match) => ({ id, rest: 5, legsWon, ...match, leg, lastTurn: last });
       const view = {
         phase: 'legFinished', startScore: 301, format: { type: 'bestOf', legs: 3 }, legNumber: 77, activePlayerId: null, legWinnerId: 'b', nextStarterId: 'b', result: null, hasDarts: true,
         turn: { darts: [], points: 0 }, checkout: [], checkoutInRange: false,
-        players: [player('a', 42, { darts: 1, average: 200 }), player('b', 3, { darts: 99, average: null })],
+        players: [player('a', 42, { darts: 1, average: 200 }, { darts: 7, average: 1 }), player('b', 3, { darts: 99, average: null }, { darts: 8, average: 2 })],
       };
       store.getView = () => view;
       const show = async (values) => {
@@ -947,14 +998,15 @@ suite('Oberfläche: keine eigene Spiellogik', () => {
         if (app.doc.body.dataset.route === 'spiel') await app.go('#/spielen');
         await app.go('#/spiel');
         const { title, score, sub, table, buttons } = gameOf(app).result();
-        return [title, score, sub, table.slice(-2).map((r) => r.slice(1).join()).join(' '), buttons.length, gameOf(app).active()];
+        return [title, score, sub, table.slice(1).map((r) => r.slice(1).join()).join(' '), buttons.length, gameOf(app).active()];
       };
       const values = '200,00,– 1,99';
+      const match = '1,00,2,00 7,8 77';
       // Mehrheit längst erreicht, trotzdem Leg-Ende; derselbe Werfer beginnt wieder
       eq(await show({}), ['Gast gewinnt Leg 77', '42 : 3', 'Gast beginnt das nächste Leg.', values, 2, [1]], 'Leg-Ende');
       // Sieger mit weniger Legs, Unentschieden bei ungleichem Stand, Ergebnis ohne Sieger bei zwei Spielern
-      eq(await show({ phase: 'matchFinished', nextStarterId: null, result: { type: 'win', winnerId: 'b', legsWon: {} } }), ['Gast gewinnt das Match', '42 : 3', 'Gast gewinnt Leg 77', values, 3, [1]], 'Sieg');
-      eq(await show({ result: { type: 'draw', winnerId: null, legsWon: {} } }), ['Unentschieden', '42 : 3', 'Gast gewinnt Leg 77', values, 3, []], 'Unentschieden');
+      eq(await show({ phase: 'matchFinished', nextStarterId: null, result: { type: 'win', winnerId: 'b', legsWon: {} } }), ['Gast gewinnt das Match', '42 : 3', 'Gast gewinnt Leg 77', match, 3, [1]], 'Sieg');
+      eq(await show({ result: { type: 'draw', winnerId: null, legsWon: {} } }), ['Unentschieden', '42 : 3', 'Gast gewinnt Leg 77', match, 3, []], 'Unentschieden');
       eq((await show({ result: { type: 'solo', winnerId: null, legsWon: {} } }))[0], 'Alle Legs gespielt', 'Solo');
       store.getView = real;
     }));
@@ -992,7 +1044,7 @@ suite('Oberfläche: keine eigene Spiellogik', () => {
             const closed = core.leg.turns.filter((t) => t.playerId === id && t.status !== 'open');
             const last = closed.at(-1);
             eq(game.last(i), last ? { darts: last.darts.map((d) => segmentShort(d.segmentKey)), sum: last.status === 'bust' ? 'Bust' : String(last.points) } : { darts: [], sum: '' }, `${at}: letzte Aufnahme`);
-            eq(game.meta(i), `Ø ${comma(liveAverage(match, id))} · ${closed.reduce((n, t) => n + t.darts.length, 0)} Darts`, `${at}: Average und Darts`);
+            eq(game.meta(i), `Leg-Ø ${comma(liveAverage(match, id))} · ${closed.reduce((n, t) => n + t.darts.length, 0)} Darts`, `${at}: Average und Darts`);
           });
           return core;
         };

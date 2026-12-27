@@ -173,7 +173,7 @@
 }
 
 .pcard__meta {
-  white-space: nowrap; /* eine Zeile, auch mit vierstelliger Dartzahl */
+  white-space: nowrap; /* eine Zeile, auch mit dreistelligem Average und dreistelliger Dartzahl */
   font-size: var(--fs-xs);
   color: var(--c-text-3);
 }
@@ -724,6 +724,19 @@
     display: none;
   }
 
+  .result {
+    gap: 3px;
+  }
+
+  .result__score {
+    font-size: 1.8rem;
+  }
+
+  .result__table {
+    font-size: var(--fs-sm);
+    border-spacing: 14px 1px;
+  }
+
   /* Die letzte Aufnahme muss in eine Zeile passen, eine zweite würde die Checkout-Hilfe überdecken */
   .pcard__darts {
     gap: 2px;
@@ -748,10 +761,22 @@
   }
 }
 
+/* iPhones hochkant: „Leg-Ø 100,50 · 234 Darts“ bleibt auch mit breiter Schrift in einer Zeile */
+@media (max-width: 420px) {
+  .pcard__meta {
+    font-size: 0.75rem;
+    letter-spacing: -0.02em;
+  }
+}
+
 /* Schmale iPhones: nur das lange Wort Bullseye in der Aufnahme etwas kleiner, damit es auch mit breiter Schrift passt */
 @media (max-width: 380px) {
   .turn__slot--long strong {
     font-size: 0.875rem;
+  }
+
+  .pcard__meta {
+    font-size: 0.6875rem;
   }
 }
 

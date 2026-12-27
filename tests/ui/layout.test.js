@@ -41,7 +41,7 @@ function checkGame(app, minKey, state) {
   ok(smallest >= minKey - 0.5, `${state}: kleinste Taste ${smallest.toFixed(1)} px hoch`);
   ok(Math.min(...keys.map((k) => k.width)) >= 44, `${state}: Taste schmaler als 44 px`);
 
-  for (const el of app.all('.pcard, .pcard__last-row, .checkout, .turn__slot')) {
+  for (const el of app.all('.pcard, .pcard__meta, .pcard__last-row, .checkout, .turn__slot')) {
     ok(el.scrollWidth <= el.clientWidth + 1, `${state}: Inhalt läuft über in .${el.classList[0]}`);
   }
   if (innerWidth <= 340) {
@@ -199,7 +199,7 @@ const RESULTS = {
 function finished(view, { solo, ...values }) {
   longest(view, { type: 'fixedLegs', legs: 10 });
   Object.assign(view, { phase: 'matchFinished', legNumber: 10, activePlayerId: null, legWinnerId: solo ? 'player-1' : 'player-2', nextStarterId: null, turn: { darts: [], points: 0 }, checkout: [], checkoutInRange: false }, values);
-  view.players.forEach((p) => (p.leg = { darts: 1234, average: 150.5 }));
+  view.players.forEach((p) => (p.leg = { darts: 234, average: 150.5 }));
   if (solo) view.players.length = 1;
   return view;
 }
@@ -211,7 +211,7 @@ function longest(view, format) {
   view.checkout = ['BULLSEYE'];
   view.checkoutInRange = true;
   view.hasDarts = true;
-  for (const p of view.players) Object.assign(p, { legsWon: 10, darts: 1234, average: 100.5, lastTurn: { darts: ['T20', 'T20', 'T20'], points: 180, bust: false, checkout: false } });
+  for (const p of view.players) Object.assign(p, { legsWon: 10, darts: 1234, average: 100.5, leg: { darts: 234, average: 100.5 }, lastTurn: { darts: ['T20', 'T20', 'T20'], points: 180, bust: false, checkout: false } });
   return view;
 }
 

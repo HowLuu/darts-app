@@ -42,7 +42,8 @@ function setupRoute(view) {
  * checkoutInRange: Checkout-Hilfe anzeigen. checkout ist der Weg zum Checkout. Ist er leer, nennt setup die Felder für
  * eine gute nächste Aufnahme. Fehlt auch das, gibt es keinen Vorschlag.
  * turnId und players[].lastTurnId: Kennung der Aufnahme für die Korrektur oder null.
- * players[].average und .darts gelten für das Match, players[].leg für das aktuelle Leg (ungerundet, null ohne Darts).
+ * players[].average und .darts gelten für das Match (Ergebnis am Matchende), players[].leg für das aktuelle Leg
+ * (Spielerkarte, Ergebnis am Leg-Ende). Ungerundet, null ohne Darts. legNumber ist am Matchende die Zahl der gespielten Legs.
  */
 export function buildMatchView(match) {
   const view = replay(match);

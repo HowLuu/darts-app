@@ -1249,10 +1249,13 @@ try {
       };
       await winLeg('0');
       eq([await title(), await score(), await page.locator('.result__sub').innerText()], ['Du gewinnst Leg 1', '1 : 0', 'Gast beginnt das nächste Leg.'], 'Leg 1');
+      const meta = () => page.locator('.pcard__meta').allInnerTexts();
+      eq(await meta(), ['Leg-Ø 167,00 · 9 Darts', 'Leg-Ø 0,00 · 6 Darts'], 'Karten nach Leg 1');
       await page.waitForTimeout(SWITCH);
       eq(await title(), 'Du gewinnst Leg 1', 'kein Start von selbst');
       await press('Nächstes Leg');
       eq([await page.locator('.pcard--active').getAttribute('data-player'), await page.locator('.result').count()], ['1', 0], 'Gast beginnt Leg 2');
+      eq(await meta(), ['Leg-Ø – · 0 Darts', 'Leg-Ø – · 0 Darts'], 'Karten zu Beginn von Leg 2');
       await undo();
       eq([await rests(), await page.locator('.game__status').innerText()], [['24', '501'], 'Leg 1 läuft wieder.'], 'Rückgängig');
       await tap('D12'); // sofort nach Rückgängig, ohne Wartezeit
@@ -1265,6 +1268,8 @@ try {
       await page.waitForTimeout(SWITCH);
       await winLeg('1');
       eq([await title(), await score()], ['Gast gewinnt das Match', '1 : 2'], 'Matchende');
+      const table = await page.evaluate(() => [...document.querySelectorAll('.result__table tr')].map((r) => [...r.children].map((c) => c.textContent)));
+      eq([table.map((r) => r[0]), table[2], table[3]], [['Match', 'Match-Average', 'Gesamtdarts', 'Gespielte Legs'], ['Gesamtdarts', '24', '24'], ['Gespielte Legs', '3']], 'Match-Zusammenfassung');
       eq(await page.getByRole('button', { name: 'Nächstes Leg' }).count(), 0, 'kein weiteres Leg');
       await page.waitForTimeout(SWITCH);
       await press('Nochmal');

@@ -1,5 +1,6 @@
 /*
  * Ergebnis am Leg- und Matchende. Reine Anzeige: Alle Werte kommen aus getView() (js/state/match-view.js).
+ * Nach einem Leg stehen hier die Werte dieses Legs, am Matchende die des ganzen Matches.
  * Wer gewonnen hat, ob es unentschieden steht und wer als Nächster beginnt, entscheidet allein der Kern.
  */
 
@@ -23,18 +24,25 @@ export function resultPanel(view) {
   const score = solo ? fill(t.soloScore, { won: players[0].legsWon, legs: format.legs }) : players.map((p) => p.legsWon).join(' : ');
 
   const row = (label, value) => h('tr', null, h('th', { scope: 'row' }, label), ...players.map((p, i) => h('td', null, value(p, i))));
+  const names = (label) => (solo ? null : row(label, (p, i) => playerName(i)));
+  const rows = result
+    ? [
+        names(t.match),
+        row(t.matchAverage, (p) => averageText(p.average)),
+        row(t.matchDarts, (p) => String(p.darts)),
+        h('tr', null, h('th', { scope: 'row' }, t.legsPlayed), h('td', { colspan: String(players.length) }, String(legNumber))),
+      ]
+    : [
+        names(fill(t.legName, { n: legNumber })),
+        row(t.average, (p) => averageText(p.leg.average)),
+        row(t.dartsShort, (p) => String(p.leg.darts)),
+      ];
   return h(
     'div',
     { class: 'result', role: 'group', 'aria-label': title },
     h('strong', { class: 'result__title' }, title),
     h('div', { class: 'result__score' }, score),
     sub ? h('p', { class: 'result__sub' }, sub) : null,
-    h(
-      'table',
-      { class: 'result__table' },
-      solo ? null : row(fill(t.legName, { n: legNumber }), (p, i) => playerName(i)),
-      row(t.average, (p) => averageText(p.leg.average)),
-      row(t.dartsShort, (p) => String(p.leg.darts)),
-    ),
+    h('table', { class: 'result__table' }, ...rows),
   );
 }

@@ -2,7 +2,7 @@
 import { suggestRoute } from '../../js/core/checkout.js';
 import { createDraft, addChange, applyDraft } from '../../js/core/correction.js';
 import { ALL_SEGMENTS, parseSegment } from '../../js/core/segments.js';
-import { liveAverage } from '../../js/core/stats.js';
+import { liveAverage, liveTotals, matchStats } from '../../js/core/stats.js';
 import { replay } from '../../js/core/x01.js';
 import { buildMatchView } from '../../js/state/match-view.js';
 import { createMatchStore, isRunning, PLAYER_IDS } from '../../js/state/match.js';
@@ -320,6 +320,101 @@ suite('Spielzustand: Legs, Anwurf und Ergebnis', () => {
     winLeg(store, P1);
     const view = store.getView();
     eq([view.players.length, view.result.type, view.result.winnerId, player(store).legsWon], [1, 'solo', null, 2]);
+  });
+});
+
+suite('Spielzustand: Leg- und Match-Werte', () => {
+  /** Average und Darts eines Spielers: [Leg, Match] */
+  const both = (store, id) => {
+    const p = store.getView().players.find((x) => x.id === id);
+    return [p.leg.darts, p.darts];
+  };
+
+  test('Best of 3 mit 2:1: Leg-Werte beginnen neu, frühere Legs bleiben erhalten, Match-Werte aus allen Darts', () => {
+    const store = newStore({ startScore: 301, format: bestOf(3) });
+    const legs = [];
+    // P1 gewinnt Leg 1 mit 6 und Leg 3 mit 9 Darts, P2 Leg 2; der andere wirft Miss
+    for (const [winner, extra] of [[P1, 0], [P2, 0], [P1, 1]]) {
+      if (legs.length) store.startNextLeg();
+      eq([both(store, P1)[0], player(store).leg.average], [0, null], 'Leg beginnt leer');
+      if (extra) hit(store, 'MISS MISS MISS MISS MISS MISS'); // beide eine Aufnahme ohne Punkte
+      winLeg(store, winner);
+      const { id } = store.getMatch().legs.at(-1);
+      legs.push({ id, ...player(store).leg });
+      eq(both(store, P1)[1], legs.reduce((n, l) => n + l.darts, 0), 'jeder Dart genau einmal');
+    }
+    const view = store.getView();
+    eq([view.phase, view.result.winnerId, view.players.map((p) => p.legsWon), view.legNumber], ['matchFinished', P1, [2, 1], 3], 'Ergebnis und gespielte Legs');
+    eq(legs.map((l) => l.darts), [6, 3, 9], 'Darts je Leg');
+    for (const l of legs) eq(liveTotals(store.getMatch(), P1, l.id).darts, l.darts, 'früheres Leg unverändert');
+    for (const l of legs) near(liveTotals(store.getMatch(), P1, l.id).average, l.average, 'früherer Average unverändert');
+    eq(player(store).darts, 18, 'Gesamtdarts');
+    near(player(store).average, (602 / 18) * 3, 'Match-Average aus allen Punkten und Darts');
+    ok(Math.abs(player(store).average - legs.reduce((n, l) => n + l.average, 0) / 3) > 1, 'nicht der Mittelwert der Leg-Averages');
+  });
+
+  test('Feste Leg-Anzahl und Solo: alle Legs zählen, auch wenn die Mehrheit schon feststeht', () => {
+    for (const players of [1, 2]) {
+      const store = newStore({ startScore: 301, players, format: fixed(4) });
+      for (let leg = 1; leg <= 4; leg++) {
+        if (leg > 1) store.startNextLeg();
+        winLeg(store, P1);
+        eq([store.getView().legNumber, both(store, P1), store.getView().phase], [leg, [6, 6 * leg], leg === 4 ? 'matchFinished' : 'legFinished'], `${players} Spieler, Leg ${leg}`);
+        near(player(store).average, 150.5);
+      }
+      eq([store.getView().result.type, store.getView().result.winnerId], players === 1 ? ['solo', null] : ['win', P1], 'Ergebnis');
+    }
+  });
+
+  test('Bust im zweiten Leg: nur geworfene Darts, keine Punkte, gleich in Leg und Match; Rückgängig und Korrektur rechnen neu', () => {
+    const store = soloStore({ format: fixed(3) });
+    winLeg(store, P1);
+    store.startNextLeg();
+    hit(store, 'T20 T20 T20 S20 S20 S20'); // Rest 61
+    eq(hit(store, 'T20').type, 'bust');
+    eq(both(store, P1), [7, 13], 'Bust mit einem Dart zählt einen Dart');
+    near(player(store).leg.average, (240 / 7) * 3, 'Leg');
+    near(player(store).average, (541 / 13) * 3, 'Match');
+    const values = () => store.getView().players.map((p) => [p.rest, p.leg, p.darts, p.average]);
+    const before = values();
+    store.undo();
+    eq(both(store, P1), [6, 12], 'nach Rückgängig');
+    hit(store, 'T20');
+    eq(values(), before, 'erneut geworfen');
+    const draft = store.startCorrection();
+    eq(draft.change(store.getMatch().darts.filter((d) => !d.deletedAt).at(-2).id, 'S1').ok, true); // Rest 80 statt 61: T20 ist kein Bust mehr
+    eq(store.applyCorrection(draft).type, 'corrected');
+    eq([both(store, P1), store.getView().turn.points], [[6, 12], 60], 'Aufnahme läuft wieder');
+    near(player(store).leg.average, (221 / 6) * 3, 'Leg nach Korrektur');
+    near(player(store).average, (522 / 12) * 3, 'Match nach Korrektur');
+  });
+
+  test('Rückgängig über die Leg-Grenze: Karte zeigt wieder das frühere Leg, die Match-Darts stimmen', () => {
+    const store = newStore({ startScore: 301, format: fixed(2) });
+    winLeg(store, P1);
+    const ended = JSON.stringify(store.getView());
+    store.startNextLeg();
+    eq([both(store, P1), both(store, P2)], [[0, 6], [0, 3]], 'neues Leg');
+    hit(store, 'MISS MISS MISS');
+    eq(both(store, P2), [3, 6], 'Gast wirft');
+    for (let i = 0; i < 3; i++) store.undo();
+    eq([both(store, P1), both(store, P2)], [[0, 6], [0, 3]], 'zurück am Beginn von Leg 2');
+    store.undo();
+    eq([store.getView().legNumber, both(store, P1)], [1, [3, 3]], 'Leg 1 wieder offen');
+    hit(store, 'D20');
+    eq(JSON.stringify(store.getView().players.map((p) => [p.leg, p.darts, p.average])), JSON.stringify(JSON.parse(ended).players.map((p) => [p.leg, p.darts, p.average])), 'wieder gewonnen');
+  });
+
+  test('Match-Zusammenfassung und spätere Statistik nennen dieselben Werte; First 9 und Checkout-Quote mit festen Zahlen', () => {
+    const store = newStore({ startScore: 301, format: bestOf(3) });
+    winLeg(store, P1);
+    store.startNextLeg();
+    winLeg(store, P1);
+    const s = matchStats([store.getMatch()], P1);
+    eq([s.darts, s.legsPlayed, s.legsWon, s.wins], [player(store).darts, store.getView().legNumber, player(store).legsWon, 1]);
+    near(s.average, player(store).average);
+    near(s.first9Average, 150.5);
+    eq([s.doubleChances, s.checkouts, s.checkoutRate], [2, 2, 1]);
   });
 });
 

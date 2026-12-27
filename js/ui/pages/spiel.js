@@ -85,6 +85,7 @@ export function render(ctx) {
     return activePlayerId ?? legWinnerId;
   }
 
+  /** Average und Darts gelten für das aktuelle Leg. Die Werte des Matches stehen im Ergebnis am Matchende. */
   function playerCard(player, i) {
     const highlighted = player.id === highlightedId();
     const last = player.lastTurn;
@@ -94,7 +95,7 @@ export function render(ctx) {
       { class: `pcard${highlighted ? ' pcard--active' : ''}`, 'data-player': String(i) },
       h('div', { class: 'pcard__head' }, h('span', { class: 'pcard__name' }, playerName(i)), h('span', null, `${t.legsShort} ${player.legsWon}`)),
       h('div', { class: 'pcard__rest', 'data-rest': '' }, String(player.rest)),
-      h('div', { class: 'pcard__meta' }, `Ø ${averageText(player.average)} · ${player.darts} ${t.dartsShort}`),
+      h('div', { class: 'pcard__meta' }, `${fill(t.legAverage, { average: averageText(player.leg.average) })} · ${player.leg.darts} ${t.dartsShort}`),
       h(
         last ? 'button' : 'div',
         last ? { class: lastClass, 'data-last': '', type: 'button', 'aria-label': fill(T.correction.openTurn, { name: playerName(i) }), onClick: () => openCorrection(player.lastTurnId) } : { class: lastClass, 'data-last': '' },

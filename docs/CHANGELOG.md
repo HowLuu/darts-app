@@ -2,16 +2,18 @@
 
 ## Nach dem Praxistest (noch ohne neue Versionsnummer)
 
-Korrekturen aus dem Praxistest von 0.5.0 auf iPhone und iPad, Schritt 1 und 2 von 6 (2026-12-27). Spielregeln, Datenkern und Statistik sind unverändert.
+Korrekturen aus dem Praxistest von 0.5.0 auf iPhone und iPad, Schritt 1 bis 3 von 6 (2026-12-27). Spielregeln, Datenkern und Statistik sind unverändert.
 
 Neu
 - Setup-Hinweis: Reichen ein oder zwei Darts der Aufnahme für keinen Checkout, zeigt die Checkout-Hilfe die Felder für eine gute nächste Aufnahme, zum Beispiel bei Rest 94 mit einem Dart „Setup T18 → 40, dann D20“. Der Schalter der Checkout-Hilfe gilt auch dafür.
+- Match-Zusammenfassung am Matchende: Ergebnis, Match-Average, Gesamtdarts und gespielte Legs. Bisher standen dort nur die Werte des letzten Legs.
 
 Behoben
 - Der Hinweistext nach „Rückgängig“ und nach einem Bust wurde auf iPhones teilweise vom Tastenfeld verdeckt. Er hat jetzt festen Platz, die Texte sind kürzer: „Gast: Aufnahme wieder offen.“, „Leg 1 läuft wieder.“ und „Bust! 0 Punkte. Gast ist dran.“
 - Im Querformat ab 1024 px Breite (iPad, PC) blieb im Spiel links ein leerer Streifen von 248 px stehen. Das Spiel nutzt jetzt die ganze Breite.
 
 Geändert
+- Die Spielerkarte zeigt Average und Darts des aktuellen Legs („Leg-Ø 31,31 · 48 Darts“) statt des ganzen Matches und beginnt mit jedem Leg neu. Die Berechnung ist unverändert.
 - Checkout-Hilfe: 119 über T19 T10 D16 und 74 über T14 D16. Alle anderen Wege sind unverändert, eine Prüfung der ganzen Tabelle ist für später vorgemerkt.
 - Mit drei Darts und einem Rest ohne Checkout (169, 168, 166, 165, 163, 162, 159) steht dort jetzt „mit drei Darts nicht möglich“.
 - Schnellwahl-Einstellung: Vorschau und Zusammenfassung zeigen 25 und 50 statt „Bull“ und „Bullseye“, die beiden Auswahltasten sehen aus wie im Spiel.

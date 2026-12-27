@@ -98,7 +98,7 @@ suite('Oberfläche: Korrektur', () => {
       eq(fix.facts(), ['Folgende Darts rücken nach.', '2 Aufnahmen ändern sich.', 'Legs: 0 : 0', 'Danach: Du bist dran.'], 'Folgen');
       fix.apply();
       eq([game.rests(), game.active(), game.last(0), game.last(1)], [['376', '321'], [0], { darts: ['T20', 'T20', 'S5'], sum: '125' }, { darts: ['T20', 'T20', 'T20'], sum: '180' }], 'Anzeige');
-      eq([game.meta(0), game.meta(1)], ['Ø 125,00 · 3 Darts', 'Ø 180,00 · 3 Darts'], 'Average und Darts');
+      eq([game.meta(0), game.meta(1)], ['Leg-Ø 125,00 · 3 Darts', 'Leg-Ø 180,00 · 3 Darts'], 'Average und Darts');
       eq(store.getMatch().revisions.length, 1, 'ein Protokolleintrag');
     }),
   );

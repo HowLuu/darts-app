@@ -24,7 +24,7 @@ veröffentlichten App auf GitHub Pages (https).
 
 ## Automatische Prüfung (ca. 1 Minute, am PC)
 
-**Doppelklick auf `start-tests.bat`.** Der Browser öffnet eine Testseite, oben steht nach ein bis zwei Minuten „335 bestanden, 0 fehlgeschlagen“.
+**Doppelklick auf `start-tests.bat`.** Der Browser öffnet eine Testseite, oben steht nach ein bis zwei Minuten „342 bestanden, 0 fehlgeschlagen“.
 Das schwarze Fenster danach schließen.
 
 ## So prüfst du die Oberfläche von Hand (ca. 10 Minuten, am besten auf dem iPhone)
@@ -50,6 +50,7 @@ Spielbildschirm (ohne Tab-Leiste, nichts scrollt)
 - [ ] Bust (z. B. überwerfen): Darts rot durchgestrichen, „Bust“, Rest bleibt.
 - [ ] Checkout: Rest zeigt **0** und „Leg gewonnen mit …“, keine negative Zahl. Die Tasten sind gesperrt, Rückgängig geht.
 - [ ] Leg-Ende: An der Stelle der Tasten stehen Leggewinner, Stand, nächster Werfer, Average und Darts des Legs. Erst „Nächstes Leg“ startet weiter.
+- [ ] Die Spielerkarte zeigt Average und Darts nur für das aktuelle Leg („Leg-Ø“) und beginnt im nächsten Leg neu. Am Matchende stehen Match-Average, Gesamtdarts und gespielte Legs im Ergebnis.
 - [ ] Matchende: Matchsieger, „Unentschieden“ oder bei Solo „Alle Legs gespielt“. „Nochmal“ startet mit denselben Einstellungen und demselben
       ersten Spieler. „Fertig“ schließt das Match und öffnet „Neues Spiel“, danach geht kein Rückgängig mehr.
 - [ ] Rückgängig nach Leg-Ende, direkt nach „Nächstes Leg“ und nach Matchende öffnet das Leg wieder.
