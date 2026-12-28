@@ -10,7 +10,7 @@
  * Service Worker, Offline-Betrieb, Update-Ablauf und die Rückfrage beim Neuladen laufen nur in Chromium (Abschnitte C, D und J).
  */
 import { spawn } from 'node:child_process';
-import { cpSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { cpSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import { tmpdir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
@@ -646,9 +646,45 @@ try {
     const updPort = 8766;
     const updServer = await startServer(tmp, updPort);
     const url = `http://localhost:${updPort}/`;
+    // Wann hat zuletzt jemand nach einer neuen Version gesucht? Jede Suche holt service-worker.js, das steht in der Ausgabe des Servers.
+    let lastSearch = 0;
+    updServer.stderr.on('data', (chunk) => {
+      if (chunk.includes('GET /service-worker.js')) lastSearch = Date.now();
+    });
     const ctx = await browser.newContext({ viewport: { width: 1280, height: 800 } });
     const page = await ctx.newPage();
     watch(page, 'D');
+    /**
+     * Liefert eine neue Version aus: Versionsnummer und Titel der Startseite ändern sich, dazu beliebige weitere Dateien.
+     * `run` führt eine Funktion in dem Tab aus, der danach nach dem Update sucht.
+     */
+    const deliver = async (version, hero, run = (fn) => page.evaluate(fn), more = {}) => {
+      // Der lokale Server vergleicht Änderungszeiten sekundengenau: kurz warten, damit die Änderung sicher als neu erkannt wird
+      await new Promise((r) => setTimeout(r, 1500));
+      // Chromium sucht nach jedem Laden einmal von selbst. Erst wenn diese Suche begonnen hat und beendet ist, kommt die neue Version:
+      // Sonst schließt sich die Suche des Tests der alten an und erfährt nichts von der neuen Version.
+      const loaded = await run(() => performance.timeOrigin);
+      const end = Date.now() + 15000;
+      while (lastSearch < loaded && Date.now() < end) await new Promise((r) => setTimeout(r, 20));
+      // Sucht der Browser gar nicht von selbst, gibt es auch keine Überschneidung. Das Update muss danach trotzdem angeboten werden.
+      if (lastSearch < loaded) console.log(`  Hinweis: Auslieferung ${version} ohne eigene Update-Suche des Browsers`);
+      const idle = await run(async () => {
+        const registration = await navigator.serviceWorker.getRegistration();
+        await registration.update(); // schließt sich einer laufenden Suche an und endet mit ihr
+        return !registration.installing && !registration.waiting;
+      });
+      assert(idle, `Auslieferung ${version}: Es wartet schon eine andere Version`);
+      // Erst vollständig daneben schreiben, dann umbenennen: Niemand liest eine leere oder halbe Datei. version.js zuletzt, denn sie löst das Update aus.
+      const change = (file, from, to) => {
+        const old = readFileSync(join(tmp, file), 'utf8');
+        const text = old.replace(from, to);
+        assert(text !== old, `Auslieferung ${version}: ${file} unverändert`);
+        return [file, text];
+      };
+      const files = [...Object.entries(more), change('js/texts/de.js', /heroTitle: '[^']+'/, `heroTitle: '${hero}'`), change('version.js', /version: '[^']+'/, `version: '${version}'`)];
+      for (const [file, text] of files) writeFileSync(join(tmp, `${file}.neu`), text);
+      for (const [file] of files) renameSync(join(tmp, `${file}.neu`), join(tmp, file));
+    };
     try {
       await page.goto(url);
       await page.waitForSelector('[data-page-title]');
@@ -656,15 +692,14 @@ try {
       await page.reload();
       await page.waitForSelector('[data-page-title]');
 
-      // Der lokale Server vergleicht Änderungszeiten sekundengenau: kurz warten, damit die Änderung sicher als neu erkannt wird
-      await new Promise((r) => setTimeout(r, 1500));
-      // Neue Version "ausliefern": Versionsnummer und ein sichtbarer Text ändern sich
-      const v = readFileSync(join(tmp, 'version.js'), 'utf8').replace(/version: '[^']+'/, "version: '9.9.9'");
-      writeFileSync(join(tmp, 'version.js'), v);
-      const de = readFileSync(join(tmp, 'js/texts/de.js'), 'utf8').replace("heroTitle: 'Bereit für ein Spiel?'", "heroTitle: 'NEUE VERSION'");
-      writeFileSync(join(tmp, 'js/texts/de.js'), de);
-
+      /** Wechselt die Seite und wartet, bis wirklich sie zu sehen ist: Eine Überschrift hat auch die Seite davor. */
+      const go = async (route, selector = '[data-page-title]') => {
+        await page.evaluate((hash) => (location.hash = hash), `#/${route}`);
+        await page.waitForFunction((r) => document.body.dataset.route === r, route);
+        await page.waitForSelector(selector);
+      };
       await check('Alte Version läuft weiter, bis das Update bestätigt wird (kein automatischer Wechsel)', async () => {
+        await deliver('9.9.9', 'NEUE VERSION');
         await page.goto(`${url}#/einstellungen`);
         await page.waitForSelector('[data-page-title]');
         // Die App kann das Update schon von selbst gefunden haben (Prüfung beim Seitenaufruf); dann gibt es den Knopf nicht mehr
@@ -681,8 +716,7 @@ try {
         await page.evaluate(() => localStorage.setItem('darts-test-marker', 'bleibt'));
         await page.getByRole('button', { name: 'Aktualisieren', exact: true }).click();
         await page.waitForFunction(() => document.querySelector('.page')?.innerText.includes('9.9.9'), null, { timeout: 8000 });
-        await page.goto(`${url}#/start`);
-        await page.waitForSelector('[data-page-title]');
+        await go('start');
         assert((await page.locator('.page').innerText()).includes('NEUE VERSION'), 'neuer Text fehlt');
         const caches_ = await page.evaluate(() => caches.keys());
         eq(caches_, ['darts-shell-9.9.9'], 'Caches');
@@ -690,18 +724,6 @@ try {
       });
 
       // ---------- Update während eines Spiels ----------
-      /** Liefert eine weitere Version aus: Versionsnummer und Titel der Startseite ändern sich. */
-      const deliver = async (version, hero) => {
-        await new Promise((r) => setTimeout(r, 1500));
-        for (const [file, from, to] of [['version.js', /version: '[^']+'/, `version: '${version}'`], ['js/texts/de.js', /heroTitle: '[^']+'/, `heroTitle: '${hero}'`]]) {
-          writeFileSync(join(tmp, file), readFileSync(join(tmp, file), 'utf8').replace(from, to));
-        }
-      };
-      const go = async (route, selector = '[data-page-title]') => {
-        await page.evaluate((hash) => (location.hash = hash), `#/${route}`);
-        await page.waitForFunction((r) => document.body.dataset.route === r, route);
-        await page.waitForSelector(selector);
-      };
       let dialogs = 0; // Rückfragen des Browsers
       page.on('dialog', (d) => {
         dialogs++;
@@ -727,7 +749,9 @@ try {
       const findUpdate = async () => {
         await go('einstellungen');
         await page.getByRole('button', { name: 'Nach Update suchen' }).click({ timeout: 3000 }).catch(() => {});
-        await page.getByRole('button', { name: 'Jetzt aktualisieren' }).waitFor({ timeout: 8000 });
+        await page.getByRole('button', { name: 'Jetzt aktualisieren' }).waitFor({ timeout: 8000 }).catch(async (e) => {
+          throw new Error(`Update nicht angeboten; Anzeige: ${JSON.stringify(await page.locator('.page [aria-live]').allInnerTexts())} | ${problems.slice(-1).join()} | ${String(e.message).split('\n')[0]}`);
+        });
       };
 
       await check('Update während eines Spiels: kein Hinweis, alle Seiten vorgeladen, Einstellungen fragen nach, Abbrechen behält das Spiel', async () => {
@@ -837,15 +861,12 @@ try {
           eq([frozen.slice(0, 2), await probe()], [['hidden', 'freeze'], frozen], 'Voraussetzung: Tab ist eingefroren (Sichtbarkeit, Ereignisse, Takte)');
 
           // 5. Erst jetzt die neue Version ausliefern und im zweiten Tab übernehmen
-          await deliver('9.9.12', 'VIERTE VERSION');
           // Jede Seite der neuen Version meldet sich, sobald sie geladen wird
           const pageFiles = readdirSync(join(tmp, 'js/ui/pages'));
           eq(pageFiles.length, 9, 'Seiten der App');
-          for (const name of pageFiles) {
-            const file = join(tmp, 'js/ui/pages', name);
-            writeFileSync(file, `${readFileSync(file, 'utf8')}\n(globalThis.newPages ??= []).push('${name}');\n`);
-          }
+          const marked = pageFiles.map((name) => `js/ui/pages/${name}`).map((file) => [file, `${readFileSync(join(tmp, file), 'utf8')}\n(globalThis.newPages ??= []).push('${file.split('/').at(-1)}');\n`]);
           await other.send('Page.bringToFront');
+          await deliver('9.9.12', 'VIERTE VERSION', (fn) => other.run(fn), Object.fromEntries(marked));
           await other.run(() => [...document.querySelectorAll('button')].find((el) => el.innerText.trim() === 'Nach Update suchen')?.click());
           await other.until(() => document.querySelector('.toast button'));
           await other.run(() => document.querySelector('.toast button').click());

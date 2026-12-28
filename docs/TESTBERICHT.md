@@ -1,6 +1,43 @@
+# Nach dem Praxistest, Schritt 5, Nachtrag: Update-Test in Chromium
+
+Stand: 2026-12-28, lokal auf `phase-3`, noch nicht bei GitHub gelaufen. Geändert ist nur `tests/run-browser.mjs`, die App ist unverändert.
+
+Anlass: Der GitHub-Lauf zu `74832a2` war in WebKit grün, in Chromium 161 waren 2 von 543 Prüfungen rot: „Update nicht angeboten“ (Zeitüberschreitung) im laufenden Spiel und als Folge die Konsolenwarnung `ServiceWorker script evaluation failed`.
+
+Ursache
+- Der Test spielte eine neue Version ein, indem er `version.js` überschrieb. Dabei ist die Datei einen Moment leer. Chromium sucht rund 2 Sekunden nach jedem Laden selbst nach Updates, der Test schrieb nach etwa 1,7 Sekunden. Liest der Service Worker die leere Datei, scheitert die Suche, und die gleichzeitige Suche des Tests bekommt dasselbe Ergebnis.
+- Meldung und Zustand sind in einer Wegwerfkopie genau so nachgestellt. Dass es bei GitHub derselbe Ablauf war, ist sehr wahrscheinlich, aber mangels Zeitangaben im Protokoll nicht bewiesen.
+- Beim Wiederholen fiel einmal „neuer Text fehlt“ auf: Nach dem Wechsel zur Startseite las der Test manchmal noch die Seite davor. Mit absichtlich langsamer Startseite ist das jedes Mal so.
+
+Korrektur
+- Neue Dateien entstehen vollständig daneben und werden dann umbenannt, `version.js` zuletzt.
+- Vorher wartet der Test, bis die eigene Suche des Browsers begonnen hat (Protokoll des Testservers) und beendet ist (`registration.update()` schließt sich ihr an). Sucht der Browser 15 Sekunden lang nicht von selbst, steht ein Hinweis im Protokoll, und das Update muss trotzdem angeboten werden.
+- Der Wechsel zur Startseite wartet auf die richtige Seite. Ein nicht angebotenes Update meldet jetzt Anzeige und letzte Konsolenmeldung.
+- Zeitlimits, Prüfungen und die Kontrolle auf Konsolenwarnungen sind unverändert, keine Meldung wird ausgenommen.
+
+| Test | Umgebung | Ergebnis |
+|---|---|---|
+| Update-Abschnitt wiederholt, davon 5-mal unter voller Rechnerlast | Google Chrome 159, nachgebildete Playwright-Bedienung, echter Testserver | 13 von 13 Durchläufen ohne Fehler |
+| Ganzer `run-browser.mjs` | wie oben | 543 bestanden, 0 fehlgeschlagen |
+| Testseite | Google Chrome 159, Wegwerfkopie | 364 bestanden, 0 fehlgeschlagen |
+| `run-core.mjs` / `run-logic.mjs` / `run-static.mjs` | Node | 178 / 37 / 176 bestanden, 0 fehlgeschlagen |
+
+Gegenproben, jeweils beim Update im laufenden Spiel; alle müssen rot sein
+| `version.js` | Ergebnis |
+|---|---|
+| leer | rot: Update nicht angeboten, dazu Konsolenwarnung |
+| in der Mitte abgeschnitten | rot: Update nicht angeboten, dazu Konsolenwarnung |
+| nur 1,2 Sekunden lang leer | rot: Update nicht angeboten, dazu Konsolenwarnung |
+| gültig, aber ohne Versionsnummer | rot: neue Version erscheint nicht |
+| gültig, aber mit der alten Versionsnummer | rot: Update nicht angeboten |
+
+Bekannt
+- Nebenbefund in der App, bewusst noch nicht geändert: Scheitert eine Update-Suche, steht in den Einstellungen trotzdem „Du hast die neueste Version.“ Alte Version, Spielstand und Offline-Speicher bleiben dabei erhalten, die nächste Suche findet das Update.
+- Der frühere Netzwerkabbruch in WebKit ist davon unabhängig und weiter ungeklärt.
+
 # Nach dem Praxistest, Schritt 5: Querformat für iPad und PC
 
-Stand: 2026-12-27, lokal auf `phase-3`, noch nicht bei GitHub gelaufen. Getestet am Windows-PC. **Kein Test auf iPhone oder iPad, keiner in Safari oder WebKit.**
+Stand: 2026-12-27, Commit `74832a2`, bei GitHub laut Lukas in WebKit bestanden, in Chromium 2 rot (siehe Nachtrag oben). Eigene Tests am Windows-PC. **Kein Test auf iPhone oder iPad, keiner in Safari.**
 
 | Test | Umgebung | Ergebnis |
 |---|---|---|
