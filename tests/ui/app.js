@@ -104,34 +104,42 @@ export async function startGame(app, { start = 501, players = 2, first = 0, form
 /**
  * Der Rahmen läuft ohne Service Worker. Bildet einen nach und bindet die App neu daran an.
  * offer(): Eine neue Version liegt bereit. takeOver(): Sie hat übernommen, z. B. in einem zweiten Tab bestätigt.
+ * find(): Eine neue Version wird gefunden und lädt noch, bis finish() oder fail() folgt. search: was bei einer Suche passiert.
  */
 export async function fakeUpdates(app) {
   const { win } = app;
   const target = (props) => Object.assign(new win.EventTarget(), props);
   const worker = (state) => target({ state, messages: [], postMessage: function (message) { this.messages.push(message); } });
-  const registration = target({ waiting: null, installing: null, update: async () => {} });
+  const registration = target({ waiting: null, installing: null, update: async () => updates.search() });
   const container = target({ controller: worker('activated'), register: async () => registration, ready: Promise.resolve(registration) });
   Object.defineProperty(win.navigator, 'serviceWorker', { value: container, configurable: true });
   const log = { reloads: 0 };
   win.addEventListener('pagehide', () => log.reloads++);
   const { initPwa } = await win.eval(`import('${new URL('../../js/pwa/register.js', import.meta.url).href}')`);
-  await initPwa();
-  return {
+  const updates = {
     log,
-    offer() {
+    search: () => {},
+    find() {
       const next = worker('installing');
       registration.installing = next;
       registration.dispatchEvent(new win.Event('updatefound'));
-      next.state = 'installed';
-      Object.assign(registration, { installing: null, waiting: next });
-      next.dispatchEvent(new win.Event('statechange'));
-      return next;
+      const settle = (state) => {
+        next.state = state;
+        registration.installing = null;
+        if (state === 'installed') registration.waiting = next;
+        next.dispatchEvent(new win.Event('statechange'));
+        return next;
+      };
+      return { finish: () => settle('installed'), fail: () => settle('redundant') };
     },
+    offer: () => updates.find().finish(),
     takeOver() {
       registration.waiting = null;
       container.dispatchEvent(new win.Event('controllerchange'));
     },
   };
+  await initPwa();
+  return updates;
 }
 
 /** Darts, mit denen ein Leg ohne Fehlwurf endet. */

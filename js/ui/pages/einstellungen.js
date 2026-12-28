@@ -28,6 +28,7 @@ function updateText(pwa) {
   if (pwa.checking) return t.updateChecking;
   if (pwa.updateAvailable) return t.updateFound;
   if (pwa.lastCheckResult === 'none') return t.updateNone;
+  if (pwa.lastCheckResult === 'failed') return t.updateFailed;
   return '';
 }
 

@@ -1,8 +1,8 @@
 # Änderungen
 
-## Nach dem Praxistest (noch ohne neue Versionsnummer)
+## 0.5.1 – Phase 3: Korrekturen nach dem Praxistest (2026-12-28)
 
-Korrekturen aus dem Praxistest von 0.5.0 auf iPhone und iPad, Schritt 1 bis 5 von 6 (2026-12-27). Spielregeln, Datenkern und Statistik sind unverändert.
+Korrekturen aus dem Praxistest von 0.5.0 auf iPhone und iPad. Spielregeln, Datenkern und Statistik sind unverändert.
 
 Neu
 - Treffertasten leuchten nach jedem angenommenen Dart 150 ms hellgrau auf und sind schon beim Drücken grau (2026-12-28). Ein ignorierter Tipp leuchtet nicht auf. In der Korrektur gibt es nur das Grau beim Drücken, weil dort sofort die Vorschau erscheint.
@@ -11,6 +11,8 @@ Neu
 - Match-Zusammenfassung am Matchende: Ergebnis, Match-Average, Gesamtdarts und gespielte Legs. Bisher standen dort nur die Werte des letzten Legs.
 
 Behoben
+- „Nach Update suchen“ meldete „Du hast die neueste Version“, auch wenn die Suche gescheitert war: ohne Netz, bei einem Fehler auf dem Server oder wenn eine Datei der neuen Version fehlte. Jetzt steht dort „Aktualisierung konnte gerade nicht geprüft werden. Bitte später noch einmal versuchen.“ Eine schon bereitliegende Version bleibt angeboten.
+- Lud eine neue Version länger als 1,2 Sekunden, stand dort zuerst ebenfalls „Du hast die neueste Version“. Jetzt bleibt „Suche …“ stehen, bis sie bereitliegt, höchstens 20 Sekunden.
 - Der Hinweistext nach „Rückgängig“ und nach einem Bust wurde auf iPhones teilweise vom Tastenfeld verdeckt. Er hat jetzt festen Platz, die Texte sind kürzer: „Gast: Aufnahme wieder offen.“, „Leg 1 läuft wieder.“ und „Bust! 0 Punkte. Gast ist dran.“
 - Im Querformat ab 1024 px Breite (iPad, PC) blieb im Spiel links ein leerer Streifen von 248 px stehen. Das Spiel nutzt jetzt die ganze Breite.
 

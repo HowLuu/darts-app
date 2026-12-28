@@ -234,6 +234,7 @@ export const T = {
     updateCheck: 'Nach Update suchen',
     updateChecking: 'Suche …',
     updateNone: 'Du hast die neueste Version.',
+    updateFailed: 'Aktualisierung konnte gerade nicht geprüft werden. Bitte später noch einmal versuchen.',
     updateFound: 'Neue Version bereit.',
     updateApply: 'Jetzt aktualisieren',
     updateAsk: 'Aktualisieren?',

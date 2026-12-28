@@ -1,9 +1,10 @@
 # Darts – Scoreboard & Training
 
 Persönliche Darts-App (Dartszähler, Training, Statistik). Läuft im Browser, ohne Server und ohne Cloud.
-**Stand: Version 0.5.0 – Phase 3 (Spielbildschirm).** Die App ist auf das iPhone ausgerichtet und hat vier Erscheinungsbilder.
+**Stand: Version 0.5.1 – Phase 3 (Spielbildschirm).** Die App ist auf das iPhone ausgerichtet und hat vier Erscheinungsbilder.
 Ganze Matches (301/501, Best of oder Leg-Anzahl, zu zweit oder solo) sind spielbar, mit Checkout-Hilfe, Rückgängig und Korrektur.
-Getestet ist die Version am Windows-PC, **auf iPhone und iPad noch nicht**. Es wird noch nichts gespeichert, das folgt in Phase 4:
+Getestet ist die Version am Windows-PC. Spielbildschirm und Tasten sind auf iPhone und iPad geprüft, **Update, Offline-Betrieb, App-Wechsel und
+wach bleibender Bildschirm dort noch nicht** (Liste in `docs/TESTBERICHT.md`). Es wird noch nichts gespeichert, das folgt in Phase 4:
 Beim Neuladen oder Schließen der App geht das Spiel verloren. Browser am PC fragen ab dem ersten Dart vorher nach, Safari auf iPhone und iPad
 kann das nicht. Konzept: Version 1.0 mit Ergänzung „Mobile First“.
 
@@ -24,7 +25,7 @@ veröffentlichten App auf GitHub Pages (https).
 
 ## Automatische Prüfung (ca. 1 Minute, am PC)
 
-**Doppelklick auf `start-tests.bat`.** Der Browser öffnet eine Testseite, oben steht nach ein bis zwei Minuten „364 bestanden, 0 fehlgeschlagen“.
+**Doppelklick auf `start-tests.bat`.** Der Browser öffnet eine Testseite, oben steht nach ein bis zwei Minuten „379 bestanden, 0 fehlgeschlagen“.
 Das schwarze Fenster danach schließen.
 
 ## So prüfst du die Oberfläche von Hand (ca. 10 Minuten, am besten auf dem iPhone)
@@ -43,6 +44,7 @@ Spielbildschirm (ohne Tab-Leiste, nichts scrollt)
 - [ ] Zahlentasten zeigen S1–S20. Triple antippen → sofort T1–T20. Nach einem Dart springt die Auswahl auf Single zurück (S1–S20).
 - [ ] Gleiches mit Double (D1–D20). Double zweimal antippen = zurück auf Single.
 - [ ] Bull (25), Bullseye (50), Miss und die Schnellwahl erfassen je genau einen Dart.
+- [ ] Jede Treffertaste leuchtet beim Antippen kurz grau auf, in allen vier Erscheinungsbildern.
 - [ ] Nach drei Darts wechselt der Spieler; die **letzte Aufnahme** bleibt in der Spielerkarte sichtbar (Darts + Summe).
 - [ ] Rückgängig: erst die Darts der laufenden Aufnahme, dann die vorige Aufnahme – auch über den Spielerwechsel hinweg.
 - [ ] Hochkant heißt die Taste „Zurück“ und steht rechts neben der Summe der Aufnahme. Sie lässt sich mit dem Daumen gut treffen, auch knapp neben dem
@@ -80,6 +82,10 @@ Schnellwahl
 - [ ] Einstellungen › Schnellwahl-Tasten: Taste antippen, Trefferart + Zahl (oder Bull/Bullseye) wählen. Miss ist fest.
 - [ ] Danach ein Spiel starten: Die neuen Tasten erscheinen oben im Tastenfeld.
 - [ ] Hinweis: Die Auswahl gilt, solange die App geöffnet ist. Dauerhaft gespeichert wird sie ab Phase 4.
+
+Aktualisierung (nur über https oder am PC über `start.bat`)
+- [ ] Einstellungen › Nach Update suchen: Mit Netz steht dort „Du hast die neueste Version.“ oder „Neue Version bereit.“
+- [ ] Ohne Netz (Flugmodus) steht dort „Aktualisierung konnte gerade nicht geprüft werden. Bitte später noch einmal versuchen.“
 
 Bitte melde mir alles, was unpraktisch, zu klein, abgeschnitten oder falsch berechnet ist (am liebsten mit Bildschirmfoto).
 
@@ -130,9 +136,11 @@ und erstem Anwurf auf „Neues Spiel“.
 Die App legt sich im Browser-Zwischenspeicher ab und erkennt neue Versionen selbst („Aktualisieren“).
 Während eines Spiels erscheint kein Hinweis und die App lädt nicht neu, auch wenn ein zweiter Tab aktualisiert.
 Dafür lädt sie beim Spielstart alle Seiten vor. In den Einstellungen geht es trotzdem, dort fragt die App bei einem offenen Spiel vorher nach.
+„Nach Update suchen“ in den Einstellungen wartet, bis eine gefundene Version vollständig geladen ist, höchstens 20 Sekunden. Scheitert die Suche
+(kein Netz, Fehler auf dem Server, Datei fehlt), steht das dort. Eine schon bereitliegende Version bleibt trotzdem angeboten.
 Wer Dateien ändert, muss in `version.js` die Versionsnummer erhöhen.
 Ist noch eine ältere Version geöffnet oder installiert, erscheint beim nächsten Öffnen der Hinweis zum Aktualisieren. Vor dem Wechsel von 0.4.0
-auf 0.5.0 bitte weitere Tabs mit der App schließen: 0.4.0 kennt den Schutz des laufenden Spiels noch nicht.
+auf 0.5.1 bitte das laufende Spiel beenden und weitere Tabs mit der App schließen: 0.4.0 kennt den Schutz des laufenden Spiels noch nicht.
 
 ## Tests (optional, nur für die Entwicklung)
 

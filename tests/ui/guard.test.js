@@ -387,6 +387,108 @@ suite('Oberfläche: Aktualisierung während eines Spiels', () => {
   );
 });
 
+suite('Oberfläche: Suche nach einer neuen Version', () => {
+  const NONE = 'Du hast die neueste Version.';
+  const FOUND = 'Neue Version bereit.';
+  const FAILED = 'Aktualisierung konnte gerade nicht geprüft werden. Bitte später noch einmal versuchen.';
+  const message = (app) => app.text('.page [role="status"]');
+  const searchBtn = (app) => app.all('.page button').find((b) => ['Nach Update suchen', 'Jetzt aktualisieren'].includes(b.innerText.trim()));
+  const offline = async () => {
+    throw new TypeError('kein Netz');
+  };
+
+  /** Öffnet die Einstellungen mit nachgestellter Suche. seen sammelt jede Meldung, die dort steht. */
+  const searchTest = (name, fn, size = {}) =>
+    test(name, () =>
+      withApp(size, async (app) => {
+        const updates = await fakeUpdates(app);
+        await app.go('#/einstellungen');
+        const seen = [];
+        new app.win.MutationObserver(() => seen.at(-1) !== message(app) && seen.push(message(app))).observe(app.one('.page [role="status"]'), { childList: true, characterData: true, subtree: true });
+        const search = async () => {
+          app.press('Nach Update suchen');
+          eq([message(app), searchBtn(app).disabled], ['Suche …', true], 'während der Suche');
+          await waitFor(() => message(app) !== 'Suche …', 'Ergebnis der Suche');
+        };
+        await fn({ app, updates, seen, search });
+      }),
+    );
+
+  searchTest('Kein Netz: Hinweis statt „neueste Version“. Danach geht die Suche wieder und findet nichts oder eine neue Version', async ({ app, updates, seen, search }) => {
+    updates.search = offline;
+    await search();
+    eq([message(app), searchBtn(app).disabled, searchBtn(app).innerText, seen.includes(NONE), app.all('.toast').length], [FAILED, false, 'Nach Update suchen', false, 0], 'ohne Netz');
+    updates.search = () => {};
+    await search();
+    eq([message(app), searchBtn(app).disabled], [NONE, false], 'wieder mit Netz');
+    updates.search = () => void setTimeout(updates.offer, 300);
+    await search();
+    eq([message(app), searchBtn(app).innerText], [FOUND, 'Jetzt aktualisieren'], 'neue Version');
+  });
+
+  searchTest('Die neue Version lässt sich nicht laden, sofort oder nach zwei Sekunden: Hinweis statt „neueste Version“', async ({ app, updates, seen, search }) => {
+    updates.search = () => void updates.find().fail();
+    await search();
+    eq(message(app), FAILED, 'sofort gescheitert');
+    updates.search = () => {
+      const next = updates.find();
+      setTimeout(next.fail, 2000);
+    };
+    await search();
+    eq([message(app), seen.includes(NONE), app.all('.toast').length], [FAILED, false, 0], 'spät gescheitert');
+  });
+
+  searchTest('Langsames Laden: „Suche …“ bleibt stehen, bis die neue Version bereitliegt, auch wenn der Browser sie selbst gefunden hat', async ({ app, updates, seen, search }) => {
+    const next = updates.find(); // der Browser war schneller, die App sucht danach
+    setTimeout(next.finish, 2500);
+    await search();
+    eq([message(app), seen, searchBtn(app).innerText, app.all('.toast').length], [FOUND, ['Suche …', FOUND], 'Jetzt aktualisieren', 1]);
+  });
+
+  searchTest('Dauert die Suche zu lange, endet sie mit dem Hinweis. Kommt die neue Version doch noch, wird sie angeboten', async ({ app, updates, seen, search }) => {
+    const { setTimeout: wait } = app.win;
+    let limit = 0;
+    app.win.setTimeout = (fn, ms, ...args) => wait(fn, ms >= 10000 ? ((limit = ms), 1500) : ms, ...args); // die lange Frist kürzen
+    let next;
+    updates.search = () => {
+      next = updates.find();
+    };
+    await search();
+    eq([message(app), limit, searchBtn(app).disabled, seen.includes(NONE)], [FAILED, 20000, false, false], 'Frist abgelaufen');
+    next.finish();
+    eq([message(app), searchBtn(app).innerText, app.all('.toast').length], [FOUND, 'Jetzt aktualisieren', 1], 'doch noch geladen');
+  });
+
+  searchTest('Eine bereitliegende Version bleibt nach einer gescheiterten Suche angeboten und lässt sich übernehmen', async ({ app, updates, seen }) => {
+    const { checkForUpdate, getPwaState } = await app.win.eval(`import('${new URL('../../js/pwa/register.js', import.meta.url).href}')`);
+    const worker = updates.offer();
+    for (const search of [offline, () => void updates.find().fail()]) {
+      updates.search = search;
+      await checkForUpdate();
+      eq([getPwaState().updateAvailable, getPwaState().lastCheckResult, message(app), searchBtn(app).innerText, searchBtn(app).disabled, app.all('.toast').length], [true, 'found', FOUND, 'Jetzt aktualisieren', false, 1]);
+    }
+    ok(!seen.includes(FAILED) && !seen.includes(NONE), `Meldungen: ${seen.join(' | ')}`);
+    app.press('Jetzt aktualisieren');
+    eq(worker.messages, [{ type: 'SKIP_WAITING' }], 'Übernahme');
+  });
+
+  for (const [width, height] of [[320, 568], [390, 844], [844, 390], [1180, 820]]) {
+    searchTest(
+      `Der Hinweis passt bei ${width} x ${height}: vollständig sichtbar, nichts läuft seitlich über`,
+      async ({ app, updates, search }) => {
+        updates.search = offline;
+        await search();
+        const el = app.one('.page [role="status"]');
+        el.scrollIntoView({ block: 'center' });
+        const box = el.getBoundingClientRect();
+        eq([message(app), el.scrollWidth <= el.clientWidth, app.doc.documentElement.scrollWidth <= width], [FAILED, true, true], 'Text und Breite');
+        ok(box.left >= 0 && box.right <= width && box.top >= 0 && box.bottom <= height, `Lage ${JSON.stringify(box)}`);
+      },
+      { width, height },
+    );
+  }
+});
+
 suite('Oberfläche: Bildschirm wach halten', () => {
   /** Nachgebildete Schnittstelle. mode: 'grant' gewährt, 'deny' lehnt ab, 'wait' antwortet erst mit answer(). */
   function fakeWakeLock(app) {

@@ -1,6 +1,100 @@
+# Testbericht Version 0.5.1 (Phase 3, Schritt 6: Abschluss)
+
+Stand: 2026-12-28. Automatische Tests am Windows-PC. Der Lauf bei GitHub (Chromium und WebKit) folgt nach dem Push. Geändert sind die Update-Suche in den
+Einstellungen und die Versionsnummer. Spiellogik, Eingabe, Layout und Service Worker sind gegenüber `9ad8cd0` unverändert.
+
+## Automatische Tests
+
+| Test | Umgebung | Ergebnis |
+|---|---|---|
+| Testseite, normale Schrift und Verdana (9 Prüfungen neu) | Google Chrome 159, Wegwerfkopie | je 379 bestanden, 0 fehlgeschlagen |
+| Ganzer `run-browser.mjs` (13 Prüfungen neu, davon 4 im neuen Abschnitt D2) | Google Chrome 159, nachgebildete Playwright-Bedienung | 563 bestanden, 0 fehlgeschlagen |
+| `run-core.mjs` / `run-logic.mjs` / `run-static.mjs` | Node | 178 / 37 / 180 bestanden, 0 fehlgeschlagen |
+| Update 0.4.0 → 0.5.1, 0.5.0 → 0.5.1 und 0.5.0 → 0.5.1 im laufenden Spiel | Google Chrome 159, Wegwerfkopie | bestanden, siehe unten |
+
+Keine bestehende Prüfung ist abgeschwächt oder entfernt. Tasten-Feedback und Checkout-Wege sind in diesen Zahlen enthalten.
+
+## Update-Suche
+
+| Fall | Bis 0.5.0 | Ab 0.5.1 |
+|---|---|---|
+| Server nicht erreichbar oder kein Netz | „Du hast die neueste Version.“ | „Aktualisierung konnte gerade nicht geprüft werden. Bitte später noch einmal versuchen.“ |
+| `version.js` auf dem Server leer | „Du hast die neueste Version.“ | derselbe Hinweis |
+| Datei der neuen Version fehlt | „Du hast die neueste Version.“ | derselbe Hinweis, die alte Version läuft vollständig weiter |
+| Neue Version lädt vier Sekunden | erst „Du hast die neueste Version.“, dann „Neue Version bereit.“ | „Suche …“, dann „Neue Version bereit.“ |
+| Suche dauert länger als 20 Sekunden (nur mit nachgestellter Suche und verkürzter Frist geprüft) | „Du hast die neueste Version.“ | der Hinweis; kommt die neue Version doch noch, wird sie angeboten |
+| Neue Version liegt schon bereit, eine spätere Suche scheitert | bleibt angeboten | bleibt angeboten, auch nach dem Neuladen, und lässt sich ohne Server übernehmen |
+
+- Nach einer gescheiterten Suche lässt sich sofort neu suchen. Der Hinweis passt bei 320 x 568, 390 x 844, 844 x 390 und 1180 x 820.
+- Gegenproben (Einbau absichtlicher Fehler, müssen rot sein):
+
+| Absichtlicher Fehler | Testseite | Abschnitt D2 mit echtem Service Worker |
+|---|---|---|
+| Alte Meldung bei gescheiterter Suche | 7 rot | 4 rot |
+| Wartet nicht auf das Laden der neuen Version | 3 rot | 3 rot |
+| Gescheitertes Laden gilt als Erfolg | 1 rot | 1 rot |
+| Gescheiterte Suche verwirft die bereitliegende Version | 1 rot | 1 rot |
+| Keine Höchstdauer | 1 rot | nicht geprüft |
+| Einstellungen zeigen den Hinweis nicht | 7 rot | nicht geprüft |
+
+## Update, Cache und Offline-Betrieb
+
+Alle drei Wege mit den echten Dateien aus `602487b` (0.4.0) und `9ad8cd0` (0.5.0), HTTP-Cache wie bei GitHub Pages:
+- Die alte Version läuft weiter, bis „Aktualisieren“ getippt ist. Danach steht dort 0.5.1, der Cache heißt `darts-shell-0.5.1` und enthält 56 von 56 Dateien, der alte ist gelöscht, das Design „Blue“ bleibt.
+- Im laufenden Spiel erscheint kein Hinweis, der Spielstand bleibt. Am Matchende kommt der Hinweis.
+- Danach ohne Server: Neuladen, alle Seiten und ein ganzes Match bis zum Ergebnis funktionieren, die Update-Suche zeigt den neuen Hinweis.
+
+## Gerätetests
+
+Von Hand auf echten Geräten geprüft, gemeldet am 2026-12-28 (Stand `9ad8cd0`, noch mit der Nummer 0.5.0):
+
+| Gerät | Ergebnis |
+|---|---|
+| iPhone | Spielbildschirm und Aufleuchten der Tasten funktionieren |
+| iPad | Hochformat und Querformat funktionieren, die Abstände in den Spielerkarten bleiben so |
+| ohne Angabe des Geräts | Die neuen Checkout-Wege sind korrekt |
+
+**Offen**, vor dem Abschluss von Phase 3 auf der Testkopie:
+- [ ] iPhone und iPad: Die installierte App mit 0.5.0 bietet 0.5.1 an und zeigt es danach an.
+- [ ] iPhone und iPad: Im Flugmodus erscheint bei „Nach Update suchen“ der neue Hinweis.
+- [ ] iPhone und iPad: Im Flugmodus schließen, neu öffnen und ein Leg spielen.
+- [ ] iPhone und iPad: In eine andere App wechseln und zurück, der Spielstand ist noch da.
+- [ ] iPhone und iPad: Der Bildschirm bleibt im Spiel an.
+- [ ] PC mit Chrome: Ein ganzes Match mit Korrektur, Verlassen und Rückkehr von Hand.
+
+**Offen**, wünschenswert:
+- [ ] iPhone und iPad: Alle vier Designs, die Korrektur mit Vorschau und das Drehen während eines Spiels.
+- [ ] PC: Fenstergröße während eines Spiels ändern.
+
+## Phase 3 im Vergleich mit dem Konzept
+
+| Konzept, Abschnitt 15 | Stand |
+|---|---|
+| Spielbildschirm an die getestete Spiellogik angebunden | umgesetzt, keine eigene Rechnung in der Oberfläche |
+| Eingabe Dart für Dart mit Schnellwahl | umgesetzt, dazu das Aufleuchten der Tasten |
+| Korrektur einzelner Darts | umgesetzt, mit Vorschau und Nachrücken |
+| Checkout-Hilfe | umgesetzt, dazu Setup-Hinweise |
+| Spielerwechsel, Legs und Match | umgesetzt |
+| Querformat | umgesetzt für iPhone, iPad und PC |
+| Optionales Zielfeld | entfällt nach Entscheidung vom 2026-12-22 |
+
+Ausdrücklich abgeschlossen ist Phase 3 erst mit den offenen Gerätetests und der Freigabe.
+
+## Bekannte Einschränkungen
+
+- **Netzwerkabbruch in WebKit („Load request cancelled“): weiter ungeklärt und nicht behoben.** Diagnose und strenge Prüfung bleiben, siehe den eigenen Abschnitt weiter unten.
+- Offline-Betrieb und Update laufen bei GitHub nur in Chromium. In WebKit wird die Update-Meldung nur mit nachgestellter Suche geprüft. Für Safari zählen die offenen Gerätetests.
+- Beim Update von 0.5.0 auf 0.5.1 sucht noch der alte Code. Dort kann kurz „Du hast die neueste Version“ stehen, während 0.5.1 lädt.
+- Beim Update von 0.4.0 läuft noch der Code ohne Spielschutz. Vorher das Spiel beenden und weitere Tabs schließen.
+- Das Spiel liegt bis Phase 4 nur im Arbeitsspeicher. Beendet das System die App im Hintergrund, ist es verloren.
+- Safari auf iPhone und iPad zeigt keine Rückfrage beim Neuladen oder Schließen. Dort warnt nur die Karte.
+- Restfall ohne offenes Spiel: In einem angehaltenen Tab können nach einem Update einzelne Seiten aus der neuen Version stammen, siehe 0.5.0. Neuladen behebt es.
+- „Dark“ widerspricht dem Konzept (Abschnitt 10) und bleibt nach Entscheidung vom 2026-12-25. Das Konzept ist noch zu ergänzen.
+- Offen für später: Bust in Average und First 9 (Entscheidung steht aus), Prüfung der ganzen Checkout-Tabelle, Schnellstart ohne sichtbare Taste.
+
 # Nach dem Praxistest: Aufleuchten der Treffertasten
 
-Stand: 2026-12-28, lokal auf `phase-3`, nicht committet, noch nicht bei GitHub gelaufen. Getestet am Windows-PC. **Kein Test auf iPhone oder iPad, keiner in Safari oder WebKit.**
+Stand: 2026-12-28, Commit `9ad8cd0`. Getestet am Windows-PC, danach bei GitHub in Chromium und WebKit bestanden (Lauf 21). Auf dem Gerät geprüft: siehe 0.5.1.
 
 Umsetzung
 - Nach jedem angenommenen Dart leuchtet die Taste 150 ms grau: 75 ms voll, dann zurück zur eigenen Farbe (`Element.animate`, ab iOS 13.4). Der Dart wird vorher fertig verarbeitet. Klassen und Aufbau der Seite ändern sich nicht.
@@ -32,7 +126,7 @@ Bekannt
 
 # Nach dem Praxistest, Schritt 5, Nachtrag: Update-Test in Chromium
 
-Stand: 2026-12-28, lokal auf `phase-3`, noch nicht bei GitHub gelaufen. Geändert ist nur `tests/run-browser.mjs`, die App ist unverändert.
+Stand: 2026-12-28, Commit `846f49f`, bei GitHub in Chromium und WebKit bestanden (Lauf 20). Geändert ist nur `tests/run-browser.mjs`, die App ist unverändert.
 
 Anlass: Der GitHub-Lauf zu `74832a2` war in WebKit grün, in Chromium 161 waren 2 von 543 Prüfungen rot: „Update nicht angeboten“ (Zeitüberschreitung) im laufenden Spiel und als Folge die Konsolenwarnung `ServiceWorker script evaluation failed`.
 

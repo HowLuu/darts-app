@@ -6,9 +6,9 @@
  */
 globalThis.DARTS_APP = Object.freeze({
   name: 'Darts',
-  version: '0.5.0',
+  version: '0.5.1',
   phase: '3',
   phaseName: 'Spielbildschirm',
   conceptVersion: '1.0',
-  buildDate: '2026-12-25',
+  buildDate: '2026-12-28',
 });

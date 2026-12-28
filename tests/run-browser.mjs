@@ -7,11 +7,12 @@
  *
  * WebKit von Playwright ist näher an Safari als Chrome, ersetzt aber kein iPhone. NICHT geprüft werden iOS-Safari,
  * Safe Areas (Notch), echte Touch-Bedienung und die Installation auf dem Home-Bildschirm.
- * Service Worker, Offline-Betrieb, Update-Ablauf und die Rückfrage beim Neuladen laufen nur in Chromium (Abschnitte C, D und J).
+ * Service Worker, Offline-Betrieb, Update-Ablauf und die Rückfrage beim Neuladen laufen nur in Chromium (Abschnitte C, D, D2 und J).
  */
 import { spawn } from 'node:child_process';
 import { cpSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
+import { createServer } from 'node:http';
 import { tmpdir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -905,6 +906,119 @@ try {
     } finally {
       await ctx.close();
       updServer.kill();
+      rmSync(tmp, { recursive: true, force: true });
+    }
+  }
+
+  // ============================================================ D2. Gescheiterte Update-Suche
+  console.log(`\nD2. Update-Suche scheitert und erholt sich${isChromium ? '' : ' – nur in Chromium, übersprungen'}`);
+  if (isChromium) {
+    const tmp = mkdtempSync(join(tmpdir(), 'darts-search-'));
+    cpSync(ROOT, tmp, { recursive: true, filter: (src) => !/[\\/](node_modules|\.git)([\\/]|$)/.test(src) });
+    // Eigener kleiner Server: Er kann ausfallen (down) oder eine Datei verspätet liefern (slow)
+    const site = { down: false, slow: 0, searches: 0 };
+    const types = { html: 'text/html', js: 'text/javascript', css: 'text/css', svg: 'image/svg+xml', png: 'image/png', webmanifest: 'application/manifest+json' };
+    const searchServer = createServer((request, response) => {
+      const path = new URL(request.url, 'http://localhost').pathname.replace(/\/$/, '/index.html');
+      if (path === '/service-worker.js') site.searches++;
+      if (site.down) return request.socket.destroy();
+      setTimeout(() => {
+        const file = join(tmp, path);
+        if (!existsSync(file)) return response.writeHead(404).end();
+        response.writeHead(200, { 'Content-Type': types[path.split('.').pop()] ?? 'text/plain', 'Cache-Control': 'no-store' }).end(readFileSync(file));
+      }, path.endsWith('/de.js') ? site.slow : 0);
+    });
+    await new Promise((r) => searchServer.listen(8767, r));
+    const ctx = await browser.newContext({ viewport: { width: 1280, height: 800 } });
+    const page = await ctx.newPage();
+    // Kein watch(): Ausfall und fehlende Datei sind hier gewollt. Fehler im Code der App zählen trotzdem.
+    page.on('pageerror', (e) => problems.push(`D2 pageerror: ${e.message}`));
+    const NONE = 'Du hast die neueste Version.';
+    const FOUND = 'Neue Version bereit.';
+    const FAILED = 'Aktualisierung konnte gerade nicht geprüft werden. Bitte später noch einmal versuchen.';
+    /** Erst daneben schreiben, dann umbenennen: Niemand liest eine halbe Datei. */
+    const put = (file, text) => {
+      writeFileSync(join(tmp, `${file}.neu`), text);
+      renameSync(join(tmp, `${file}.neu`), join(tmp, file));
+    };
+    const versionFile = (version) => readFileSync(join(ROOT, 'version.js'), 'utf8').replace(/version: '[^']+'/, `version: '${version}'`);
+    /** Tippt „Nach Update suchen“ und liefert alle Meldungen bis zum Ergebnis. */
+    const search = async () => {
+      await page.evaluate(() => {
+        const el = document.querySelector('.page [role="status"]');
+        window.seen = [];
+        window.observer?.disconnect();
+        window.observer = new MutationObserver(() => window.seen.at(-1) !== el.textContent && window.seen.push(el.textContent));
+        window.observer.observe(el, { childList: true, characterData: true, subtree: true });
+      });
+      await page.getByRole('button', { name: 'Nach Update suchen' }).click();
+      await page.waitForFunction(() => window.seen.length > 1, null, { timeout: 15000 });
+      return page.evaluate(() => window.seen);
+    };
+    /** Laufende Version und Zahl der Dateien in ihrem Cache */
+    const running = () => page.evaluate(async () => [globalThis.DARTS_APP.version, (await (await caches.open(`darts-shell-${globalThis.DARTS_APP.version}`)).keys()).length, document.querySelectorAll('.toast').length]);
+    try {
+      await page.goto('http://localhost:8767/');
+      await page.waitForSelector('[data-page-title]');
+      await page.evaluate(() => navigator.serviceWorker.ready.then(() => true));
+      const before = site.searches;
+      await page.reload();
+      await page.waitForSelector('[data-page-title]');
+      await page.evaluate(() => void (location.hash = '#/einstellungen'));
+      await page.waitForFunction(() => document.body.dataset.route === 'einstellungen');
+      // Chromium sucht nach dem Laden einmal von selbst. Erst danach beginnt die Prüfung.
+      for (const end = Date.now() + 15000; site.searches === before && Date.now() < end; ) await new Promise((r) => setTimeout(r, 50));
+      await page.waitForTimeout(500);
+      const start = await running();
+
+      await check('Server nicht erreichbar oder version.js leer: Hinweis statt "neueste Version", danach geht die Suche wieder', async () => {
+        site.down = true;
+        eq(await search(), ['Suche …', FAILED], 'Server nicht erreichbar');
+        site.down = false;
+        eq(await search(), ['Suche …', NONE], 'Server wieder da');
+        put('version.js', '');
+        eq(await search(), ['Suche …', FAILED], 'version.js leer');
+        put('version.js', versionFile(APP_VERSION));
+        eq(await search(), ['Suche …', NONE], 'version.js wieder in Ordnung');
+        eq(await running(), start, 'laufende Version und ihr Cache');
+      });
+
+      await check('Neue Version mit fehlender Datei: Hinweis, die alte läuft vollständig weiter', async () => {
+        rmSync(join(tmp, 'js/ui/pages/design.js'));
+        put('version.js', versionFile('9.9.20'));
+        eq(await search(), ['Suche …', FAILED], 'Meldungen');
+        eq(await running(), start, 'laufende Version und ihr Cache');
+        eq(await page.evaluate(() => navigator.serviceWorker.getRegistration().then((r) => [!!r.installing, !!r.waiting])), [false, false], 'keine halbe Version wartet');
+      });
+
+      await check('Datei wieder da, die neue Version lädt vier Sekunden: "Suche …" bis zum Schluss, dann wird sie angeboten', async () => {
+        cpSync(join(ROOT, 'js/ui/pages/design.js'), join(tmp, 'js/ui/pages/design.js'));
+        site.slow = 4000;
+        eq(await search(), ['Suche …', FOUND], 'Meldungen');
+        site.slow = 0;
+        eq(await running(), [start[0], start[1], 1], 'alte Version läuft weiter, Hinweis steht da');
+      });
+
+      await check('Die bereitliegende Version bleibt trotz Ausfall angeboten, auch nach dem Neuladen, und lässt sich ohne Server übernehmen', async () => {
+        site.down = true;
+        eq(await page.evaluate(() => navigator.serviceWorker.getRegistration().then((r) => r.update()).then(() => 'gefunden', () => 'gescheitert')), 'gescheitert', 'Suche des Browsers');
+        eq(await page.evaluate(async () => {
+          const { checkForUpdate, getPwaState } = await import('./js/pwa/register.js');
+          await checkForUpdate();
+          return [getPwaState().updateAvailable, getPwaState().lastCheckResult, document.querySelector('.page [role="status"]').textContent];
+        }), [true, 'found', FOUND], 'nach der gescheiterten Suche');
+        await page.reload();
+        await page.waitForSelector('.toast');
+        await page.getByRole('button', { name: 'Jetzt aktualisieren' }).waitFor({ timeout: 8000 });
+        await page.locator('.toast').getByRole('button', { name: 'Aktualisieren' }).click();
+        await page.waitForFunction(() => document.querySelector('.page')?.innerText.includes('9.9.20'), null, { timeout: 8000 });
+        await page.waitForFunction(async () => (await caches.keys()).join() === 'darts-shell-9.9.20');
+        eq(await running(), ['9.9.20', start[1], 0], 'neue Version vollständig');
+      });
+    } finally {
+      await ctx.close();
+      searchServer.closeAllConnections();
+      searchServer.close();
       rmSync(tmp, { recursive: true, force: true });
     }
   }

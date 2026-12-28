@@ -10,10 +10,14 @@ const state = {
   status: 'registering',
   updateAvailable: false,
   checking: false,
-  lastCheckResult: null, // null | 'none' | 'found'
+  lastCheckResult: null, // null | 'none' | 'found' | 'failed'
 };
 
+/** So lange (ms) darf eine Suche samt Laden der neuen Version dauern, danach gilt sie als fehlgeschlagen. */
+const CHECK_TIMEOUT = 20000;
+
 let registration = null;
+let incoming = null; // zuletzt gefundene neue Version, egal ob von der App oder vom Browser gesucht
 let reloading = false;
 let held = false; // Neuladen aufschieben, siehe holdReload()
 let reloadPending = false;
@@ -37,6 +41,7 @@ export function isStandalone() {
 }
 
 function watchInstalling(worker) {
+  incoming = worker;
   // "installed" mit vorhandenem Controller = es gab schon eine Version, dies ist ein Update
   const check = () => {
     if (worker.state === 'installed' && navigator.serviceWorker.controller) {
@@ -94,19 +99,44 @@ export async function initPwa() {
   }
 }
 
-/** Manuelle Update-Prüfung (Einstellungen). */
+/** Wartet, bis eine gefundene Version vollständig geladen ist. Scheitert das, z. B. weil eine Datei fehlt, ist auch die Suche gescheitert. */
+function loaded(worker) {
+  return new Promise((resolve, reject) => {
+    const check = () => {
+      if (worker.state === 'redundant') reject(new Error('Die neue Version ließ sich nicht laden'));
+      else if (worker.state !== 'installing') resolve();
+    };
+    worker.addEventListener('statechange', check);
+    check();
+  });
+}
+
+async function searchUpdate() {
+  incoming = registration.installing; // lädt vielleicht schon, weil der Browser selbst gesucht hat
+  await registration.update();
+  // Ein gefundener Worker meldet sich asynchron über "updatefound"; kurz abwarten
+  await new Promise((resolve) => setTimeout(resolve, 1200));
+  if (incoming) await loaded(incoming);
+}
+
+/** Manuelle Update-Prüfung (Einstellungen). Eine schon bereitliegende Version bleibt auch nach einer gescheiterten Suche angeboten. */
 export async function checkForUpdate() {
   if (!registration) return;
   update({ checking: true, lastCheckResult: null });
+  let failed = false;
+  let timer;
+  const timeout = new Promise((_, reject) => {
+    timer = setTimeout(() => reject(new Error('Zeit abgelaufen')), CHECK_TIMEOUT);
+  });
   try {
-    await registration.update();
-    // Ein gefundener Worker meldet sich asynchron über "statechange"; kurz abwarten
-    await new Promise((resolve) => setTimeout(resolve, 1200));
-    if (registration.waiting && navigator.serviceWorker.controller) state.updateAvailable = true;
+    await Promise.race([searchUpdate(), timeout]);
   } catch (err) {
+    failed = true;
     console.warn('Update-Prüfung nicht möglich:', err);
   }
-  update({ checking: false, lastCheckResult: state.updateAvailable ? 'found' : 'none' });
+  clearTimeout(timer);
+  if (registration.waiting && navigator.serviceWorker.controller) state.updateAvailable = true;
+  update({ checking: false, lastCheckResult: state.updateAvailable ? 'found' : failed ? 'failed' : 'none' });
 }
 
 /**
