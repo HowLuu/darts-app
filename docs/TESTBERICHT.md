@@ -1,6 +1,51 @@
-# Nach dem Praxistest, Schritt 4: Rückgängig und Miss
+# Nach dem Praxistest, Schritt 5: Querformat für iPad und PC
 
 Stand: 2026-12-27, lokal auf `phase-3`, noch nicht bei GitHub gelaufen. Getestet am Windows-PC. **Kein Test auf iPhone oder iPad, keiner in Safari oder WebKit.**
+
+| Test | Umgebung | Ergebnis |
+|---|---|---|
+| Testseite (15 Prüfungen neu) | Google Chrome 159, unsichtbar gestartet, Wegwerfkopie | 364 bestanden, 0 fehlgeschlagen |
+| Dieselbe Testseite mit breiter Schrift (Verdana) | Google Chrome 159, Wegwerfkopie | 364 bestanden, 0 fehlgeschlagen |
+| `run-core.mjs` / `run-logic.mjs` / `run-static.mjs` | Node | 178 / 37 / 176 bestanden, 0 fehlgeschlagen |
+| `run-browser.mjs` mit nachgebildeter Playwright-Bedienung | Google Chrome 159, Wegwerfkopie | 543 bestanden, 0 fehlgeschlagen |
+| Offline-Speicher und ganzes Match bei gestopptem Server | Google Chrome 159 | 56 von 56 Dateien gespeichert, Match bis „Fertig“ gespielt |
+| Gegenprobe: 5 absichtliche Fehler in Tastengröße, Abstand, Umschaltgrenze, Hochformat und Restzahl | Google Chrome 159, Wegwerfkopie | alle 5 erkannt |
+| Bildvergleich mit Schritt 4: 10 Hochformate (iPhone und iPad) und 2 iPhone-Querformate, vier Erscheinungsbilder, Spiel und Leg-Ende | Google Chrome 159 | 96 Bildpaare: 48 gleich, 48 mit 36 bis 82 minimal anderen Pixeln in der Zeile „Leg-Ø · Darts“ |
+
+Aufteilung nach Fenster
+- Hochkant: eine Spalte wie nach Schritt 4.
+- Quer bis 520 px Höhe (iPhone quer): wie bisher, zwei Spalten und „Rückgängig“ neben Bullseye.
+- Quer ab 700 px Breite und 521 px Höhe (iPad, PC): neue Aufteilung. Die Tastenhöhe entsteht aus der Fensterhöhe, dadurch bleibt rechts keine Fläche frei.
+- Sehr breite Fenster: Der Inhalt wird höchstens 1,75-mal so breit wie das Fenster hoch ist (mindestens 1180 px) und steht in der Mitte.
+
+Gemessene Tasten in Pixeln (Breite x Höhe, Chrome, ohne Safe Areas)
+
+| Fenster | Zahl | Rückgängig | Abstand zu Bull |
+|---|---|---|---|
+| 1024 x 768 | 86 x 85 | 460 x 68 | 22 |
+| 1133 x 744 | 97 x 82 | 515 x 66 | 21 |
+| 1180 x 720 | 102 x 80 | 538 x 64 | 20 |
+| 1180 x 820 | 101 x 92 (vorher 100 x 62) | 538 x 73 | 23 |
+| 1366 x 1024 | 118 x 116 | 631 x 93 | 29 |
+| 1280 x 640 | 102 x 70 | 538 x 56 | 18 |
+| 1440 x 900 | 126 x 101 | 668 x 81 | 25 |
+| 1920 x 1080 | 171 x 123 | 893 x 99 | 30 |
+| 800 x 600 | 65 x 65 | 348 x 52 | 17 |
+
+Neu geprüft
+- Zwölf Fenstergrößen von 700 x 521 bis 2560 x 1080 in allen vier Erscheinungsbildern, mit den längsten Texten, Checkout- und Setup-Hinweis: Eingabe über die volle Höhe, alles sichtbar, nichts abgeschnitten, „Rückgängig“ abgesetzt und in anderer Farbe.
+- Spielerwechsel, Drehen des iPads mit Rückkehr an denselben Platz, dazu vier weitere Größen für Spiel, Leg- und Matchende, Korrektur, Menü und Abfragen.
+
+Angepasst: Prüfungen, die „Rückgängig“ im Querformat in derselben Reihe wie Bullseye oder Ergebnistexte unter 60 px Höhe erwartet haben.
+
+Bekannt
+- Ohne Checkout- oder Setup-Hinweis bleibt dessen Zeile zwischen Karten und Aufnahme leer. Der Platz ist reserviert, damit beim Erscheinen nichts springt.
+- Die Zeile „Leg-Ø · Darts“ besteht jetzt aus einzelnen Teilen, dadurch glättet der Browser im Hochformat einzelne Ziffern minimal anders.
+- Die Versionsnummer ist unverändert 0.5.0 (siehe Schritt 1).
+
+# Nach dem Praxistest, Schritt 4: Rückgängig und Miss
+
+Stand: 2026-12-27, Commit `fe04299`, bei GitHub laut Lukas in Chromium und WebKit bestanden. Eigene Tests am Windows-PC. **Kein Test auf iPhone oder iPad, keiner in Safari.**
 
 | Test | Umgebung | Ergebnis |
 |---|---|---|

@@ -24,7 +24,7 @@ veröffentlichten App auf GitHub Pages (https).
 
 ## Automatische Prüfung (ca. 1 Minute, am PC)
 
-**Doppelklick auf `start-tests.bat`.** Der Browser öffnet eine Testseite, oben steht nach ein bis zwei Minuten „349 bestanden, 0 fehlgeschlagen“.
+**Doppelklick auf `start-tests.bat`.** Der Browser öffnet eine Testseite, oben steht nach ein bis zwei Minuten „364 bestanden, 0 fehlgeschlagen“.
 Das schwarze Fenster danach schließen.
 
 ## So prüfst du die Oberfläche von Hand (ca. 10 Minuten, am besten auf dem iPhone)
@@ -46,7 +46,7 @@ Spielbildschirm (ohne Tab-Leiste, nichts scrollt)
 - [ ] Nach drei Darts wechselt der Spieler; die **letzte Aufnahme** bleibt in der Spielerkarte sichtbar (Darts + Summe).
 - [ ] Rückgängig: erst die Darts der laufenden Aufnahme, dann die vorige Aufnahme – auch über den Spielerwechsel hinweg.
 - [ ] Hochkant heißt die Taste „Zurück“ und steht rechts neben der Summe der Aufnahme. Sie lässt sich mit dem Daumen gut treffen, auch knapp neben dem
-      sichtbaren Rand. Quer steht „Rückgängig“ unten rechts neben Bullseye.
+      sichtbaren Rand. Quer steht „Rückgängig“ auf iPad und PC mit Abstand allein unter Bull und Bullseye, auf dem iPhone neben Bullseye.
 - [ ] Miss steht hochkant etwas abgesetzt neben der Schnellwahl und ist nur umrandet.
 - [ ] Ab Rest 170 erscheint der Checkout-Weg in Orange.
 - [ ] Reichen ein oder zwei Darts nicht mehr, steht dort ein Setup, zum Beispiel bei Rest 94 mit einem Dart: „Setup T18 → 40, dann D20“.
@@ -74,6 +74,7 @@ Spielbildschirm (ohne Tab-Leiste, nichts scrollt)
 - [ ] Während des Spiels bleibt der Bildschirm an, am Matchende und nach „Verlassen“ geht er wie gewohnt aus. Als App vom Home-Bildschirm
       braucht das iOS 18.4 oder neuer. Über das WLAN (http) geht es nicht, dafür braucht der Browser https.
 - [ ] iPhone quer: Anzeige links, Tasten rechts.
+- [ ] iPad quer und PC: links beide Spieler mit großem Rest, Leg-Ø, Darts und letzter Aufnahme, rechts die Eingabe über die ganze Höhe. Nichts scrollt, auch beim Ändern der Fenstergröße.
 
 Schnellwahl
 - [ ] Einstellungen › Schnellwahl-Tasten: Taste antippen, Trefferart + Zahl (oder Bull/Bullseye) wählen. Miss ist fest.

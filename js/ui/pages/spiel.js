@@ -95,7 +95,13 @@ export function render(ctx) {
       { class: `pcard${highlighted ? ' pcard--active' : ''}`, 'data-player': String(i) },
       h('div', { class: 'pcard__head' }, h('span', { class: 'pcard__name' }, playerName(i)), h('span', null, `${t.legsShort} ${player.legsWon}`)),
       h('div', { class: 'pcard__rest', 'data-rest': '' }, String(player.rest)),
-      h('div', { class: 'pcard__meta' }, `${fill(t.legAverage, { average: averageText(player.leg.average) })} · ${player.leg.darts} ${t.dartsShort}`),
+      h(
+        'div',
+        { class: 'pcard__meta' },
+        h('span', { class: 'pcard__stat' }, fill(t.legAverage, { average: '' }), h('span', { class: 'pcard__stat-value' }, averageText(player.leg.average))),
+        h('span', { class: 'pcard__dot' }, ' · '),
+        h('span', { class: 'pcard__stat pcard__stat--darts' }, h('span', { class: 'pcard__stat-value' }, String(player.leg.darts)), ` ${t.dartsShort}`),
+      ),
       h(
         last ? 'button' : 'div',
         last ? { class: lastClass, 'data-last': '', type: 'button', 'aria-label': fill(T.correction.openTurn, { name: playerName(i) }), onClick: () => openCorrection(player.lastTurnId) } : { class: lastClass, 'data-last': '' },
@@ -123,7 +129,7 @@ export function render(ctx) {
   const keypad = createKeypad({ onHit: (code) => hit(code), lastKey: undoKey, canSelect: () => !panelLocked() });
   const { el: pad, extraRow } = keypad;
 
-  /** Hochformat: „Zurück“ neben der Aufnahme, weit weg von den Eingabetasten. Querformat: „Rückgängig“ neben Bullseye. */
+  /** Hochformat: „Zurück“ neben der Aufnahme, weit weg von den Eingabetasten. Querformat: „Rückgängig“ im Tastenfeld nach Bullseye. */
   const portrait = window.matchMedia('(orientation: portrait)');
   function placeUndo() {
     const inTurn = portrait.matches;

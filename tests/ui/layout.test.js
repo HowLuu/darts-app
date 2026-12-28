@@ -16,7 +16,13 @@ const GAME_SIZES = [
   ['iPad hoch 820 x 1180', 820, 1180, 44],
   ['iPad quer 1180 x 820', 1180, 820, 44],
   ['PC 1440 x 900', 1440, 900, 44],
+  ['iPad quer 1024 x 768', 1024, 768, 44],
+  ['iPad Pro quer 1366 x 1024', 1366, 1024, 44],
+  ['PC 1920 x 1080', 1920, 1080, 44],
+  ['PC, kleines Fenster 800 x 600', 800, 600, 44],
 ];
+/** Zweispaltiges Querformat für iPad und PC, dazu Zwischengrößen und die untere Grenze. [Breite, Höhe] */
+const WIDE_SIZES = [[1180, 820], [1024, 768], [1133, 744], [1366, 1024], [1180, 720], [1024, 660], [1440, 900], [1920, 1080], [1280, 640], [2560, 1080], [800, 600], [700, 521]];
 const STATES = {
   'neues Spiel': '',
   'nach drei Darts': 'T20 T19 S20',
@@ -133,13 +139,13 @@ function checkResult(app, state, buttons) {
     ok(r.left >= pad.left && r.right <= pad.right + 0.5 && el.scrollWidth <= el.clientWidth + 1, `${state}: .${el.className} zu breit`);
     if (i > 0) ok(box(parts[i - 1]).bottom <= r.top + 0.5, `${state}: .${el.className} überlappt`);
   });
-  for (const el of app.all('.result__title, .result__score')) ok(box(el).height < 60, `${state}: .${el.className} mehrzeilig`);
+  for (const el of app.all('.result__title, .result__score')) ok(box(el).height < parseFloat(app.win.getComputedStyle(el).fontSize) * 1.8, `${state}: .${el.className} mehrzeilig`);
   keys.forEach((b, i) => {
     const r = box(b);
     ok(b.scrollWidth <= b.clientWidth + 1, `${state}: „${b.textContent}“ abgeschnitten`);
     if (b.matches('.btn')) ok(r.height >= 44 && r.width >= 44, `${state}: „${b.textContent}“ nur ${r.width.toFixed(0)} x ${r.height.toFixed(0)} px`);
     ok(r.bottom <= Math.min(pad.bottom, app.win.innerHeight) + 0.5, `${state}: „${b.textContent}“ ragt unten heraus`);
-    if (i > 0) ok(box(keys[i - 1]).right <= r.left + 0.5, `${state}: „${b.textContent}“ überlappt`);
+    if (i > 0) ok(box(keys[i - 1]).right <= r.left + 0.5 || box(keys[i - 1]).bottom <= r.top + 0.5, `${state}: „${b.textContent}“ überlappt`); // Querformat: „Rückgängig“ in eigener Reihe
   });
 }
 
@@ -336,6 +342,90 @@ suite('Oberfläche: Layout', () => {
     }
   });
 
+  test('Querformat iPad und PC: links der ganze Spielstand, rechts große Tasten über die volle Höhe, Rückgängig abgesetzt darunter, in allen vier Erscheinungsbildern', async () => {
+    for (const [width, height] of WIDE_SIZES) {
+      await withApp({ width, height, hash: '#/spielen' }, async (app) => {
+        const store = await storeOf(app);
+        const real = store.getView;
+        const box = (s) => (typeof s === 'string' ? app.one(s) : s).getBoundingClientRect();
+        for (const setup of [null, { route: ['T20', 'T18'], rest: 40, finish: 'D20' }]) {
+          store.getView = () => Object.assign(longest(real(), { type: 'bestOf', legs: 7 }), setup ? { checkout: [], setup } : {});
+          await startGame(app);
+          for (const theme of ['green', 'dark', 'blue', 'red']) {
+            app.doc.documentElement.dataset.theme = theme; // nur im Rahmen
+            const at = `${width} x ${height}, ${theme}`;
+            checkGame(app, 44, at);
+            const pad = box('.pad');
+            ok(pad.top <= 16 && height - pad.bottom <= 20 && height - pad.bottom >= 0, `${at}: Eingabe nutzt nicht die ganze Höhe (oben ${pad.top.toFixed(0)}, unten ${(height - pad.bottom).toFixed(0)} px frei)`);
+            for (const el of app.all('.pad .key')) {
+              const r = box(el);
+              ok(r.left >= pad.left && r.right <= pad.right && r.top >= pad.top && r.bottom <= pad.bottom, `${at}: „${el.textContent}“ ragt aus dem Tastenfeld`);
+              ok(el.scrollWidth <= el.clientWidth + 1, `${at}: „${el.textContent}“ abgeschnitten`);
+            }
+            const num = box('.key--num');
+            ok(num.height >= height * 0.1 && num.width >= 50, `${at}: Zahlentaste nur ${num.width.toFixed(0)} x ${num.height.toFixed(0)} px`);
+            const [undo, bull] = [box('.key--undo'), box('[data-key="bull"]')];
+            ok(undo.top - bull.bottom >= 16 && undo.width >= pad.width * 0.9, `${at}: Rückgängig nicht klar getrennt`);
+            const colors = ['.key--undo', '.key--num'].map((s) => app.win.getComputedStyle(app.one(s)).backgroundColor);
+            ok(colors[0] !== colors[1], `${at}: Rückgängig sieht aus wie ein Trefferfeld`);
+            // Links: alles sichtbar, nichts abgeschnitten, keine Lücke zwischen Karten und Checkout-Zeile
+            for (const el of app.all('.pcard__name, .pcard__head > :last-child, .pcard__rest, .pcard__stat, .pcard__last-label, .pcard__last-row, .checkout > *, .turn__slot, .turn__sum, .game__status')) {
+              const r = box(el);
+              ok(r.height > 0 && r.left >= 0 && r.right <= pad.left && r.bottom <= height, `${at}: „${el.textContent}“ nicht ganz links zu sehen`);
+              ok(el.scrollWidth <= el.clientWidth + 1 || app.win.getComputedStyle(el).display === 'inline', `${at}: „${el.textContent}“ abgeschnitten`);
+            }
+            app.all('.pcard').forEach((card) => {
+              const parts = ['.pcard__head', '.pcard__rest', '.pcard__meta', '.pcard__last'].map((s) => box(card.querySelector(s)));
+              parts.forEach((r, i) => ok(r.bottom <= box(card).bottom + 0.5 && (!i || parts[i - 1].bottom <= r.top + 0.5), `${at}: Werte in der Karte überlappen`));
+            });
+            ok(parseFloat(app.win.getComputedStyle(app.one('.pcard__rest')).fontSize) >= 60, `${at}: Rest zu klein`);
+            ok(box('.checkout').top - box('.pcard').bottom <= 24 && height - box('.game__status').bottom <= 24, `${at}: Leerfläche links`);
+            ok(box('.checkout').right - Math.max(...app.all('.checkout > *').map((el) => box(el).right)) >= 0, `${at}: Checkout-Zeile läuft über`);
+          }
+          store.getView = real;
+          await app.go('#/spielen');
+        }
+      });
+    }
+  });
+
+  test('Querformat: Spielerwechsel hebt den aktiven Spieler hervor, die Werte stehen als „Leg-Ø“ und „Darts“ in der Karte', () =>
+    withApp({ width: 1180, height: 820, hash: '#/spielen' }, async (app) => {
+      await startGame(app);
+      const game = gameOf(app);
+      const color = (i) => app.win.getComputedStyle(app.one(`.pcard[data-player="${i}"]`)).backgroundColor;
+      const [active, other] = [color(0), color(1)];
+      ok(active !== other, 'hervorgehoben');
+      game.tap('T20 S20 S5');
+      eq([game.active(), color(0), color(1)], [[1], other, active], 'nach dem Spielerwechsel');
+      const stats = app.all('.pcard[data-player="0"] .pcard__stat').map((row) => {
+        const range = app.doc.createRange();
+        range.selectNodeContents(row);
+        const value = row.querySelector('.pcard__stat-value').getBoundingClientRect();
+        return [row.textContent.trim(), value.right > row.getBoundingClientRect().right - 1];
+      });
+      eq(stats, [['Leg-Ø 85,00', true], ['3 Darts', true]], 'Werte rechts');
+      game.undo();
+      eq([game.active(), color(0)], [[0], active], 'nach Rückgängig');
+    }));
+
+  test('iPad drehen: hochkant und quer wechseln vollständig, der Spielstand bleibt', () =>
+    withApp({ width: 820, height: 1180, hash: '#/spielen' }, async (app) => {
+      const store = await startGame(app);
+      gameOf(app).tap('T20 S20');
+      const { frameElement: frame } = app.win;
+      const place = () => app.all('.game .key, .pcard, .turn, .checkout, .game__status').map((el) => { const r = el.getBoundingClientRect(); return [r.left, r.top, r.width, r.height].map(Math.round).join(); });
+      const before = place();
+      for (const [width, height, parent] of [[1180, 820, '.pad__row--extra'], [820, 1180, '.turn']]) {
+        frame.style.width = `${width}px`;
+        frame.style.height = `${height}px`;
+        await waitFor(() => app.doc.querySelector(`${parent} > .key--undo`), `${width} x ${height}`);
+        checkGame(app, 44, `${width} x ${height}`);
+        eq(store.getView().turn.darts, ['T20', 'S20'], 'Spielstand');
+      }
+      eq(place(), before, 'wieder hochkant: alles am selben Platz');
+    }));
+
   for (const [name, width, height, minKey] of GAME_SIZES) {
     test(`Leg- und Matchende ${name}: Ergebnis passt vollständig, in allen vier Erscheinungsbildern`, () =>
       withApp({ width, height, hash: '#/spielen' }, async (app) => {
@@ -411,7 +501,7 @@ suite('Oberfläche: Layout', () => {
       }));
   }
 
-  test('Rückgängig: im Hochformat „Zurück“ neben der Aufnahme mit großer Tippfläche und weit weg von den Eingabetasten, im Querformat wie bisher', async () => {
+  test('Rückgängig: im Hochformat „Zurück“ neben der Aufnahme mit großer Tippfläche und weit weg von den Eingabetasten, im Querformat „Rückgängig“ im Tastenfeld', async () => {
     for (const [name, width, height] of GAME_SIZES) {
       await withApp({ width, height, hash: '#/spielen' }, async (app) => {
         const store = await startGame(app, { start: 301 });
@@ -423,7 +513,8 @@ suite('Oberfläche: Layout', () => {
         const others = app.all('.game .pad .key').filter((k) => k !== key).map(box);
         const missGap = box(app.one('.key--miss')).left - box(app.all('.key--quick').at(-1)).right;
         if (width > height) {
-          eq([key.innerText.trim(), key.previousElementSibling.dataset.key, Math.round(missGap)], ['Rückgängig', 'bullseye', 6], `${name}: Querformat`);
+          eq([key.innerText.trim(), key.previousElementSibling.dataset.key], ['Rückgängig', 'bullseye'], `${name}: Querformat`);
+          ok(height > 520 ? missGap >= 11 : Math.round(missGap) === 6, `${name}: Miss ${missGap.toFixed(1)} px neben der Schnellwahl`);
           return;
         }
         const tap = box(key);

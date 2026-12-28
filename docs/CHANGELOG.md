@@ -2,9 +2,10 @@
 
 ## Nach dem Praxistest (noch ohne neue Versionsnummer)
 
-Korrekturen aus dem Praxistest von 0.5.0 auf iPhone und iPad, Schritt 1 bis 4 von 6 (2026-12-27). Spielregeln, Datenkern und Statistik sind unverändert.
+Korrekturen aus dem Praxistest von 0.5.0 auf iPhone und iPad, Schritt 1 bis 5 von 6 (2026-12-27). Spielregeln, Datenkern und Statistik sind unverändert.
 
 Neu
+- Querformat für iPad und PC (ab 700 px Breite und 521 px Höhe): links der Spielstand mit großem Rest, Leg-Ø und Darts als eigene Zeilen, letzter Aufnahme, Checkout- oder Setup-Hinweis, laufender Aufnahme und Meldung. Rechts die Eingabe über die ganze Höhe, die Tasten wachsen mit dem Fenster statt bei 64 px zu enden. „Rückgängig“ steht mit Abstand in einer eigenen Reihe unter Bull und Bullseye. Die Korrektur benutzt dieselbe Aufteilung.
 - Setup-Hinweis: Reichen ein oder zwei Darts der Aufnahme für keinen Checkout, zeigt die Checkout-Hilfe die Felder für eine gute nächste Aufnahme, zum Beispiel bei Rest 94 mit einem Dart „Setup T18 → 40, dann D20“. Der Schalter der Checkout-Hilfe gilt auch dafür.
 - Match-Zusammenfassung am Matchende: Ergebnis, Match-Average, Gesamtdarts und gespielte Legs. Bisher standen dort nur die Werte des letzten Legs.
 
@@ -13,9 +14,9 @@ Behoben
 - Im Querformat ab 1024 px Breite (iPad, PC) blieb im Spiel links ein leerer Streifen von 248 px stehen. Das Spiel nutzt jetzt die ganze Breite.
 
 Geändert
-- Rückgängig steht im Hochformat als „Zurück“ rechts neben der Summe der Aufnahme statt direkt neben Bullseye. Die Tippfläche ist rundum 8 px größer als die sichtbare Taste. Bei offenem Menü und offener Sicherheitsabfrage ist sie gesperrt. Das Querformat ist unverändert.
-- Bull und Bullseye teilen sich im Hochformat die untere Reihe und sind dadurch doppelt so breit.
-- Miss ist im Hochformat weiter von der Schnellwahl entfernt (12 statt 6 px) und nur umrandet, damit es nicht wie ein Trefferfeld aussieht.
+- Rückgängig steht im Hochformat als „Zurück“ rechts neben der Summe der Aufnahme statt direkt neben Bullseye. Die Tippfläche ist rundum 8 px größer als die sichtbare Taste. Bei offenem Menü und offener Sicherheitsabfrage ist sie gesperrt. Im iPhone-Querformat bleibt es neben Bullseye.
+- Bull und Bullseye teilen sich im Hochformat und im Querformat von iPad und PC eine Reihe und sind dadurch doppelt so breit.
+- Miss ist im Hochformat und im Querformat von iPad und PC weiter von der Schnellwahl entfernt (mindestens 11 statt 6 px) und nur umrandet, damit es nicht wie ein Trefferfeld aussieht.
 - Drei Hinweise in der Korrektur nennen die Taste nicht mehr beim Namen, weil sie je nach Ausrichtung anders heißt.
 - Die Spielerkarte zeigt Average und Darts des aktuellen Legs („Leg-Ø 31,31 · 48 Darts“) statt des ganzen Matches und beginnt mit jedem Leg neu. Die Berechnung ist unverändert.
 - Checkout-Hilfe: 119 über T19 T10 D16 und 74 über T14 D16. Alle anderen Wege sind unverändert, eine Prüfung der ganzen Tabelle ist für später vorgemerkt.

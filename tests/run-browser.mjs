@@ -920,6 +920,10 @@ try {
     { name: 'iPad hoch 820x1180', w: 820, h: 1180, mobile: true, minKey: 44 },
     { name: 'iPad quer 1180x820', w: 1180, h: 820, mobile: true, minKey: 44 },
     { name: 'PC 1440x900', w: 1440, h: 900, mobile: false, minKey: 44 },
+    { name: 'iPad quer 1024x768', w: 1024, h: 768, mobile: true, minKey: 44 },
+    { name: 'iPad Pro quer 1366x1024', w: 1366, h: 1024, mobile: true, minKey: 44 },
+    { name: 'PC 1920x1080', w: 1920, h: 1080, mobile: false, minKey: 44 },
+    { name: 'PC Fenster 800x600', w: 800, h: 600, mobile: false, minKey: 44 },
   ];
   for (const vp of GAME_VPS) {
     const ctx = await browser.newContext({ viewport: { width: vp.w, height: vp.h }, deviceScaleFactor: vp.mobile ? 2 : 1, isMobile: vp.mobile, hasTouch: vp.mobile });

@@ -639,7 +639,7 @@
 }
 
 /* Miss ist kein Feld der Scheibe: im Spiel abgesetzt und nur umrandet */
-@media (orientation: portrait) {
+@media (orientation: portrait), (min-width: 700px) and (orientation: landscape) and (min-height: 521px) {
   .game > .pad .key--miss {
     margin-left: 6px;
     background: transparent;
@@ -953,16 +953,22 @@
   }
 }
 
-/* Großer Bildschirm quer (iPad quer, PC): zweispaltig, Eingabe rechts */
-@media (min-width: 900px) and (orientation: landscape) and (min-height: 521px) {
+/* Großer Bildschirm quer (iPad quer, PC): links Spielstand, rechts die Eingabe über die ganze Höhe.
+ * Alle Größen folgen der Fensterhöhe, damit nichts leer bleibt und nichts scrollt. */
+@media (min-width: 700px) and (orientation: landscape) and (min-height: 521px) {
   .game {
-    --key-h: clamp(48px, 7.5vh, 64px);
+    --game-h: 100vh;
+    --pad-gap: clamp(5px, 1vh, 10px);
+    --undo-gap: clamp(16px, 2.8vh, 32px); /* Abstand zwischen Bull und Rückgängig */
+    --game-end: max(14px, env(safe-area-inset-bottom));
+    /* 7,6 Tastenhöhen: Schnellwahl, vier Zahlenreihen und Bull ganz, Trefferart und Rückgängig je 0,8. Dazu 6 Abstände und 2 x 14 px Rand */
+    --key-h: calc((var(--game-h) - env(safe-area-inset-top) - var(--game-top) - var(--game-end) - 28px - 6 * var(--pad-gap) - var(--undo-gap)) / 7.6);
     display: grid;
     grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
-    grid-template-rows: auto auto minmax(0, 1fr);
-    column-gap: var(--s-5);
-    max-width: 1180px;
-    padding: calc(env(safe-area-inset-top) + var(--game-top)) var(--s-5) var(--s-5);
+    grid-template-rows: auto minmax(0, 1fr) auto;
+    column-gap: var(--s-4);
+    max-width: max(1180px, 175vh); /* sehr breite Fenster: Tasten werden nicht zu Streifen */
+    padding: calc(env(safe-area-inset-top) + var(--game-top)) var(--s-4) var(--game-end);
   }
 
   .game__bar,
@@ -971,12 +977,209 @@
     grid-column: 1;
   }
 
+  .game__bar {
+    padding: 0;
+  }
+
+  .game__title,
+  .game__bar-btn {
+    font-size: clamp(var(--fs-md), 2vh, 1.375rem);
+  }
+
+  /* ---------- Links: Spielstand ---------- */
+  .game__players {
+    padding: 6px 2px 0;
+  }
+
+  .pcard {
+    padding: clamp(8px, 1.8vh, 20px) clamp(12px, 1.3vw, 18px);
+  }
+
+  .pcard__head {
+    align-items: baseline;
+    font-size: clamp(1rem, 2.6vh, 1.75rem);
+  }
+
+  .pcard__head > :last-child {
+    font-weight: 750;
+  }
+
+  .pcard__rest,
+  .pcard--active .pcard__rest {
+    margin-block: auto;
+    font-size: min(10.4vw - 8px, 18vh);
+    line-height: 1;
+  }
+
+  /* Average und Darts als eigene Zeilen: Beschriftung links, Wert rechts */
+  .pcard__meta {
+    display: grid;
+    gap: clamp(2px, 0.8vh, 10px);
+    font-size: clamp(0.875rem, 2.7vh, 1.75rem);
+  }
+
+  .pcard__stat {
+    display: flex;
+    align-items: baseline;
+    justify-content: space-between;
+    gap: 6px;
+  }
+
+  .pcard__stat--darts {
+    flex-direction: row-reverse;
+  }
+
+  .pcard__stat-value {
+    font-weight: 700;
+    color: var(--c-text);
+  }
+
+  .pcard__dot {
+    display: none;
+  }
+
+  .pcard__last {
+    margin-top: clamp(6px, 1.4vh, 16px);
+    padding-top: clamp(6px, 1.4vh, 16px);
+  }
+
+  .pcard__last-label {
+    font-size: clamp(0.6875rem, 1.6vh, 1rem);
+  }
+
+  .pcard__last-row {
+    min-height: clamp(26px, 5vh, 56px);
+  }
+
+  .dchip {
+    padding: 0.2em 0.35em;
+    font-size: clamp(0.75rem, min(1.45vw, 2.4vh), 1.5rem);
+  }
+
+  .pcard__sum {
+    font-size: clamp(1.125rem, min(2vw, 3.4vh), 2rem);
+  }
+
+  .game__middle {
+    gap: clamp(6px, 1.4vh, 16px);
+    padding: clamp(8px, 1.6vh, 18px) 2px 0;
+  }
+
+  .checkout {
+    min-height: clamp(40px, 7.4vh, 84px);
+  }
+
+  .checkout__step {
+    font-size: clamp(1rem, min(1.7vw, 3vh), 1.75rem);
+  }
+
+  .checkout__label,
+  .checkout__none {
+    font-size: clamp(0.8125rem, min(1.25vw, 2.2vh), 1.25rem);
+  }
+
+  .turn__slot,
+  .turn__sum {
+    height: clamp(54px, 10.5vh, 120px);
+  }
+
+  .turn__slot strong {
+    font-size: clamp(1.0625rem, min(1.7vw, 3vh), 2rem);
+  }
+
+  .turn__slot--long strong {
+    font-size: clamp(0.75rem, min(1.6vw, 3vh), 2rem); /* „Bullseye“ auch mit breiter Schrift */
+  }
+
+  .turn__sum strong {
+    font-size: clamp(1.25rem, min(2.4vw, 4vh), 2.5rem);
+  }
+
+  .turn__slot span,
+  .turn__sum span {
+    font-size: clamp(0.75rem, 1.7vh, 1.125rem);
+  }
+
+  .game__status {
+    font-size: clamp(var(--fs-sm), min(1.9vw, 3vh), 1.875rem);
+  }
+
+  /* ---------- Rechts: Eingabe ---------- */
   .pad {
     grid-column: 2;
     grid-row: 1 / span 3;
-    align-self: center;
-    border-radius: var(--r-xl);
+    gap: var(--pad-gap);
     padding: 14px;
+    border-radius: var(--r-xl);
+  }
+
+  .pad__row {
+    gap: var(--pad-gap);
+  }
+
+  .key {
+    font-size: clamp(1.125rem, min(var(--key-h) * 0.3, 2.3vw), 2.5rem);
+  }
+
+  .key small {
+    font-size: clamp(0.75rem, var(--key-h) * 0.17, 1.25rem);
+  }
+
+  .key--mult,
+  .key--undo {
+    height: calc(var(--key-h) * 0.8);
+    font-size: clamp(1rem, min(var(--key-h) * 0.24, 2vw), 1.75rem);
+  }
+
+  .key--undo svg {
+    flex: none;
+    width: 1.3em;
+    height: 1.3em;
+  }
+
+  /* Rückgängig (in der Korrektur „Entfernen“) steht allein unter den Trefferfeldern */
+  .pad__row--extra {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    row-gap: var(--undo-gap);
+  }
+
+  .pad__row--extra > .key--undo,
+  .pad--result .pad__row--extra > .key--undo {
+    grid-row: 2;
+    grid-column: 1 / -1;
+  }
+
+  .pad__row--extra .btn {
+    height: clamp(44px, var(--key-h), 76px);
+    margin-top: 0;
+    font-size: clamp(var(--fs-lg), 2.4vh, 1.625rem);
+  }
+
+  /* ---------- Leg- und Matchende: über den Tasten bis zur Zeile mit Bull ---------- */
+  .result {
+    bottom: calc(14px + var(--key-h) * 1.8 + var(--undo-gap));
+    gap: clamp(6px, 2vh, 20px);
+  }
+
+  .result__title {
+    font-size: clamp(1.25rem, 4vh, 2.5rem);
+  }
+
+  .result__score {
+    font-size: clamp(2.4rem, min(11vh, 4.9vw), 7rem); /* solo steht hier „20 / 20 Legs“ */
+  }
+
+  .result__sub,
+  .result__table {
+    font-size: clamp(1rem, 2.6vh, 1.625rem);
+  }
+}
+
+@supports (height: 100dvh) {
+  @media (min-width: 700px) and (orientation: landscape) and (min-height: 521px) {
+    .game {
+      --game-h: 100dvh;
+    }
   }
 }
 
@@ -1141,7 +1344,7 @@ button.turn__slot:disabled {
 }
 
 /* Quer: Aufnahme links, Tasten rechts wie im Spiel */
-@media (orientation: landscape) and (max-height: 520px), (min-width: 900px) and (orientation: landscape) and (min-height: 521px) {
+@media (orientation: landscape) and (max-height: 520px), (min-width: 700px) and (orientation: landscape) and (min-height: 521px) {
   .fix[data-view='turn'] {
     display: grid;
     grid-template-columns: minmax(0, 1fr) minmax(0, 1.15fr);
@@ -1153,10 +1356,17 @@ button.turn__slot:disabled {
   }
 }
 
-@media (min-width: 900px) and (orientation: landscape) and (min-height: 521px) {
+@media (min-width: 700px) and (orientation: landscape) and (min-height: 521px) {
   .fix[data-view='turn'] {
     grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
-    column-gap: var(--s-5);
+    column-gap: var(--s-4);
+  }
+
+  /* Liste und Vorschau: Zeilen bleiben auf breiten Bildschirmen lesbar */
+  .fix:not([data-view='turn']) {
+    width: 100%;
+    max-width: 1130px;
+    margin-inline: auto;
   }
 }
 
