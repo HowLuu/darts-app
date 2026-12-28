@@ -1,9 +1,13 @@
 # Testbericht Version 0.5.1 (Phase 3, Schritt 6: Abschluss)
 
-Stand: 2026-12-28. Automatische Tests am Windows-PC. Der Lauf bei GitHub (Chromium und WebKit) folgt nach dem Push. Geändert sind die Update-Suche in den
+Stand: 2026-12-28, Commit `f4ccb37`. Automatisch getestet bei GitHub und am Windows-PC, von Hand auf iPhone, iPad und PC. Geändert sind die Update-Suche in den
 Einstellungen und die Versionsnummer. Spiellogik, Eingabe, Layout und Service Worker sind gegenüber `9ad8cd0` unverändert.
 
 ## Automatische Tests
+
+Bei GitHub mit echtem Playwright: [Lauf 22](https://github.com/HowLuu/darts-app/actions/runs/52295546195) zu `f4ccb37`, Chromium und WebKit bestanden.
+
+Am Windows-PC, simuliert in Wegwerfkopien und mit nachgebildeter Bedienung (kein echtes Gerät, kein Safari):
 
 | Test | Umgebung | Ergebnis |
 |---|---|---|
@@ -37,7 +41,7 @@ Keine bestehende Prüfung ist abgeschwächt oder entfernt. Tasten-Feedback und C
 | Keine Höchstdauer | 1 rot | nicht geprüft |
 | Einstellungen zeigen den Hinweis nicht | 7 rot | nicht geprüft |
 
-## Update, Cache und Offline-Betrieb
+## Update, Cache und Offline-Betrieb (simuliert, Chrome am PC)
 
 Alle drei Wege mit den echten Dateien aus `602487b` (0.4.0) und `9ad8cd0` (0.5.0), HTTP-Cache wie bei GitHub Pages:
 - Die alte Version läuft weiter, bis „Aktualisieren“ getippt ist. Danach steht dort 0.5.1, der Cache heißt `darts-shell-0.5.1` und enthält 56 von 56 Dateien, der alte ist gelöscht, das Design „Blue“ bleibt.
@@ -46,25 +50,25 @@ Alle drei Wege mit den echten Dateien aus `602487b` (0.4.0) und `9ad8cd0` (0.5.0
 
 ## Gerätetests
 
-Von Hand auf echten Geräten geprüft, gemeldet am 2026-12-28 (Stand `9ad8cd0`, noch mit der Nummer 0.5.0):
+Von Hand auf echten Geräten durchgeführt und am 2026-12-28 als bestanden gemeldet.
 
-| Gerät | Ergebnis |
-|---|---|
-| iPhone | Spielbildschirm und Aufleuchten der Tasten funktionieren |
-| iPad | Hochformat und Querformat funktionieren, die Abstände in den Spielerkarten bleiben so |
-| ohne Angabe des Geräts | Die neuen Checkout-Wege sind korrekt |
+| Prüfung | Gerät | Stand | Ergebnis |
+|---|---|---|---|
+| Spielbildschirm und Aufleuchten der Tasten | iPhone | `9ad8cd0` | bestanden |
+| Hochformat und Querformat, die Abstände in den Spielerkarten bleiben so | iPad | `9ad8cd0` | bestanden |
+| Neue Checkout-Wege | ohne Angabe | `9ad8cd0` | bestanden |
+| Die installierte App mit 0.5.0 bietet 0.5.1 an und zeigt es danach an | iPhone, iPad | 0.5.1 | bestanden |
+| Im Flugmodus erscheint bei „Nach Update suchen“ der neue Hinweis | iPhone, iPad | 0.5.1 | bestanden |
+| Im Flugmodus geschlossen, neu geöffnet und ein Leg gespielt | iPhone, iPad | 0.5.1 | bestanden |
+| In eine andere App gewechselt und zurück, der Spielstand war noch da | iPhone, iPad | 0.5.1 | bestanden |
+| Der Bildschirm blieb im Spiel an | iPhone, iPad | 0.5.1 | bestanden |
+| Alle vier Designs, Korrektur mit Vorschau, Drehen während eines Spiels | iPhone, iPad | 0.5.1 | bestanden |
+| Ein ganzes Match mit Korrektur, Verlassen und Rückkehr | PC | 0.5.1 | bestanden |
+| Fenstergröße während eines Spiels geändert | PC | 0.5.1 | bestanden |
 
-**Offen**, vor dem Abschluss von Phase 3 auf der Testkopie:
-- [ ] iPhone und iPad: Die installierte App mit 0.5.0 bietet 0.5.1 an und zeigt es danach an.
-- [ ] iPhone und iPad: Im Flugmodus erscheint bei „Nach Update suchen“ der neue Hinweis.
-- [ ] iPhone und iPad: Im Flugmodus schließen, neu öffnen und ein Leg spielen.
-- [ ] iPhone und iPad: In eine andere App wechseln und zurück, der Spielstand ist noch da.
-- [ ] iPhone und iPad: Der Bildschirm bleibt im Spiel an.
-- [ ] PC mit Chrome: Ein ganzes Match mit Korrektur, Verlassen und Rückkehr von Hand.
-
-**Offen**, wünschenswert:
-- [ ] iPhone und iPad: Alle vier Designs, die Korrektur mit Vorschau und das Drehen während eines Spiels.
-- [ ] PC: Fenstergröße während eines Spiels ändern.
+Nicht auf einem Gerät geprüft:
+- Das Update einer installierten App von 0.4.0 auf 0.5.1. Es ist nur in Chrome am PC simuliert.
+- Gerätemodelle, iOS-Versionen und der Browser am PC sind nicht festgehalten. Die Ergebnisse gelten für die benutzten Geräte.
 
 ## Phase 3 im Vergleich mit dem Konzept
 
@@ -78,12 +82,12 @@ Von Hand auf echten Geräten geprüft, gemeldet am 2026-12-28 (Stand `9ad8cd0`, 
 | Querformat | umgesetzt für iPhone, iPad und PC |
 | Optionales Zielfeld | entfällt nach Entscheidung vom 2026-12-22 |
 
-Ausdrücklich abgeschlossen ist Phase 3 erst mit den offenen Gerätetests und der Freigabe.
+Alle Punkte sind umgesetzt und geprüft. Abgeschlossen ist Phase 3 mit der ausdrücklichen Freigabe.
 
 ## Bekannte Einschränkungen
 
 - **Netzwerkabbruch in WebKit („Load request cancelled“): weiter ungeklärt und nicht behoben.** Diagnose und strenge Prüfung bleiben, siehe den eigenen Abschnitt weiter unten.
-- Offline-Betrieb und Update laufen bei GitHub nur in Chromium. In WebKit wird die Update-Meldung nur mit nachgestellter Suche geprüft. Für Safari zählen die offenen Gerätetests.
+- Offline-Betrieb und Update laufen bei GitHub nur in Chromium. In WebKit wird die Update-Meldung nur mit nachgestellter Suche geprüft. Für Safari zählen die Gerätetests oben.
 - Beim Update von 0.5.0 auf 0.5.1 sucht noch der alte Code. Dort kann kurz „Du hast die neueste Version“ stehen, während 0.5.1 lädt.
 - Beim Update von 0.4.0 läuft noch der Code ohne Spielschutz. Vorher das Spiel beenden und weitere Tabs schließen.
 - Das Spiel liegt bis Phase 4 nur im Arbeitsspeicher. Beendet das System die App im Hintergrund, ist es verloren.

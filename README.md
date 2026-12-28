@@ -3,8 +3,8 @@
 Persönliche Darts-App (Dartszähler, Training, Statistik). Läuft im Browser, ohne Server und ohne Cloud.
 **Stand: Version 0.5.1 – Phase 3 (Spielbildschirm).** Die App ist auf das iPhone ausgerichtet und hat vier Erscheinungsbilder.
 Ganze Matches (301/501, Best of oder Leg-Anzahl, zu zweit oder solo) sind spielbar, mit Checkout-Hilfe, Rückgängig und Korrektur.
-Getestet ist die Version am Windows-PC. Spielbildschirm und Tasten sind auf iPhone und iPad geprüft, **Update, Offline-Betrieb, App-Wechsel und
-wach bleibender Bildschirm dort noch nicht** (Liste in `docs/TESTBERICHT.md`). Es wird noch nichts gespeichert, das folgt in Phase 4:
+Getestet ist die Version am Windows-PC sowie auf iPhone und iPad, dort auch das Update von 0.5.0 auf 0.5.1, Offline-Betrieb, App-Wechsel und
+wach bleibender Bildschirm; das Update von 0.4.0 auf 0.5.1 ist nur am PC simuliert (Einzelheiten in `docs/TESTBERICHT.md`). Es wird noch nichts gespeichert, das folgt in Phase 4:
 Beim Neuladen oder Schließen der App geht das Spiel verloren. Browser am PC fragen ab dem ersten Dart vorher nach, Safari auf iPhone und iPad
 kann das nicht. Konzept: Version 1.0 mit Ergänzung „Mobile First“.
 
