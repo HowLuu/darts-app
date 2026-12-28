@@ -1,3 +1,35 @@
+# Nach dem Praxistest: Aufleuchten der Treffertasten
+
+Stand: 2026-12-28, lokal auf `phase-3`, nicht committet, noch nicht bei GitHub gelaufen. Getestet am Windows-PC. **Kein Test auf iPhone oder iPad, keiner in Safari oder WebKit.**
+
+Umsetzung
+- Nach jedem angenommenen Dart leuchtet die Taste 150 ms grau: 75 ms voll, dann zurück zur eigenen Farbe (`Element.animate`, ab iOS 13.4). Der Dart wird vorher fertig verarbeitet. Klassen und Aufbau der Seite ändern sich nicht.
+- Beim Drücken sorgt CSS (`:active`) für dasselbe Grau. Ein leerer Touch-Listener am Tastenfeld soll das auf iOS einschalten.
+- In der Korrektur ersetzt die Vorschau die Tasten sofort. Dort ist deshalb nur das Grau beim Drücken zu sehen.
+
+| Test | Umgebung | Ergebnis |
+|---|---|---|
+| Testseite, normale Schrift und Verdana | Google Chrome 159, Wegwerfkopie | je 370 bestanden, 0 fehlgeschlagen |
+| Ganzer `run-browser.mjs` | Google Chrome 159, nachgebildete Playwright-Bedienung | 550 bestanden, 0 fehlgeschlagen |
+| `run-core.mjs` / `run-logic.mjs` / `run-static.mjs` | Node | 178 / 37 / 180 bestanden, 0 fehlgeschlagen |
+
+Neu geprüft
+- Alle 27 Treffertasten: Farbe, Dauer, danach wieder das alte Aussehen. Fünf schnelle Tipps auf dieselbe Taste und drei Tasten zugleich.
+- Kein Aufleuchten bei Sperre, Ablehnung durch den Kern, Single, Double, Triple, Rückgängig und beim letzten Dart eines Legs.
+- Green, Blue, Red und Dark in sechs Größen: sichtbar, keine Verschiebung, Schrift auf dem Grau mindestens 8,8:1.
+- Echte Maus- und Touch-Ereignisse in Chrome: grau beim Drücken der Maus, je Tipp genau ein Dart und ein Aufleuchten.
+
+Gegenproben (müssen rot sein)
+| Absichtlicher Fehler | Ergebnis |
+|---|---|
+| Aufleuchten auch ohne angenommenen Dart | 2 rot |
+| Kein Neustart bei schneller Wiederholung | 1 rot |
+| Dark ohne eigenes Grau | 1 rot |
+| Aufleuchten ändert die Höhe der Taste | 34 rot |
+
+Bekannt
+- Ob iOS das Grau schon beim Berühren zeigt, kann nur ein echtes Gerät bestätigen. Das Aufleuchten nach dem Dart hängt nicht davon ab.
+
 # Nach dem Praxistest, Schritt 5, Nachtrag: Update-Test in Chromium
 
 Stand: 2026-12-28, lokal auf `phase-3`, noch nicht bei GitHub gelaufen. Geändert ist nur `tests/run-browser.mjs`, die App ist unverändert.

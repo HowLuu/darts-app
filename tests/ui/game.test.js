@@ -5,7 +5,7 @@ import { liveAverage } from '../../js/core/stats.js';
 import { replay } from '../../js/core/x01.js';
 import { segmentLabel, segmentShort } from '../../js/ui/segments.js';
 import { eq, ok, random, randomDart, suite, test } from '../core/harness.js';
-import { askRestart, gameOf, pressResult, startGame, storeOf, winLeg, withApp } from './app.js';
+import { askRestart, fixOf, gameOf, pressResult, startGame, storeOf, waitFor, winLeg, withApp } from './app.js';
 
 const inGame = (options, fn) => () =>
   withApp({ hash: '#/spielen' }, async (app) => {
@@ -308,6 +308,117 @@ suite('Oberfläche: Spielbildschirm', () => {
       eq(app.all('.game .key:not(.key--undo)').filter((k) => app.win.getComputedStyle(k).visibility !== 'hidden').length, 0, 'sichtbare Eingabetasten');
       game.undo();
       eq([snapshot(app), game.locked(), game.result()], [before, false, null], 'nach Rückgängig');
+    }),
+  );
+});
+
+suite('Oberfläche: Aufleuchten der Treffertasten', () => {
+  const wait = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
+  const running = (key) => key.getAnimations().filter((a) => a.id === 'hit');
+  const lit = (app) => app.all('.key').filter((key) => running(key).length);
+
+  test(
+    'Jeder angenommene Dart lässt genau seine Taste 150 ms grau aufleuchten, danach sieht alles aus wie vorher',
+    inGame({}, async (game, app) => {
+      const keys = app.all('.pad .key:not(.key--mult):not(.key--undo)');
+      eq(keys.length, 27, 'Treffertasten');
+      const look = (key) => {
+        const { backgroundColor, color, opacity } = app.win.getComputedStyle(key);
+        return [backgroundColor, color, opacity];
+      };
+      for (const key of keys) {
+        const before = look(key);
+        key.click();
+        ok(lit(app).length === 1 && lit(app)[0] === key, `${key.textContent}: genau diese Taste leuchtet`);
+        const [animation, more] = running(key);
+        eq([more, animation.effect.getTiming().duration, animation.effect.getTiming().iterations], [undefined, 150, 1], `${key.textContent}: Dauer`);
+        animation.pause();
+        animation.currentTime = 0;
+        eq([look(key), before[0] !== 'rgb(201, 206, 213)'], [['rgb(201, 206, 213)', 'rgb(24, 33, 43)', '1'], true], `${key.textContent}: Farbe`);
+        animation.play();
+        await waitFor(() => lit(app).length === 0, `${key.textContent} leuchtet zu lange`, 1000);
+        eq([look(key), running(key).length], [before, 0], `${key.textContent}: danach`);
+        game.undo();
+      }
+    }),
+  );
+
+  test(
+    'Schnelle Eingaben: dieselbe Taste startet jedes Mal neu und voll, verschiedene Tasten stören sich nicht, jeder Dart zählt',
+    inGame({}, async (game, app, store) => {
+      const key = app.one('.key--num[data-num="1"]');
+      const seen = [];
+      let last;
+      for (let i = 0; i < 5; i++) {
+        last = performance.now();
+        key.click();
+        const now = running(key);
+        eq([now.length, seen.includes(now[0])], [1, false], `Tipp ${i + 1}: neue Animation`);
+        ok(!(now[0].currentTime > 1), `Tipp ${i + 1}: beginnt nicht von vorn (${now[0].currentTime} ms)`);
+        seen.push(now[0]);
+        if (i < 4) await wait(60);
+      }
+      await waitFor(() => lit(app).length === 0, 'leuchtet zu lange', 1000);
+      ok(performance.now() - last >= 140, 'Ein früherer Tipp beendet das letzte Aufleuchten');
+      for (const n of [2, 3, 4]) app.click(`.key--num[data-num="${n}"]`);
+      eq(['2', '3', '4'].map((n) => running(app.one(`.key--num[data-num="${n}"]`)).length), [1, 1, 1], 'drei Tasten zugleich');
+      eq(store.getView().players.map((p) => p.rest), [501 - 3 - 3 - 4, 501 - 1 - 1 - 2], 'gezählte Darts');
+      await waitFor(() => lit(app).length === 0, 'leuchtet zu lange', 1000);
+    }),
+  );
+
+  test(
+    'Ohne angenommenen Dart leuchtet nichts: Sperre, Ablehnung durch den Kern, Single/Double/Triple, Rückgängig',
+    inGame({}, (game, app, store) => {
+      const none = (what) => eq([lit(app).length, game.slots()], [0, NOTHING], what);
+      app.press('Menü');
+      app.pass();
+      app.press('Menü'); // schließt, danach gilt die kurze Sperre
+      game.tap('S20 BULL MISS');
+      app.all('.key--quick')[0].click();
+      none('Sperre nach dem Menü');
+      app.pass();
+      const { throwDart } = store;
+      store.throwDart = () => ({ type: 'rejected', reason: 'invalidSegment' });
+      game.tap('S20 BULL MISS');
+      none('vom Kern abgelehnt');
+      store.throwDart = throwDart;
+      game.mult(3);
+      game.mult(3);
+      game.undo();
+      none('Trefferart und Rückgängig');
+      game.tap('S20');
+      eq(lit(app).map((k) => k.dataset.num), ['20'], 'danach wieder');
+    }),
+  );
+
+  test(
+    'Leg- und Matchende: Das Ergebnis hat Vorrang, die letzte Taste leuchtet nicht',
+    inGame({ start: 301, players: 1, format: fixedLegs(2) }, async (game, app) => {
+      for (const title of ['Leg 1 beendet', 'Match beendet']) {
+        game.tap('T20 T20 T20 T20 T7');
+        await waitFor(() => lit(app).length === 0, 'leuchtet zu lange', 1000);
+        game.tap('D20');
+        eq([lit(app).length, game.result() !== null, game.locked()], [0, true, true], title);
+        app.pass();
+        if (title === 'Leg 1 beendet') pressResult(app, 'Nächstes Leg');
+      }
+    }),
+  );
+
+  test(
+    'Korrektur: Treffer führt sofort zur Vorschau, ohne Aufleuchten im Spiel danach',
+    inGame({}, (game, app) => {
+      game.tap('S20 S20 S20');
+      app.pass();
+      const fix = fixOf(app);
+      fix.open();
+      fix.openTurn(0);
+      const keys = app.all('.fix .pad .key:not(.key--mult):not(.key--undo)');
+      eq(keys.length, 27, 'gleiche Tasten wie im Spiel');
+      fix.pickDart(0);
+      keys[5].click();
+      eq([fix.view(), keys.filter((key) => running(key).length).length], ['preview', 0], 'Vorschau');
     }),
   );
 });

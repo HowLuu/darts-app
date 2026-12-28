@@ -5,6 +5,7 @@
 Korrekturen aus dem Praxistest von 0.5.0 auf iPhone und iPad, Schritt 1 bis 5 von 6 (2026-12-27). Spielregeln, Datenkern und Statistik sind unverändert.
 
 Neu
+- Treffertasten leuchten nach jedem angenommenen Dart 150 ms hellgrau auf und sind schon beim Drücken grau (2026-12-28). Ein ignorierter Tipp leuchtet nicht auf. In der Korrektur gibt es nur das Grau beim Drücken, weil dort sofort die Vorschau erscheint.
 - Querformat für iPad und PC (ab 700 px Breite und 521 px Höhe): links der Spielstand mit großem Rest, Leg-Ø und Darts als eigene Zeilen, letzter Aufnahme, Checkout- oder Setup-Hinweis, laufender Aufnahme und Meldung. Rechts die Eingabe über die ganze Höhe, die Tasten wachsen mit dem Fenster statt bei 64 px zu enden. „Rückgängig“ steht mit Abstand in einer eigenen Reihe unter Bull und Bullseye. Die Korrektur benutzt dieselbe Aufteilung.
 - Setup-Hinweis: Reichen ein oder zwei Darts der Aufnahme für keinen Checkout, zeigt die Checkout-Hilfe die Felder für eine gute nächste Aufnahme, zum Beispiel bei Rest 94 mit einem Dart „Setup T18 → 40, dann D20“. Der Schalter der Checkout-Hilfe gilt auch dafür.
 - Match-Zusammenfassung am Matchende: Ergebnis, Match-Average, Gesamtdarts und gespielte Legs. Bisher standen dort nur die Werte des letzten Legs.

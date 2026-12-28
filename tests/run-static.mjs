@@ -271,6 +271,7 @@ console.log('\nDesign: Kontraste (WCAG, Ziel mindestens 4,5:1 für Text)');
     ['Taste Single/Double/Triple', 'c-text', 'c-key-soft'],
     ['Taste Rückgängig', 'c-text', 'c-key-strong'],
     ['Taste Miss mit Umrandung', 'c-text-2', 'c-surface-3'],
+    ['Treffertaste beim Antippen', 'c-text', 'c-key-hit'],
     ['Summe der Aufnahme', 'c-sum-text', 'c-sum-bg'],
     ['Summe der Aufnahme, Beschriftung', 'c-sum-text-2', 'c-sum-bg'],
     ['Statuszeile', 'c-status', 'c-bg'],

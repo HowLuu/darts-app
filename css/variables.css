@@ -61,6 +61,7 @@
   --c-key: #ffffff;
   --c-key-soft: #f6f7f9;        /* Single, Double, Triple */
   --c-key-strong: #c9ced5;      /* Rückgängig */
+  --c-key-hit: #c9ced5;         /* Treffertaste beim Antippen */
 
   /* Checkout-Hilfe: warmes Orange, in jedem Design */
   --c-checkout-bg: #fdeedd;
@@ -153,6 +154,7 @@
   --c-key: #3a3a3a;
   --c-key-soft: #2c2c2c;
   --c-key-strong: #545454;
+  --c-key-hit: #606060;
 
   --c-checkout-bg: #4a3013;
   --c-checkout-text: #ffbe73;

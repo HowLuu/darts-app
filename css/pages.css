@@ -668,6 +668,14 @@
   font-size: var(--fs-md);
 }
 
+/* Treffertasten: grau, solange sie gedrückt sind (statt durchscheinend wie andere Tasten).
+   Dasselbe Grau leuchtet nach jedem angenommenen Dart kurz auf, siehe js/ui/game/keypad.js. */
+.pad .key:not(.key--mult):not(.key--undo):not([disabled]):active {
+  opacity: 1;
+  background: var(--c-key-hit);
+  color: var(--c-text);
+}
+
 /* Tastenhöhe aus dem wirklich freien Platz (Safe Areas abgezogen), damit sich nichts überlappt.
  * 436 px = Höhe von Kopfzeile, Spielerkarten, Mitte und Abständen; geteilt durch 7 Tastenreihen. */
 @supports (height: 100dvh) {

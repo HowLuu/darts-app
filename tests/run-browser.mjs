@@ -1081,6 +1081,47 @@ try {
       eq(await slots(), ['–', '–', '–'], 'Aufnahme abgeschlossen, neue Aufnahme leer');
       eq(await checkedMult(), 'Single', 'Trefferart nach Schnellwahl');
     });
+    await check('Aufleuchten: Maus und Touch, grau schon beim Drücken, dieselbe Taste dreimal schnell, ein Dart je Tipp', async () => {
+      const GREY = 'rgb(201, 206, 213)';
+      const key = num(7);
+      const box = await key.boundingBox();
+      const [x, y] = [box.x + box.width / 2, box.y + box.height / 2];
+      const color = () => key.evaluate((e) => getComputedStyle(e).backgroundColor);
+      const before = await rests();
+      const plain = await color();
+      // Jeder Start der Animation wird im Browser mitgeschrieben, damit die Prüfung nicht von der Geschwindigkeit des Tests abhängt
+      await page.evaluate(() => {
+        globalThis.hits = [];
+        const { animate } = Element.prototype;
+        Element.prototype.animate = function (frames, options) {
+          if (options.id === 'hit') globalThis.hits.push(this.dataset.num);
+          return animate.call(this, frames, options);
+        };
+      });
+      const hits = () => page.evaluate(() => globalThis.hits.join());
+      const started = (n) => page.waitForFunction((want) => globalThis.hits.length === want, n, { timeout: 3000 });
+      const dark = () => page.waitForFunction(() => !document.getAnimations().some((a) => a.id === 'hit'), null, { timeout: 3000 });
+
+      await page.mouse.move(x, y);
+      await page.mouse.down();
+      eq([await color(), await hits(), (await slots())[0]], [GREY, '', '–'], 'Maus gedrückt: grau, noch kein Dart');
+      await page.mouse.up();
+      await started(1);
+      await dark();
+      eq([await color(), (await slots())[0]], [plain, 'S7'], 'Maus losgelassen');
+      await page.mouse.move(1, 1);
+      await undo();
+
+      for (let i = 1; i <= 3; i++) {
+        await page.touchscreen.tap(x, y);
+        await started(i + 1);
+      }
+      await dark();
+      eq([await hits(), await color()], ['7,7,7,7', plain], 'dreimal Touch auf dieselbe Taste');
+      eq((await rests()).join() !== before.join(), true, 'Darts gezählt');
+      for (let i = 0; i < 3; i++) await undo();
+      eq([await rests(), await slots()], [before, ['–', '–', '–']], 'drei Darts, nicht mehr und nicht weniger');
+    });
     await check('Letzte Aufnahme bleibt sichtbar, während der Gegner wirft (T20, D16, S20 = 112)', async () => {
       eq(await lastOf(0), { darts: ['T20', 'D16', 'S20'], sum: '112' }, 'Du');
       eq(await rests(), ['389', '501'], 'Rest');

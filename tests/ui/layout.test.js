@@ -389,6 +389,39 @@ suite('Oberfläche: Layout', () => {
     }
   });
 
+  test('Aufleuchten: in allen vier Erscheinungsbildern sichtbar und ohne Verschiebung (iPhone, iPad, PC)', async () => {
+    const boxes = (app) => app.all('.game *').map((el) => Object.values(el.getBoundingClientRect().toJSON()).join());
+    for (const [width, height] of [[320, 568], [390, 844], [844, 390], [820, 1180], [1180, 820], [1440, 900]]) {
+      await withApp({ width, height, hash: '#/spielen' }, async (app) => {
+        await startGame(app);
+        const game = gameOf(app);
+        const style = (key) => app.win.getComputedStyle(key);
+        const keys = ['.key--quick', '.key--miss', '.key--num', '[data-key="bull"]', '[data-key="bullseye"]'].map(app.one);
+        const colors = new Set();
+        for (const theme of ['green', 'dark', 'blue', 'red']) {
+          app.doc.documentElement.dataset.theme = theme; // nur im Rahmen
+          for (const key of keys) {
+            const at = `${width} x ${height}, ${theme}, „${key.textContent}“`;
+            const plain = style(key).backgroundColor;
+            key.click();
+            const [animation] = key.getAnimations();
+            animation.pause();
+            animation.currentTime = 0;
+            const hit = style(key).backgroundColor;
+            colors.add(`${theme} ${hit}`);
+            ok(hit !== plain, `${at}: nicht zu sehen (${plain})`);
+            const during = boxes(app);
+            animation.finish();
+            eq(boxes(app), during, `${at}: Layout verschoben`);
+            eq(style(key).backgroundColor, plain, `${at}: danach`);
+            game.undo();
+          }
+        }
+        eq([...colors], ['green', 'dark', 'blue', 'red'].map((id) => `${id} ${id === 'dark' ? 'rgb(96, 96, 96)' : 'rgb(201, 206, 213)'}`), 'Farben');
+      });
+    }
+  });
+
   test('Querformat: Spielerwechsel hebt den aktiven Spieler hervor, die Werte stehen als „Leg-Ø“ und „Darts“ in der Karte', () =>
     withApp({ width: 1180, height: 820, hash: '#/spielen' }, async (app) => {
       await startGame(app);

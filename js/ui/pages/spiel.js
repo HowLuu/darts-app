@@ -243,10 +243,11 @@ export function render(ctx) {
   const panelLocked = () => performance.now() < panelLockedUntil;
   const locked = () => panelLocked() || performance.now() < lockedUntil;
 
+  /** @returns {boolean} true, wenn der Dart zählt */
   function hit(code) {
-    if (locked()) return;
+    if (locked()) return false;
     const event = matchStore.throwDart(code);
-    if (event.type === 'rejected') return;
+    if (event.type === 'rejected') return false;
     view = matchStore.getView();
     keypad.resetMult(); // Double/Triple gelten nur für einen Dart
     if (event.type === 'dart') status = { text: '' };
@@ -254,6 +255,7 @@ export function render(ctx) {
     else status = statusOf(view); // Aufnahme voll, Leg oder Match gewonnen
     if (view.phase !== 'playing') lock();
     update();
+    return true;
   }
 
   function undo() {
