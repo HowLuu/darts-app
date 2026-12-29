@@ -88,7 +88,9 @@
   try {
     const { runAll, setReader } = await import('./core/all.js');
     await import('./state/all.js');
+    await import('./data/all.js');
     await import('./ui/all.js');
+    await import('./data/db.test.js'); // braucht eine echte Datenbank, deshalb nur hier und nicht in Node
     setReader(readText);
     await runAll(show);
     await runLogic();

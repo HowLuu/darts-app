@@ -1,5 +1,15 @@
 # Änderungen
 
+## In Arbeit – Phase 4: Speicherung (Ziel 0.6.0, noch nicht veröffentlicht)
+
+Schritt 2: Datenbank und Schema (2026-12-28). In der App ändert sich nichts, es wird weiterhin nichts gespeichert. Die Versionsnummer bleibt bis zum Abschluss 0.5.1.
+
+Neu
+- Datenschicht in `js/data/` ohne zusätzliche Bibliothek: Datenbank `darts-app`, Schema 1 mit acht Tabellen (Profile, Spiele, Legs, Aufnahmen, Darts, Korrekturprotokoll, Einstellungen, Gerät).
+- Umwandlung von einer Schemaversion zur nächsten. Scheitert sie, bleibt der alte Stand vollständig.
+- Strenges Schreiben, neue Verbindung nach einem Abbruch, Zeitgrenze beim Öffnen und feste Fehlerarten.
+- Drei neue Dateien in der Offline-Liste des Service Workers (jetzt 59 Einträge). Die Cache-Strategie ist unverändert.
+
 ## 0.5.1 – Phase 3: Korrekturen nach dem Praxistest (2026-12-28)
 
 Korrekturen aus dem Praxistest von 0.5.0 auf iPhone und iPad. Spielregeln, Datenkern und Statistik sind unverändert.

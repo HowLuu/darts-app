@@ -25,7 +25,7 @@ veröffentlichten App auf GitHub Pages (https).
 
 ## Automatische Prüfung (ca. 1 Minute, am PC)
 
-**Doppelklick auf `start-tests.bat`.** Der Browser öffnet eine Testseite, oben steht nach ein bis zwei Minuten „379 bestanden, 0 fehlgeschlagen“.
+**Doppelklick auf `start-tests.bat`.** Der Browser öffnet eine Testseite, oben steht nach ein bis zwei Minuten „417 bestanden, 0 fehlgeschlagen“.
 Das schwarze Fenster danach schließen.
 
 ## So prüfst du die Oberfläche von Hand (ca. 10 Minuten, am besten auf dem iPhone)
@@ -109,16 +109,27 @@ js/state/   quickpicks.js – Schnellwahl-Einstellung (bis Phase 4 nur im Arbeit
 js/core/    Spiellogik ohne Oberfläche und Speicherung:
             segments (Treffer), model (Datensätze), x01 (Regeln, Ablauf, Rückgängig), correction (Korrektur),
             checkout-table und checkout (Checkout-Hilfe), stats (Statistik und Kontrollsummen)
-js/data/                         leer, für die Speicherung (Phase 4)
+js/data/    lokale Datenbank (IndexedDB), seit Phase 4, Schritt 2 vorhanden, von der App noch nicht benutzt:
+            schema (Name, Version, Tabellen), migrations (Umwandlung von Version zu Version), db (Öffnen, Lesen, Schreiben, Fehler)
 js/pwa/     Service-Worker-Anbindung
 assets/icons/                    App-Icons
 tools/      serve.py (lokaler Server, --lan für iPhone), serve.ps1, make_icons.py
-tests/      index.html (Testseite im Browser), core/ (Spiellogik), state/ (Spielzustand), ui/ (Oberfläche),
+tests/      index.html (Testseite im Browser), core/ (Spiellogik), state/ (Spielzustand), data/ (Datenbank), ui/ (Oberfläche),
             run-core.mjs, run-static.mjs, run-logic.mjs (nur Node; run-logic: Treffer-Kürzel, Schnellwahl, feste Spielfälle),
             run-browser.mjs (Node + Python + Playwright)
 .github/    workflows/tests.yml – automatische Tests bei GitHub in Chromium und WebKit
 docs/       CHANGELOG.md, TESTBERICHT.md
 ```
+
+## Datenbank ändern (für die Entwicklung)
+
+1. In `js/data/schema.js` die Tabellen anpassen und `SCHEMA_VERSION` um eins erhöhen.
+2. In `js/data/migrations.js` einen neuen Schritt anhängen. Veröffentlichte Schritte nie ändern, sonst haben Geräte mit derselben Versionsnummer
+   einen verschiedenen Aufbau.
+3. Die Tests vergleichen Beschreibung und tatsächlichen Aufbau. Für den neuen Schritt einen eigenen Test mit alten Datensätzen ergänzen.
+
+Regeln: Jede zusammengehörige Änderung steht in einer Transaktion (ganz oder gar nicht). Geschrieben wird streng (`durability: 'strict'`).
+Eine Datenbank aus einer neueren App-Version bleibt unverändert, die ältere App meldet den Fehler `newer`.
 
 ## Schnellstart (technisch vorhanden, zurzeit ohne Taste)
 

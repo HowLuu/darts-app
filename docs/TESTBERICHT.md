@@ -1,3 +1,32 @@
+# Testbericht Phase 4, Schritt 2 (Datenbank und Schema, Version weiterhin 0.5.1)
+
+Stand: 2026-12-28, Zweig `phase-4`, nicht committet. Getestet am Windows-PC. Die App benutzt die Datenbank noch nicht. Geändert ist an der App nur
+die Dateiliste in `service-worker.js`. Spiellogik, Spielzustand, Oberfläche und Texte sind unverändert.
+
+| Test | Umgebung | Ergebnis |
+|---|---|---|
+| Testseite (38 Prüfungen neu) | Google Chrome 159, Wegwerfkopie | 417 bestanden, 0 fehlgeschlagen |
+| Ganzer `run-browser.mjs`, enthält die Testseite | Google Chrome 159, nachgebildete Playwright-Bedienung | 601 bestanden, 0 fehlgeschlagen |
+| `run-core.mjs` (12 neu) / `run-logic.mjs` / `run-static.mjs` | Node | 190 / 37 / 180 bestanden, 0 fehlgeschlagen |
+
+**Noch offen:** WebKit. Es läuft nur bei GitHub, also erst nach einem freigegebenen Push. Auf iPhone und iPad ist dieser Schritt nicht geprüft.
+
+Neu geprüft
+- Mit echter Datenbank in Chrome: Aufbau gleich der Beschreibung, erneutes Öffnen, Suchindizes, strenges Schreiben, ganz oder gar nicht.
+- Umwandlung mit einem künstlichen Schema 2 und 3: alle Datensätze, richtige Reihenfolge, jeder Schritt nur einmal, 2.000 Darts.
+- Fünf Arten gescheiterter Umwandlung: Daten, Aufbau und Version bleiben jedes Mal auf dem alten Stand.
+- Zweites Fenster (als zweite Verbindung auf derselben Seite): macht Platz oder führt zur Meldung `blocked`. Datenbank einer neueren App: bleibt unverändert.
+- Nachgestellt, nicht mit echter Ursache: Verbindungsabbruch wie in WebKit, voller Speicher, gesperrter Speicher, keine Antwort beim Öffnen.
+- Kein Teil der App benutzt die Datenbank, und nach allen Oberflächentests gibt es keine Datenbank `darts-app`. Diese zwei Prüfungen entfallen mit Schritt 4.
+
+Bestehende Prüfungen sind weder geändert noch entfernt.
+
+Gegenproben: 22 absichtliche Fehler in einer Wegwerfkopie, alle werden erkannt. Zwei blieben im ersten Lauf unbemerkt. Für den einen ist der Test jetzt
+strenger. Der andere betraf eine doppelte Prüfung der Kennung, die der Browser selbst schon macht, sie ist entfernt.
+
+Bekannte Einschränkungen
+- Eine Transaktion hat keine eigene Zeitgrenze. Antwortet die Datenbank nach dem Öffnen nicht mehr, gehört das zur Warteschlange in Schritt 4.
+- Das Einspielen großer Datenmengen ist auf den Geräten nicht gemessen (Frage E19).
 # Testbericht Version 0.5.1 (Phase 3, Schritt 6: Abschluss)
 
 Stand: 2026-12-28, Commit `f4ccb37`. Automatisch getestet bei GitHub und am Windows-PC, von Hand auf iPhone, iPad und PC. Geändert sind die Update-Suche in den
