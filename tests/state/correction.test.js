@@ -57,8 +57,10 @@ function checkRecords(before, after, kind) {
   const now = new Map(after.darts.map((d) => [d.id, d]));
   eq(now.size, after.darts.length, 'IDs eindeutig');
   const news = after.revisions.slice(before.revisions.length);
-  eq(news.map((r) => [r.kind, r.reason]), [[{ insert: 'inserted', remove: 'removed', change: 'changed' }[kind], 'correction']], 'genau ein Protokolleintrag');
-  const { dartId } = news[0];
+  const fixes = news.filter((r) => r.kind !== 'moved');
+  eq(fixes.map((r) => [r.kind, r.reason]), [[{ insert: 'inserted', remove: 'removed', change: 'changed' }[kind], 'correction']], 'genau ein Eintrag für die Korrektur selbst');
+  checkMoves(before, after, news);
+  const { dartId } = fixes[0];
   for (const old of before.darts) {
     const d = now.get(old.id);
     ok(d, `Dart ${old.id} fehlt`);
@@ -76,7 +78,21 @@ function checkRecords(before, after, kind) {
   }
 }
 
-/** Die Vorschau nennt genau die Aufnahmen, die sich wirklich ändern, mit den Werten des Kerns. */
+const place = (d) => ({ playerId: d.playerId, turnId: d.turnId, indexInTurn: d.indexInTurn });
+
+/** E16: genau ein Eintrag je Dart mit anderem Spieler, anderer Aufnahme oder anderer Position, keiner für die übrigen. */
+function checkMoves(before, after, news) {
+  const old = new Map(before.darts.map((d) => [d.id, JSON.stringify(place(d))]));
+  const want = after.darts.filter((d) => !d.deletedAt && old.has(d.id) && old.get(d.id) !== JSON.stringify(place(d)));
+  const moves = news.filter((r) => r.kind === 'moved');
+  const line = (id, a, b) => [id, JSON.stringify(a), JSON.stringify(b)].join(' > ');
+  eq(moves.map((r) => line(r.dartId, r.before, r.after)).sort(), want.map((d) => line(d.id, JSON.parse(old.get(d.id)), place(d))).sort(), 'nachgerückte Darts im Protokoll');
+  const causes = news.filter((r) => r.kind !== 'moved');
+  for (const r of moves) eq([r.reason, r.changedAt, r.sessionId, r.causedBy], ['correction', causes[0].changedAt, after.session.id, causes.map((c) => c.id)], 'Grund, Zeitpunkt und Auslöser');
+  eq(new Set(after.revisions.map((r) => r.id)).size, after.revisions.length, 'IDs im Protokoll eindeutig');
+}
+
+/** Die Vorschau nennt genau die Aufnahmen,die sich wirklich ändern, mit den Werten des Kerns. */
 function checkPreview(before, after, preview) {
   const rows = (match) =>
     new Map(replay(match).legs.flatMap((l) => l.turns).map((t) => [`${t.legNumber}/${t.number}`, JSON.stringify([t.darts.map((d) => d.segmentKey), t.points, t.restAfter, t.status])]));
@@ -112,6 +128,20 @@ suite('Korrektur: Nachrücken', () => {
     const core = replay(store.getMatch());
     eq([core.rests['player-1'], core.rests['player-2'], core.activePlayerId], [376, 321, 'player-1'], 'Rest und am Zug');
     eq(p.rows.map((r) => [r.player, r.round, r.before.darts.join(' '), r.after.darts.join(' ')]), [[0, 1, 'T20 T20 T20', 'T20 T20 S5'], [1, 1, 'T20 T20', 'T20 T20 T20']], 'Vorschau');
+    const moves = store.getMatch().revisions.filter((r) => r.kind === 'moved');
+    eq(moves.map((r) => [r.before.playerId, r.before.indexInTurn, r.after.playerId, r.after.indexInTurn]), [['player-1', 3, 'player-2', 1], ['player-2', 1, 'player-2', 2], ['player-2', 2, 'player-2', 3]], 'Protokoll');
+  });
+
+  test('Protokoll (E16): kein Eintrag ohne neue Zuordnung, einer bei neuer Position in derselben Aufnahme, Auslöser nur aus der eigenen Korrektur', () => {
+    const store = game('T20 S5 S1 T19 S7');
+    correct(store, 'change', 0, 'S20'); // ändert nur den Rest
+    eq(store.getMatch().revisions.map((r) => r.kind), ['changed'], 'nur der Treffer');
+    correct(store, 'remove', 3); // der zweite Dart der offenen Aufnahme steht danach an Stelle 1
+    const [, removed, moved] = store.getMatch().revisions;
+    eq([removed.kind, moved.kind, moved.before.indexInTurn, moved.after.indexInTurn, moved.before.turnId === moved.after.turnId], ['removed', 'moved', 2, 1, true], 'neue Position');
+    eq(moved.causedBy, [removed.id], 'Auslöser');
+    store.undo();
+    eq(store.getMatch().revisions.slice(3).map((r) => [r.kind, r.reason]), [['removed', 'undo']], 'Rückgängig danach');
   });
 
   test('Zu viel erfassten Dart entfernen: Folgende Darts rücken vor, leere Aufnahme fällt weg', () => {
@@ -226,7 +256,7 @@ suite('Korrektur: Nachrücken', () => {
       const before = store.getMatch();
       correct(store, kind, n, segment); // prüft IDs, Zeiten, Reihenfolge und Protokoll
       const after = store.getMatch();
-      const revision = after.revisions.at(-1);
+      const revision = after.revisions.find((r) => r.kind !== 'moved');
       const dart = after.darts.find((d) => d.id === revision.dartId);
       if (kind === 'insert') eq([dart.createdAt, revision.before, revision.after.segmentKey, dart.corrected], [liveDarts(before)[0].createdAt, null, 'S7', true], 'ergänzt');
       if (kind === 'remove') eq([revision.before.segmentKey, revision.after, dart.deletedAt !== null], ['T20', null, true], 'entfernt');
@@ -309,7 +339,8 @@ suite('Korrektur: Entwurf und Widersprüche', () => {
     ok(store.getMatch() === base, 'Entwurf hat das Spiel geändert');
     eq(store.startCorrection().preview().changed, false, 'neuer Entwurf ist leer');
     eq(store.applyCorrection(draft).type, 'corrected', 'Übernahme');
-    eq([code(store), store.getMatch().revisions.map((r) => r.kind).sort()], ['T20 T20 T20 S3 MISS MISS T20 T7 D20 S20 T20 T20 S5 S1', ['changed', 'inserted', 'removed']], 'Wurffolge und Protokoll');
+    eq([code(store), store.getMatch().revisions.map((r) => r.kind).sort()], ['T20 T20 T20 S3 MISS MISS T20 T7 D20 S20 T20 T20 S5 S1', ['changed', 'inserted', 'moved', 'moved', 'moved', 'removed']], 'Wurffolge und Protokoll');
+    checkMoves(base, store.getMatch(), store.getMatch().revisions);
   });
 
   test('Ergänzen in einem früheren Leg und Nachrücken im letzten im selben Entwurf: Positionen stimmen', () => {

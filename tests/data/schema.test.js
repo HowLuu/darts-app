@@ -99,16 +99,17 @@ suite('Datenbank: Öffnen (nachgestellter Browser)', () => {
 });
 
 suite('Datenbank: Trennung', () => {
-  const FILES = ['db', 'migrations', 'schema'].map((n) => `js/data/${n}.js`);
+  const FILES = ['db', 'matches', 'migrations', 'schema', 'validate'].map((n) => `js/data/${n}.js`);
   const importsOf = (source) => [...source.matchAll(/(?:from\s+|import\s*\(?\s*)'([^']+)'/g)].map((m) => m[1]);
-  test('Die Datenschicht importiert nur Dateien aus js/data und kennt keine Oberfläche', async () => {
+  test('Die Datenschicht kennt nur sich selbst und den Kern (diesen nur matches.js und validate.js), keine Oberfläche', async () => {
     for (const file of FILES) {
       const source = await readText(file);
-      for (const spec of importsOf(source)) ok(/^\.\/[\w-]+\.js$/.test(spec), `${file}: ${spec}`);
+      const allowed = /matches|validate/.test(file) ? /^\.(\.\/core)?\/[\w-]+\.js$/ : /^\.\/[\w-]+\.js$/;
+      for (const spec of importsOf(source)) ok(allowed.test(spec), `${file}: ${spec}`);
       ok(!/\b(document|window|localStorage|sessionStorage)\b/.test(source.replace(/\/\*[\s\S]*?\*\/|\/\/.*$/gm, '')), file);
     }
   });
-  test('Schritt 2: Noch kein Teil der App benutzt die Datenbank (entfällt mit Schritt 4)', async () => {
+  test('Schritte 2 und 3: Noch kein Teil der App benutzt die Datenbank (entfällt mit Schritt 4)', async () => {
     const list = [...(await readText('service-worker.js')).matchAll(/'\.\/(js\/[^']+)'/g)].map((m) => m[1]);
     for (const file of FILES) ok(list.includes(file), `${file} fehlt in der Offline-Liste`);
     for (const file of list.filter((f) => !FILES.includes(f))) {

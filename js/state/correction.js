@@ -6,8 +6,11 @@
  *
  * Nachrücken: Geht eine Korrektur in ihrer Aufnahme allein nicht auf, wirft eine Arbeitskopie die Wurffolge des zuletzt
  * gespielten Legs mit throwDart neu durch. Bust, Checkout und Spielerwechsel bestimmt dabei allein der Kern. Danach werden
- * die vorhandenen Darts nur neu zugeordnet; ID, Treffer und ursprünglicher Zeitstempel bleiben. Protokolliert werden nur
- * die korrigierten Darts, nachgerückte nicht. Ist das nächste Leg schon gestartet, gibt es kein Nachrücken.
+ * die vorhandenen Darts nur neu zugeordnet; ID, Treffer und ursprünglicher Zeitstempel bleiben. Ist das nächste Leg schon
+ * gestartet, gibt es kein Nachrücken.
+ *
+ * Protokoll: je korrigiertem Dart ein Eintrag, dazu einer für jeden Dart, dessen Spieler, Aufnahme oder Position sich
+ * dadurch ändert (kind 'moved', E16). causedBy nennt die Einträge der Korrektur, die das ausgelöst haben.
  */
 
 import { addChange, applyDraft, createDraft, previewDraft } from '../core/correction.js';
@@ -107,14 +110,31 @@ function canShift(base, issues) {
   return issues.every((i) => i.type !== 'legAfterMatchEnd' && (i.legNumber === undefined || i.legNumber === number));
 }
 
+/** Zuordnung eines Darts. Sie steht im Protokoll, wenn ein Dart durch eine Korrektur an eine andere Stelle rückt. */
+const placeOf = (dart) => ({ playerId: dart.playerId, turnId: dart.turnId, indexInTurn: dart.indexInTurn });
+
+/** Ergänzt das Protokoll um die Darts, die vorher schon da waren und jetzt woanders stehen. */
+function logMoves(base, state, env) {
+  const before = new Map(base.darts.map((d) => [d.id, placeOf(d)]));
+  const causes = state.revisions.slice(base.revisions.length);
+  const causedBy = causes.map((r) => r.id);
+  const entries = state.darts
+    .filter((d) => alive(d) && before.has(d.id) && !same(before.get(d.id), placeOf(d)))
+    .map((dart) => ({
+      ...createRevision({ dart, kind: 'moved', reason: 'correction', before: before.get(dart.id), after: placeOf(dart) }, env, causes[0].changedAt),
+      causedBy,
+    }));
+  return entries.length ? { ...state, revisions: [...state.revisions, ...entries] } : state;
+}
+
 /** Rechnet den Entwurf durch: { changed, state, shifted, issues }. state ist nur ohne Widerspruch gesetzt. */
 function evaluate(draft, env) {
   const { changed, canApply, issues } = previewDraft(draft, env);
   if (!changed) return { changed, state: null, shifted: false, issues: [] };
-  if (canApply) return { changed, state: applyDraft(draft, env).state, shifted: false, issues: [] };
+  if (canApply) return { changed, state: logMoves(draft.base, applyDraft(draft, env).state, env), shifted: false, issues: [] };
   if (!canShift(draft.base, issues)) return { changed, state: null, shifted: false, issues };
   const moved = shiftDarts(draft, env);
-  return { changed, shifted: moved.state !== null, ...moved };
+  return { changed, shifted: moved.state !== null, issues: moved.issues, state: moved.state && logMoves(draft.base, moved.state, env) };
 }
 
 const codes = (darts) => darts.map((d) => d.segmentKey);

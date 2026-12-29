@@ -40,8 +40,13 @@ export function isValidFormat(format, playerCount) {
   return format.type === FORMAT.fixedLegs && format.legs >= 1 && format.legs <= MAX_FIXED_LEGS;
 }
 
-/** Neue X01-Session. Wirft einen Fehler bei Einstellungen, die das Konzept nicht vorsieht. */
-export function createSession({ playerIds, startScore = 501, format, firstPlayerId, inRule = 'straight', outRule = 'double' }, env, now) {
+export const isValidName = (name) => typeof name === 'string' && name.trim() !== '';
+
+/**
+ * Neue X01-Session. Wirft einen Fehler bei Einstellungen, die das Konzept nicht vorsieht.
+ * playerNames: { [playerId]: Name }, wie die Spieler zum Zeitpunkt des Spiels heißen. Ohne Angabe fehlt das Feld name.
+ */
+export function createSession({ playerIds, startScore = 501, format, firstPlayerId, playerNames = {}, inRule = 'straight', outRule = 'double' }, env, now) {
   if (!Array.isArray(playerIds) || playerIds.length < 1 || playerIds.length > 2) throw new Error('X01 braucht einen oder zwei Spieler.');
   if (playerIds.some((id) => !id) || new Set(playerIds).size !== playerIds.length) throw new Error('Spieler müssen eindeutig sein.');
   if (!START_SCORES.includes(startScore)) throw new Error(`Startwert nicht erlaubt: ${startScore}`);
@@ -49,12 +54,13 @@ export function createSession({ playerIds, startScore = 501, format, firstPlayer
   if (!isValidFormat(format, playerIds.length)) throw new Error('Spielformat oder Anzahl der Legs nicht erlaubt.');
   const first = firstPlayerId ?? playerIds[0];
   if (!playerIds.includes(first)) throw new Error('Der erste Anwurf muss einem Mitspieler gehören.');
+  if (Object.entries(playerNames).some(([id, name]) => !playerIds.includes(id) || !isValidName(name))) throw new Error('Namen müssen zu einem Mitspieler gehören und dürfen nicht leer sein.');
   return {
     id: env.id(),
     kind: 'match',
     modeKey: 'x01',
     settings: { startScore, inRule, outRule, format: { type: format.type, legs: format.legs }, firstPlayerId: first },
-    players: playerIds.map((playerId) => ({ playerId, startScore })),
+    players: playerIds.map((playerId) => (Object.hasOwn(playerNames, playerId) ? { playerId, startScore, name: playerNames[playerId] } : { playerId, startScore })),
     status: STATUS.running,
     startedAt: now,
     endedAt: null,
@@ -114,6 +120,7 @@ export function dartValue(dart) {
 
 /**
  * Eintrag im Korrekturprotokoll. kind: changed, removed oder inserted. reason: undo oder correction.
+ * Dazu kommt moved für nachgerückte Darts, before und after nennen dann die Zuordnung (js/state/correction.js).
  * changedAt ist der tatsächliche Zeitpunkt der Änderung.
  */
 export function createRevision({ dart, kind, reason, before, after }, env, now) {

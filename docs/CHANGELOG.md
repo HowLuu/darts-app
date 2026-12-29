@@ -8,7 +8,19 @@ Neu
 - Datenschicht in `js/data/` ohne zusätzliche Bibliothek: Datenbank `darts-app`, Schema 1 mit acht Tabellen (Profile, Spiele, Legs, Aufnahmen, Darts, Korrekturprotokoll, Einstellungen, Gerät).
 - Umwandlung von einer Schemaversion zur nächsten. Scheitert sie, bleibt der alte Stand vollständig.
 - Strenges Schreiben, neue Verbindung nach einem Abbruch, Zeitgrenze beim Öffnen und feste Fehlerarten.
-- Drei neue Dateien in der Offline-Liste des Service Workers (jetzt 59 Einträge). Die Cache-Strategie ist unverändert.
+- Drei neue Dateien in der Offline-Liste des Service Workers (damit 59 Einträge). Die Cache-Strategie ist unverändert.
+
+Schritt 3: Spiele schreiben, laden und prüfen (2026-12-29). Auch damit ist in der App nichts anders zu sehen, sie benutzt die neuen Funktionen noch nicht. Einzige Ausnahme im laufenden Spiel ist das Korrekturprotokoll im Arbeitsspeicher, das nirgends angezeigt wird.
+
+Neu
+- Ein Spiel lässt sich mit allen Darts, Aufnahmen, Legs und dem Korrekturprotokoll speichern und laden. Geschrieben wird nur, was sich geändert hat, und immer ganz oder gar nicht.
+- Beim Laden wird jedes Spiel geprüft und aus den Darts nachgerechnet. Beschädigte Spiele werden mit Grund gemeldet und bleiben unverändert gespeichert. Weichen nur berechnete Werte ab, gilt die Rechnung.
+- Gespeichert wird ein Spiel erst ab dem ersten Dart. Wird der einzige aktive Dart rückgängig gemacht, verschwindet das Spiel ganz aus der Datenbank. Der nächste Dart speichert es neu, ohne den zurückgenommenen Dart und ohne Protokolleintrag dazu.
+- Spiellogik: Pausieren, Fortsetzen und Abbrechen sowie ein Name je Spieler im Match. In der App noch nicht erreichbar.
+- Zwei weitere Dateien in der Offline-Liste (jetzt 61 Einträge).
+
+Geändert
+- Korrekturprotokoll: Rückt ein Dart durch eine Korrektur an eine andere Stelle, bekommt er einen eigenen Eintrag mit vorheriger und neuer Zuordnung, Zeitpunkt, Grund und Verweis auf die auslösende Korrektur. Unveränderte Darts bekommen keinen.
 
 ## 0.5.1 – Phase 3: Korrekturen nach dem Praxistest (2026-12-28)
 

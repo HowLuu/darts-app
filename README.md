@@ -25,7 +25,7 @@ veröffentlichten App auf GitHub Pages (https).
 
 ## Automatische Prüfung (ca. 1 Minute, am PC)
 
-**Doppelklick auf `start-tests.bat`.** Der Browser öffnet eine Testseite, oben steht nach ein bis zwei Minuten „417 bestanden, 0 fehlgeschlagen“.
+**Doppelklick auf `start-tests.bat`.** Der Browser öffnet eine Testseite, oben steht nach ein bis zwei Minuten „480 bestanden, 0 fehlgeschlagen“.
 Das schwarze Fenster danach schließen.
 
 ## So prüfst du die Oberfläche von Hand (ca. 10 Minuten, am besten auf dem iPhone)
@@ -109,8 +109,9 @@ js/state/   quickpicks.js – Schnellwahl-Einstellung (bis Phase 4 nur im Arbeit
 js/core/    Spiellogik ohne Oberfläche und Speicherung:
             segments (Treffer), model (Datensätze), x01 (Regeln, Ablauf, Rückgängig), correction (Korrektur),
             checkout-table und checkout (Checkout-Hilfe), stats (Statistik und Kontrollsummen)
-js/data/    lokale Datenbank (IndexedDB), seit Phase 4, Schritt 2 vorhanden, von der App noch nicht benutzt:
-            schema (Name, Version, Tabellen), migrations (Umwandlung von Version zu Version), db (Öffnen, Lesen, Schreiben, Fehler)
+js/data/    lokale Datenbank (IndexedDB), seit Phase 4 vorhanden, von der App noch nicht benutzt:
+            schema (Name, Version, Tabellen), migrations (Umwandlung von Version zu Version), db (Öffnen, Lesen, Schreiben, Fehler),
+            matches (Spiel speichern und laden), validate (geladene Spiele prüfen)
 js/pwa/     Service-Worker-Anbindung
 assets/icons/                    App-Icons
 tools/      serve.py (lokaler Server, --lan für iPhone), serve.ps1, make_icons.py

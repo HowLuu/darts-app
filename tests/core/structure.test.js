@@ -12,13 +12,17 @@ suite('Aufbau', () => {
   test('Der Kern benutzt weder Oberfläche noch Speicher', async () => {
     for (const file of CORE) ok(!/\b(document|window|localStorage|sessionStorage|indexedDB|fetch)\b/.test(code(await readText(file))), file);
   });
-  test('Nur der Spielzustand benutzt den Kern, die Oberfläche nur die Trefferfelder', async () => {
+  test('Nur Spielzustand und Datenschicht benutzen den Kern, die Oberfläche nur die Trefferfelder', async () => {
     const list = await readText('service-worker.js');
     const app = [...list.matchAll(/'\.\/(js\/[^']+)'/g)].map((m) => m[1]).filter((f) => !f.startsWith('js/core/'));
     ok(app.length > 15, 'Dateiliste nicht gefunden');
     const users = [];
     for (const file of app) for (const spec of importsOf(await readText(file))) if (spec.includes('/core/')) users.push(`${file} > ${spec}`);
     eq([...new Set(users)].sort(), [
+      'js/data/matches.js > ../core/x01.js',
+      'js/data/validate.js > ../core/model.js',
+      'js/data/validate.js > ../core/segments.js',
+      'js/data/validate.js > ../core/x01.js',
       'js/state/correction.js > ../core/correction.js',
       'js/state/correction.js > ../core/model.js',
       'js/state/correction.js > ../core/x01.js',

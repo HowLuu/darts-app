@@ -209,7 +209,7 @@ export function rebuild(input, now) {
 
 const rejected = (state, reason) => ({ state, event: { type: 'rejected', reason } });
 
-/** Neues Spiel. config: { playerIds, startScore, format: { type, legs }, firstPlayerId } */
+/** Neues Spiel. config: { playerIds, startScore, format: { type, legs }, firstPlayerId, playerNames } */
 export function createMatch(config, env = defaultEnv) {
   const now = env.now();
   const session = createSession(config, env, now);
@@ -286,4 +286,30 @@ export function closeMatch(state, env = defaultEnv) {
   if (state.session.closedAt) return rejected(state, 'closed');
   const now = env.now();
   return { state: { ...state, session: patch(state.session, { closedAt: now }, now) }, event: { type: 'closed' } };
+}
+
+// ---------- Pausieren, Fortsetzen, Abbrechen ----------
+// Diese Aktionen ändern nur die Session. Legs, Aufnahmen, Darts und Protokoll bleiben dieselben.
+
+const withSession = (state, changes, type, now) => ({ state: { ...state, session: patch(state.session, changes, now) }, event: { type } });
+
+/** Unterbricht ein laufendes Spiel. Bis zum Fortsetzen nimmt es weder Darts noch Rückgängig an. */
+export function pauseMatch(state, env = defaultEnv) {
+  const { status } = state.session;
+  if (status !== STATUS.running) return rejected(state, status === STATUS.finished ? 'matchFinished' : 'notRunning');
+  return withSession(state, { status: STATUS.paused }, 'paused', env.now());
+}
+
+/** Setzt ein pausiertes Spiel an derselben Stelle fort. */
+export function resumeMatch(state, env = defaultEnv) {
+  if (state.session.status !== STATUS.paused) return rejected(state, 'notPaused');
+  return withSession(state, { status: STATUS.running }, 'resumed', env.now());
+}
+
+/** Bricht ein laufendes oder pausiertes Spiel endgültig ab. Alle Darts bleiben erhalten, ein Ergebnis gibt es nicht. */
+export function abortMatch(state, env = defaultEnv) {
+  const { status } = state.session;
+  if (status !== STATUS.running && status !== STATUS.paused) return rejected(state, status === STATUS.finished ? 'matchFinished' : 'notRunning');
+  const now = env.now();
+  return withSession(state, { status: STATUS.aborted, endedAt: now }, 'aborted', now);
 }

@@ -1,6 +1,50 @@
+# Testbericht Phase 4, Schritt 3 (Spiele schreiben, laden und prüfen, Version weiterhin 0.5.1)
+
+Stand: 2026-12-29, Zweig `phase-4`. Getestet am Windows-PC. Die App benutzt das Speichern noch nicht, zu sehen ist keine Änderung. Neu im laufenden
+Spiel ist nur das Korrekturprotokoll im Arbeitsspeicher: Nachgerückte Darts bekommen einen Eintrag. Spielregeln, Oberfläche, Texte und Schema 1 sind unverändert.
+
+| Test | Umgebung | Ergebnis |
+|---|---|---|
+| Ganzer `run-browser.mjs` (63 Prüfungen neu), enthält die Testseite mit 480 Prüfungen | Google Chrome 159, Wegwerfkopie, nachgebildete Playwright-Bedienung | 664 bestanden, 0 fehlgeschlagen |
+| `run-core.mjs` (53 neu) / `run-logic.mjs` / `run-static.mjs` | Node | 243 / 37 / 180 bestanden, 0 fehlgeschlagen |
+| Testseite „Geräteprobe“, Prüfungen 16 und 17 (nicht Teil dieses Repositorys) | Google Chrome 159, Teilen-Menü nachgestellt | bestanden, siehe unten |
+
+**Noch offen:** WebKit, es läuft nur bei GitHub nach einem freigegebenen Push. Auf iPhone und iPad ist dieser Schritt nicht geprüft.
+
+Neu geprüft
+- Mit echter Datenbank in Chrome: 25 Zufallsspiele, nach jeder Aktion gespeichert, geladen und Feld für Feld verglichen. Dabei kommen Rückgängig,
+  Korrekturen mit Nachrücken, Pausen, Abbruch, Leg- und Matchende vor. Geladene Spiele laufen mit denselben Aktionen gleich weiter.
+- E11: Ohne aktiven Dart steht nichts von diesem Spiel in der Datenbank, andere Spiele bleiben. Mehrmals zurück und neu eingegeben, auch über mehrere
+  Darts und ein Leg-Ende hinweg: Gespeichert ist nur der neue Verlauf, ohne den zurückgenommenen Dart und ohne Protokolleintrag dazu.
+- Abgebrochene Transaktion: Der alte Stand bleibt vollständig, ein neuer Versuch gelingt.
+- 35 Arten beschädigter Daten werden mit Grund erkannt, dazu beliebiger Unsinn in jedem Feld ohne Absturz. 200 Zufallsspiele gelten durchgehend als gültig.
+- E16: Die Tests berechnen unabhängig, welche Darts ihre Stelle wechseln, und vergleichen Einträge, Zeitpunkt, Grund und Auslöser.
+- 100 Zufallsspiele mit Pausen verlaufen wie dieselben Darts ohne Pause.
+
+Geänderte bestehende Prüfungen
+- `tests/state/correction.test.js` und `tests/ui/correction.test.js`: Bisher war genau ein Protokolleintrag je Korrektur verlangt. Jetzt ist es genau einer
+  für die Korrektur und genau einer je nachgerücktem Dart (E16).
+- `tests/core/structure.test.js` und `tests/data/schema.test.js`: Zwei Dateien der Datenschicht dürfen den Kern benutzen. Dass die App die Datenbank noch
+  nicht benutzt, wird weiterhin geprüft.
+
+Gegenproben: 35 absichtliche Fehler in einer Wegwerfkopie, alle werden erkannt. Ein weiterer blieb unbemerkt, weil die betroffene Sonderbehandlung
+ergänzter Darts überflüssig war. Sie ist entfernt.
+
+Große Datenmengen am PC (erfundene Darts, eine Transaktion, sagt nichts über iPhone und iPad aus)
+
+| Menge | Schreiben | Alle lesen | Ein Spiel lesen | Datei |
+|---|---|---|---|---|
+| 30.000 Darts | 1,9 bis 2,8 s | 1,2 bis 2,2 s | unter 6 ms | 20,2 MB, Inhalt identisch |
+| 90.000 Darts | 4,6 bis 4,7 s | 2,9 bis 3,2 s | unter 5 ms | 60,6 MB, Inhalt identisch |
+
+Bekannte Einschränkungen
+- Fehlt in der Datenbank genau der letzte Dart eines Spiels samt allen Verweisen darauf, ist das gespeicherte Spiel in sich stimmig. Auffallen kann es nur an
+  abweichenden berechneten Werten.
+- Ein Spiel ohne aktiven Dart steht nur im Arbeitsspeicher. Wird die App dann geschlossen, ist es weg (so entschieden in E11).
+
 # Testbericht Phase 4, Schritt 2 (Datenbank und Schema, Version weiterhin 0.5.1)
 
-Stand: 2026-12-28, Zweig `phase-4`, nicht committet. Getestet am Windows-PC. Die App benutzt die Datenbank noch nicht. Geändert ist an der App nur
+Stand: 2026-12-28, Commit `38ccfd4` auf dem Zweig `phase-4`. Getestet am Windows-PC und bei GitHub. Die App benutzt die Datenbank noch nicht. Geändert ist an der App nur
 die Dateiliste in `service-worker.js`. Spiellogik, Spielzustand, Oberfläche und Texte sind unverändert.
 
 | Test | Umgebung | Ergebnis |
@@ -9,7 +53,8 @@ die Dateiliste in `service-worker.js`. Spiellogik, Spielzustand, Oberfläche und
 | Ganzer `run-browser.mjs`, enthält die Testseite | Google Chrome 159, nachgebildete Playwright-Bedienung | 601 bestanden, 0 fehlgeschlagen |
 | `run-core.mjs` (12 neu) / `run-logic.mjs` / `run-static.mjs` | Node | 190 / 37 / 180 bestanden, 0 fehlgeschlagen |
 
-**Noch offen:** WebKit. Es läuft nur bei GitHub, also erst nach einem freigegebenen Push. Auf iPhone und iPad ist dieser Schritt nicht geprüft.
+Bei GitHub mit echtem Playwright: [Lauf 25](https://github.com/HowLuu/darts-app/actions/runs/52515279734) zu `38ccfd4`, Chromium und WebKit bestanden (Nachtrag vom 2026-12-29).
+Auf iPhone und iPad ist dieser Schritt nicht geprüft.
 
 Neu geprüft
 - Mit echter Datenbank in Chrome: Aufbau gleich der Beschreibung, erneutes Öffnen, Suchindizes, strenges Schreiben, ganz oder gar nicht.
@@ -27,6 +72,7 @@ strenger. Der andere betraf eine doppelte Prüfung der Kennung, die der Browser 
 Bekannte Einschränkungen
 - Eine Transaktion hat keine eigene Zeitgrenze. Antwortet die Datenbank nach dem Öffnen nicht mehr, gehört das zur Warteschlange in Schritt 4.
 - Das Einspielen großer Datenmengen ist auf den Geräten nicht gemessen (Frage E19).
+
 # Testbericht Version 0.5.1 (Phase 3, Schritt 6: Abschluss)
 
 Stand: 2026-12-28, Commit `f4ccb37`. Automatisch getestet bei GitHub und am Windows-PC, von Hand auf iPhone, iPad und PC. Geändert sind die Update-Suche in den
