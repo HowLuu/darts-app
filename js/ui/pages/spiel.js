@@ -17,12 +17,14 @@
  * "Verlassen" ändert am Spiel nichts, auf "Neues Spiel" führt eine Karte zurück. Solange das Match läuft und diese Seite
  * offen ist, bleibt der Bildschirm wach (js/ui/wake-lock.js).
  *
- * Ohne Spiel (z. B. nach dem Neuladen) öffnet sich "Neues Spiel".
+ * Ein gespeichertes Spiel ist nach dem Neuladen wieder da. Ohne Spiel öffnet sich "Neues Spiel".
+ * Klappt das Speichern nicht, steht das unter dem Titel, solange es so ist (js/state/storage.js).
  */
 
 import { getCheckoutHelp, setCheckoutHelp, subscribeCheckoutHelp } from '../../state/checkout-help.js';
 import { isRunning, matchStore } from '../../state/match.js';
 import { subscribeQuickPicks } from '../../state/quickpicks.js';
+import { storage } from '../../state/storage.js';
 import { fill, T } from '../../texts/de.js';
 import { button } from '../components.js';
 import { h } from '../dom.js';
@@ -65,11 +67,15 @@ export function render(ctx) {
 
   // ---------- Kopfzeile ----------
   const menuBtn = h('button', { class: 'game__bar-btn', type: 'button', 'aria-expanded': 'false', onClick: () => toggleMenu() }, t.menu);
+  const warnEl = h('span', { class: 'game__warn', role: 'status' });
+  const showWarning = ({ warning }) => (warnEl.textContent = warning ? T.storage[`${warning}Short`] : '');
+  showWarning(storage.getState());
+  ctx.onCleanup(storage.subscribe(showWarning));
   const bar = h(
     'div',
     { class: 'game__bar' },
     h('a', { class: 'game__bar-btn', href: '#/spielen' }, icon('close', { size: 20 }), t.quit),
-    h('span', { class: 'game__title' }, `${view.startScore} · ${formatText(view.format)}`),
+    h('span', { class: 'game__title' }, `${view.startScore} · ${formatText(view.format)}`, warnEl),
     menuBtn,
   );
   // Seitentitel für Screenreader und Fokus beim Seitenwechsel (unsichtbar)

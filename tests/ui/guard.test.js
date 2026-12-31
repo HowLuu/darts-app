@@ -3,7 +3,7 @@
  * Service Worker und Wake Lock sind hier nachgebildet. Den echten Ablauf in Chromium prüft tests/run-browser.mjs.
  */
 import { eq, ok, suite, test } from '../core/harness.js';
-import { fakeUpdates, fixOf, gameOf, pressResult, startGame, storeOf, waitFor, winLeg, withApp } from './app.js';
+import { breakDatabase, fakeUpdates, fixOf, gameOf, pressResult, saved, startGame, storeOf, waitFor, winLeg, withApp } from './app.js';
 
 const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 const TWO_LEGS = { start: 301, format: { type: 'fixedLegs', legs: 2 } };
@@ -100,12 +100,17 @@ suite('Oberfläche: Verlassen und Zurückkehren', () => {
           const at = `${name}, über ${page}`;
           await leave(app);
           if (page !== 'spielen') {
+            const onStart = page === 'start' ? 1 : 0;
             await app.navigate(page, () => app.click(`.nav__link[data-route="${page}"]`));
-            eq(openCard(app), 0, `${at}: Karte auf einer anderen Seite`);
+            eq(openCard(app), onStart, `${at}: Karte nur auf „Start“ und „Neues Spiel“`);
+            if (onStart) {
+              const over = store.getView().phase === 'matchFinished';
+              eq([app.text('.card--open-game .card__text'), app.texts('.open-game__player'), app.text('.open-game__state'), app.text('.card--open-game .btn')], [info, rows, message, over ? 'Ergebnis ansehen' : 'Fortsetzen'], `${at}: Karte auf „Start“`);
+            }
             await app.navigate('spielen', () => app.click('.nav__link[data-route="spielen"]'));
           }
           eq([app.text('.card__title'), app.all('.card__text')[0].innerText, app.texts('.open-game__player'), app.texts('.open-game__player--active'), app.text('.open-game__state')], ['Offenes Spiel', info, rows, active, message], `${at}: Karte`);
-          ok(app.text('.card').includes('Beim Neuladen oder Schließen der App geht das Spiel verloren.'), `${at}: Hinweis`);
+          ok(!/verloren|gespeichert/.test(app.text('.card')), `${at}: kein Speicherhinweis ohne Grund`);
           await back(app);
           ok(store.getMatch() === match && JSON.stringify(match) === copy, `${at}: Spiel geändert`);
           eq(screenOf(app), screen, `${at}: Anzeige`);
@@ -207,58 +212,48 @@ suite('Oberfläche: Schutz vor dem Neuladen', () => {
   };
 
   test(
-    'Rückfrage des Browsers genau vom ersten Dart bis zum Matchende, auch auf anderen Seiten',
+    'Rückfrage des Browsers nur, solange etwas nicht gespeichert ist: im Normalfall gleich nach jeder Aktion nicht mehr',
     inApp(async (app) => {
       eq(asks(app), false, 'ohne Spiel');
       const store = await startGame(app, TWO_LEGS);
       const game = gameOf(app);
-      eq(asks(app), false, 'vor dem ersten Dart');
+      const calm = async (at) => {
+        await saved(app);
+        eq(asks(app), false, at);
+      };
+      await calm('vor dem ersten Dart');
       game.tap('T20');
-      eq(asks(app), true, 'nach dem ersten Dart');
+      eq(asks(app), true, 'sofort nach dem Dart');
+      await calm('gespeichert');
       game.undo();
-      eq(asks(app), false, 'einziger Dart zurückgenommen');
-      game.tap('T20 S5');
-      game.undo();
-      eq(asks(app), true, 'ein Dart übrig');
+      winLeg(app, store, 0);
+      await calm('Leg-Ende');
+      pressResult(app, 'Nächstes Leg');
+
+      const repair = breakDatabase(app);
+      game.tap('T20');
       for (const page of ['spielen', 'statistik', 'einstellungen']) {
         await app.go(`#/${page}`);
-        eq(asks(app), true, `Seite ${page}`);
+        await waitFor(() => app.visible('#notice'), 'Hinweis');
+        eq(asks(app), true, `Fehler, Seite ${page}`);
       }
+      repair();
       await app.go('#/spiel');
-      game.undo();
-      eq(asks(app), false, 'wieder ohne Dart');
-
-      winLeg(app, store, 0);
-      eq(asks(app), true, 'Leg-Ende');
-      pressResult(app, 'Nächstes Leg');
-      eq(asks(app), true, 'zweites Leg vor dem ersten Dart');
+      game.tap('S1');
+      await calm('Fehler behoben');
+      game.undo(2);
       winLeg(app, store, 1);
-      eq(asks(app), false, 'Matchende');
-      game.undo();
-      eq(asks(app), true, 'Rückgängig nach dem Matchende');
-      game.tap('D20');
-      app.pass();
-      eq(asks(app), false, 'wieder beendet');
-      pressResult(app, 'Nochmal');
-      eq(asks(app), false, 'Nochmal, vor dem ersten Dart');
-      game.tap('T20');
-      eq(asks(app), true, 'Nochmal, erster Dart');
-      app.press('Menü');
-      app.press('Neues Spiel starten');
-      app.pass();
-      app.press('Neu starten');
-      eq(asks(app), false, 'Neustart');
-      app.pass();
-      winMatch(app, store);
+      await calm('Matchende');
       await app.navigate('spielen', () => app.press('Fertig'));
-      eq(asks(app), false, 'nach Fertig');
+      await calm('nach Fertig');
     }),
   );
 
   test(
-    'Kann eine Seite nicht geladen werden, nennt die Fehlerseite das offene Spiel; die Rückkehr funktioniert',
+    'Kann eine Seite nicht geladen werden, nennt die Fehlerseite ein nicht gespeichertes Spiel; die Rückkehr funktioniert',
     inApp(async (app) => {
       const { createElement } = app.doc;
+      const lost = 'Dein Spiel ist gerade nicht richtig gespeichert. Beim Neuladen kann es verloren gehen.';
       const consoleError = app.win.console.error;
       app.win.console.error = () => {};
       const fail = (hash) =>
@@ -271,12 +266,20 @@ suite('Oberfläche: Schutz vor dem Neuladen', () => {
       const store = await startGame(app, TWO_LEGS);
       gameOf(app).tap('T20');
       const match = store.getMatch();
+      await saved(app);
+      await fail('#/einstellungen');
+      ok(app.text('.page').includes('nicht betroffen') && !app.text('.page').includes(lost), 'mit gespeichertem Spiel');
+      await app.go('#/spiel');
+      breakDatabase(app);
+      gameOf(app).tap('S5');
+      const now = store.getMatch();
+      await waitFor(() => app.text('.game__warn') === 'Nur Notfallkopie', 'Warnung');
       await fail('#/training');
-      ok(app.text('.page').includes('Dein Spiel ist noch offen. Beim Neuladen geht es verloren.') && !app.text('.page').includes('nicht betroffen'), app.text('.page'));
+      ok(app.text('.page').includes(lost) && !app.text('.page').includes('nicht betroffen'), app.text('.page'));
       app.win.console.error = consoleError;
       await app.go('#/spielen');
       await back(app);
-      ok(store.getMatch() === match, 'Spiel');
+      ok(store.getMatch() === now && now !== match, 'Spiel');
     }),
   );
 });
@@ -348,16 +351,32 @@ suite('Oberfläche: Aktualisierung während eines Spiels', () => {
   );
 
   test(
-    'Einstellungen: Mit offenem Spiel fragt „Jetzt aktualisieren“ nach. Abbrechen und Doppeltipp ändern nichts',
+    'Einstellungen: Mit offenem Spiel fragt „Jetzt aktualisieren“ nach und sagt, was mit ihm geschieht. Abbrechen und Doppeltipp ändern nichts',
     inApp(async (app) => {
       const updates = await fakeUpdates(app);
       const store = await startGame(app, TWO_LEGS);
+      const ask = async () => {
+        await app.go('#/einstellungen');
+        app.press('Jetzt aktualisieren');
+        const text = app.text('.start-ask p');
+        app.press('Abbrechen');
+        await app.go('#/spiel');
+        return text;
+      };
+      updates.offer();
+      eq(await ask(), 'Dein Spiel hat noch keinen Dart und ist deshalb nicht gespeichert.', 'ohne Dart');
+      const repair = breakDatabase(app);
       gameOf(app).tap('T20');
+      await waitFor(() => app.text('.game__warn'), 'Warnung');
+      eq(await ask(), 'Dein Spiel ist gerade nicht richtig gespeichert und kann verloren gehen.', 'nicht gespeichert');
+      repair();
+      gameOf(app).tap('T20');
+      await saved(app);
       const worker = updates.offer();
       const match = store.getMatch();
       await app.go('#/einstellungen');
       app.press('Jetzt aktualisieren');
-      eq([app.text('.start-ask__title'), app.text('.start-ask p'), app.texts('.start-ask .btn'), app.doc.activeElement.innerText], ['Aktualisieren?', 'Dein Spiel geht verloren.', ['Abbrechen', 'Aktualisieren'], 'Abbrechen'], 'Abfrage');
+      eq([app.text('.start-ask__title'), app.text('.start-ask p'), app.texts('.start-ask .btn'), app.doc.activeElement.innerText], ['Aktualisieren?', 'Dein Spiel ist gespeichert. Danach geht es auf „Start“ weiter.', ['Abbrechen', 'Aktualisieren'], 'Abbrechen'], 'Abfrage');
       app.press('Aktualisieren'); // Doppeltipp
       eq([worker.messages.length, app.all('.start-ask').length], [0, 1], 'Doppeltipp');
       app.press('Abbrechen');

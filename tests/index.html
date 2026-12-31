@@ -90,9 +90,10 @@
     await import('./state/all.js');
     await import('./data/all.js');
     await import('./ui/all.js');
-    // Brauchen eine echte Datenbank, deshalb nur hier und nicht in Node. db.test.js prüft am Schluss, dass die App keine angelegt hat
+    // Brauchen eine echte Datenbank, deshalb nur hier und nicht in Node
     await import('./data/matches.test.js');
     await import('./data/db.test.js');
+    await import('./state/storage.test.js');
     setReader(readText);
     await runAll(show);
     await runLogic();

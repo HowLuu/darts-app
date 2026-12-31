@@ -1,20 +1,20 @@
 /*
  * Auswahl für ein neues Spiel (Phase 3) und Übergabe an den Spielzustand (match.js).
  * Welche Startwerte und Formate erlaubt sind, bestimmt allein der Kern (js/core/model.js).
- * Die Auswahl gilt, solange die App geöffnet ist (dauerhaft ab Phase 4).
+ * Die Auswahl gilt, solange die App geöffnet ist (dauerhaft in einem späteren Schritt von Phase 4).
  *
  * Schnellstart: startQuick() startet QUICK_START ohne Auswahl. Zurzeit gibt es dafür keine Taste.
  * Wieder aktivieren: siehe README.md, Abschnitt „Schnellstart“.
  */
 
 import { BEST_OF_LEGS, FORMAT, isValidFormat, MAX_FIXED_LEGS, START_SCORES } from '../core/model.js';
-import { matchStore, PLAYER_IDS } from './match.js';
+import { matchStore, MAX_PLAYERS } from './match.js';
 
 export { FORMAT, START_SCORES };
 
 /** Auswahl beim ersten Anwurf: wird erst beim Start ausgelost. */
 export const RANDOM = 'random';
-export const PLAYER_COUNTS = Object.freeze(PLAYER_IDS.map((_, i) => i + 1));
+export const PLAYER_COUNTS = Object.freeze(Array.from({ length: MAX_PLAYERS }, (_, i) => i + 1));
 
 /** Einstellungen des Schnellstarts: 501, zwei Spieler, Best of 3, Spieler 1 beginnt. */
 export const QUICK_START = Object.freeze({ startScore: 501, players: 2, format: Object.freeze({ type: FORMAT.bestOf, legs: 3 }), first: 0 });
@@ -76,7 +76,7 @@ export function createMatchSetup({ store = matchStore, random = () => Math.rando
     },
     /** Index des Spielers mit dem ersten Anwurf oder RANDOM. Bei Solo ohne Wirkung. */
     setFirst(value) {
-      if (value !== RANDOM && !PLAYER_IDS.some((_, i) => i === value)) return false;
+      if (value !== RANDOM && !(Number.isInteger(value) && value >= 0 && value < MAX_PLAYERS)) return false;
       first = value;
       return true;
     },

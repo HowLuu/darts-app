@@ -6,7 +6,7 @@
  * Dateien immer von derselben Version, auch offline. Eine neue Version erscheint nur, wenn
  * version.js erhöht wurde. Die App bietet dann "Aktualisieren" an.
  *
- * Wichtig: Die Datenbank (IndexedDB, ab Phase 4) liegt NICHT in diesem Cache und bleibt bei
+ * Wichtig: Die Datenbank (IndexedDB) liegt NICHT in diesem Cache und bleibt bei
  * Updates unberührt.
  */
 importScripts('./version.js');
@@ -49,6 +49,7 @@ const PRECACHE = [
   './js/state/match-setup.js',
   './js/state/match-view.js',
   './js/state/quickpicks.js',
+  './js/state/storage.js',
   './js/state/theme.js',
   './js/ui/dom.js',
   './js/ui/segments.js',
@@ -57,6 +58,7 @@ const PRECACHE = [
   './js/ui/game/correction.js',
   './js/ui/game/keypad.js',
   './js/ui/game/menu.js',
+  './js/ui/game/open-game.js',
   './js/ui/game/result.js',
   './js/ui/components.js',
   './js/ui/nav.js',

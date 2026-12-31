@@ -5,7 +5,7 @@
 import { eq, ok, suite, test } from '../core/harness.js';
 import { createDatabase, StorageError } from '../../js/data/db.js';
 import { MIGRATIONS } from '../../js/data/migrations.js';
-import { DB_NAME, TABLES } from '../../js/data/schema.js';
+import { TABLES } from '../../js/data/schema.js';
 
 const codeOf = (promise) => promise.then(() => 'kein Fehler', (err) => (err instanceof StorageError ? err.code : `falscher Fehler: ${err}`));
 const done = (request) => new Promise((resolve, reject) => ((request.onsuccess = () => resolve(request.result)), (request.onerror = () => reject(request.error))));
@@ -242,12 +242,5 @@ suite('Datenbank: Umwandlung und Versionen', () => {
     await db.close();
     const list = await all(make({ migrations: two }));
     eq([list.length, list.filter((d) => d.extra === 3).length], [2000, 2000]);
-  });
-});
-
-suite('Datenbank: App unverändert', () => {
-  test('Schritt 2: Nach allen Oberflächentests gibt es keine Datenbank der App (entfällt mit Schritt 4)', async () => {
-    if (!indexedDB.databases) return;
-    ok(!(await indexedDB.databases()).some((d) => d.name === DB_NAME), `${DB_NAME} wurde angelegt`);
   });
 });

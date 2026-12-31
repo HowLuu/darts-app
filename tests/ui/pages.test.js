@@ -159,7 +159,7 @@ suite('Oberfläche: Seiten und Spiel einrichten', () => {
                 const name = `${startScore}, ${players}, ${type} ${legs}, Anwurf ${first + 1}`;
                 const view = store.getView();
                 const format = { type: type === 'Best of' ? 'bestOf' : 'fixedLegs', legs: Number(legs) };
-                eq([view.startScore, view.players.length, view.format, view.activePlayerId], [Number(startScore), solo ? 1 : 2, format, `player-${first + 1}`], name);
+                eq([view.startScore, view.players.length, view.format, view.players.findIndex((p) => p.id === view.activePlayerId)], [Number(startScore), solo ? 1 : 2, format, first], name);
                 const title = `${startScore} · ${type === 'Best of' ? `Best of ${legs}` : `${legs} ${legs === '1' ? 'Leg' : 'Legs'}`}`;
                 eq([app.text('.game__title'), gameOf(app).rests(), gameOf(app).active()], [title, Array(solo ? 1 : 2).fill(startScore), [first]], `${name}: Spielbildschirm`);
                 eq([app.win.location.hash, gameOf(app).status()], ['#/spiel', first ? 'Gast beginnt.' : 'Du beginnst.'], `${name}: Adresse und Meldung`);
@@ -186,7 +186,7 @@ suite('Oberfläche: Seiten und Spiel einrichten', () => {
         let draws = 0;
         app.win.Math.random = () => (draws++, number);
         await app.navigate('spiel', () => pressStart(app));
-        eq([draws, store.getView().activePlayerId, gameOf(app).active()], [1, `player-${first + 1}`, [first]], `Zahl ${number}`);
+        eq([draws, store.getMatch().session.settings.firstPlayerId === store.getView().players[first].id, gameOf(app).active()], [1, true, [first]], `Zahl ${number}`);
         await app.go('#/spielen');
         eq(controls(app)['Erster Anwurf'], ['Du', 'Gast', 'Zufall*'], 'Auswahl');
       }

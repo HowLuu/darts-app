@@ -3,6 +3,7 @@ import { applyUpdate, checkForUpdate, getPwaState, isStandalone, subscribePwa } 
 import { getCheckoutHelp, setCheckoutHelp, subscribeCheckoutHelp } from '../../state/checkout-help.js';
 import { matchStore } from '../../state/match.js';
 import { getQuickPicks, subscribeQuickPicks } from '../../state/quickpicks.js';
+import { storage } from '../../state/storage.js';
 import { getTheme } from '../../state/theme.js';
 import { T } from '../../texts/de.js';
 import { h } from '../dom.js';
@@ -69,6 +70,7 @@ export function render(ctx) {
     { key: 'online', label: t.online, value: '' },
     { key: 'installed', label: t.installed, value: isStandalone() ? t.installed_yes : t.installed_no },
     { key: 'offline', label: t.offline, value: '' },
+    { key: 'persisted', label: t.persisted, value: '' },
   ]);
   const valueEl = (key) => deviceList.querySelector(`[data-value="${key}"]`);
 
@@ -77,6 +79,11 @@ export function render(ctx) {
     valueEl('offline').textContent = offlineText(getPwaState().status);
     valueEl('offline').classList.toggle('list__value--ok', getPwaState().status === 'ready');
   }
+  // Zugesagt heißt: Der Browser löscht die Spiele nicht von selbst, wenn der Platz knapp wird
+  Promise.resolve(navigator.storage?.persisted?.()).then(
+    (on) => (valueEl('persisted').textContent = on ? t.persisted_yes : t.persisted_no),
+    () => (valueEl('persisted').textContent = t.persisted_no),
+  );
   refreshDevice();
   window.addEventListener('online', refreshDevice);
   window.addEventListener('offline', refreshDevice);
@@ -108,15 +115,18 @@ export function render(ctx) {
       applyUpdate();
     },
   });
+  const askText = h('p');
   const askEl = h(
     'div',
     { class: 'start-ask', role: 'group', 'aria-label': t.updateAsk },
     h('strong', { class: 'start-ask__title' }, t.updateAsk),
-    h('p', null, t.updateAskText),
+    askText,
     h('div', { class: 'start-ask__actions' }, cancelBtn, confirmBtn),
   );
   function startUpdate() {
-    if (matchStore.getView() === null) return applyUpdate();
+    const view = matchStore.getView();
+    if (view === null) return applyUpdate();
+    askText.textContent = !view.hasDarts ? t.updateAskEmpty : storage.getState().warning ? t.updateAskUnsaved : t.updateAskText;
     updateBtn.replaceWith(askEl);
     askedAt = performance.now();
     cancelBtn.focus({ preventScroll: true });

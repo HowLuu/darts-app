@@ -5,47 +5,16 @@
 
 import { FORMAT, matchSetup, PLAYER_COUNTS, RANDOM, START_SCORES } from '../../state/match-setup.js';
 import { matchStore } from '../../state/match.js';
-import { fill, T } from '../../texts/de.js';
+import { T } from '../../texts/de.js';
 import { h } from '../dom.js';
-import { button, card, pageHeader, section, sectionFoot, segmented } from '../components.js';
-import { resultPanel } from '../game/result.js';
-import { formatText, playerName, starterText, turnText } from '../match-text.js';
+import { button, pageHeader, section, sectionFoot, segmented } from '../components.js';
+import { openGameCard } from '../game/open-game.js';
+import { formatText, playerName } from '../match-text.js';
 
 export const title = T.spielen.navTitle;
 
 /** So lange (ms) nimmt "Ersetzen" nach dem Öffnen der Abfrage nichts an: Ein Doppeltipp auf "Spiel starten" verwirft kein Spiel. */
 const ASK_LOCK = 500;
-
-/** Karte zum offenen Spiel. Alle Werte kommen aus getView(), die Meldung am Leg- und Matchende ist die der Ergebnisanzeige. */
-function openGameCard(view) {
-  const t = T.spielen;
-  const active = view.players.findIndex((p) => p.id === view.activePlayerId);
-  const stateText = view.phase !== 'playing' ? resultPanel(view).getAttribute('aria-label') : view.hasDarts ? turnText(active) : starterText(active);
-  const el = card(
-    {
-      title: t.openTitle,
-      text: `${view.startScore} · ${formatText(view.format)} · ${fill(T.game.legName, { n: view.legNumber })}`,
-      actions: button({ label: t.openBack, variant: 'primary', block: true, href: '#/spiel' }),
-    },
-    h(
-      'ul',
-      { class: 'open-game' },
-      ...view.players.map((p, i) =>
-        h(
-          'li',
-          { class: `open-game__player${i === active ? ' open-game__player--active' : ''}` },
-          h('span', null, playerName(i)),
-          h('span', null, `${T.game.legsShort} ${p.legsWon}`),
-          h('span', null, `${t.openRest} `, h('strong', null, String(p.rest))),
-        ),
-      ),
-    ),
-    h('p', { class: 'open-game__state' }, stateText),
-    h('p', { class: 'card__text' }, t.openText),
-  );
-  el.classList.add('card--open-game');
-  return el;
-}
 
 export function render() {
   const t = T.spielen;
@@ -141,10 +110,9 @@ export function render() {
     h('div', { class: 'start-ask__actions' }, cancelBtn, replaceBtn),
   );
   const actionBar = h('div', { class: 'action-bar' });
-  const note = h('p', { class: 'section__foot' }, t.stageNote);
 
   function ask(open) {
-    actionBar.replaceChildren(...(open ? [askEl] : [startBtn, note]));
+    actionBar.replaceChildren(...(open ? [askEl] : [startBtn]));
   }
 
   const openView = matchStore.getView();
@@ -152,7 +120,7 @@ export function render() {
     'div',
     { class: 'page' },
     pageHeader(t.title),
-    openView ? openGameCard(openView) : null,
+    openView ? openGameCard(openView, { title: t.openTitle, actionLabel: t.openBack }) : null,
     section(t.startValue, control(t.startValue, START_SCORES.map((n) => [n, String(n)]), startScore, matchSetup.setStartScore), sectionFoot(t.rules)),
     section(t.players, control(t.players, PLAYER_COUNTS.map((n) => [n, playerNames[n]]), players, matchSetup.setPlayers)),
     formatSection,

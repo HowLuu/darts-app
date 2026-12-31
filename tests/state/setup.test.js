@@ -1,8 +1,9 @@
 /* Neues Spiel einrichten: Auswahl, erlaubte Kombinationen, Übergabe an den Spielzustand, technischer Schnellstart. */
-import { createMatchStore, matchStore, PLAYER_IDS } from '../../js/state/match.js';
+import { createMatchStore, matchStore } from '../../js/state/match.js';
 import { createMatchSetup, FORMAT, formatChoices, PLAYER_COUNTS, QUICK_START, RANDOM, START_SCORES } from '../../js/state/match-setup.js';
 import { bestOf, eq, fixed, makeEnv, ok, suite, test, throws } from '../core/harness.js';
 
+const idsOf = (store) => store.getMatch().session.players.map((p) => p.playerId);
 const never = () => {
   throw new Error('Es wurde ausgelost');
 };
@@ -76,9 +77,9 @@ suite('Neues Spiel: Übergabe an den Spielzustand', () => {
                 const options = setup.start();
                 eq(options, { startScore, players, format: { type, legs }, first }, name);
                 const { session } = store.getMatch();
-                eq([session.settings.startScore, session.settings.format, session.settings.firstPlayerId, session.players.length], [startScore, { type, legs }, PLAYER_IDS[first], players], name);
+                eq([session.settings.startScore, session.settings.format, session.settings.firstPlayerId, session.players.length], [startScore, { type, legs }, idsOf(store)[first], players], name);
                 const view = store.getView();
-                eq([view.phase, view.legNumber, view.activePlayerId, view.players.map((p) => p.rest), view.hasDarts], ['playing', 1, PLAYER_IDS[first], Array(players).fill(startScore), false], name);
+                eq([view.phase, view.legNumber, view.activePlayerId, view.players.map((p) => p.rest), view.hasDarts], ['playing', 1, idsOf(store)[first], Array(players).fill(startScore), false], name);
                 valid++;
               } else {
                 throws(() => store.start({ startScore, players, format: { type, legs }, first }), name);
@@ -100,7 +101,7 @@ suite('Neues Spiel: Übergabe an den Spielzustand', () => {
       setup.get();
       eq(draws, 0, 'vor dem Start');
       const options = setup.start();
-      eq([draws, options.first, store.getView().activePlayerId], [1, first, PLAYER_IDS[first]], `Zahl ${number}`);
+      eq([draws, options.first, store.getView().activePlayerId], [1, first, idsOf(store)[first]], `Zahl ${number}`);
       eq(setup.get().first, RANDOM, 'Zufall bleibt gewählt');
       setup.setPlayers(1);
       eq([setup.start().first, draws], [0, 1], 'Solo');
@@ -110,7 +111,7 @@ suite('Neues Spiel: Übergabe an den Spielzustand', () => {
     const { store, setup } = newSetup();
     setup.setFirst(1);
     setup.setPlayers(1);
-    eq([setup.start().first, store.getView().activePlayerId], [0, PLAYER_IDS[0]]);
+    eq([setup.start().first, store.getView().activePlayerId], [0, 'player-1']);
   });
   test('Ein zweiter Start ersetzt das Spiel, spätere Auswahl ändert ein gestartetes Spiel nicht', () => {
     const { store, setup } = newSetup();
@@ -135,7 +136,7 @@ suite('Technischer Schnellstart (ohne Taste)', () => {
     const chosen = JSON.stringify(setup.get());
     eq(setup.startQuick(), QUICK_START);
     const view = store.getView();
-    eq([view.startScore, view.players.length, view.format, view.activePlayerId], [501, 2, bestOf(3), PLAYER_IDS[0]]);
+    eq([view.startScore, view.players.length, view.format, view.activePlayerId], [501, 2, bestOf(3), 'player-1']);
     eq(JSON.stringify(setup.get()), chosen, 'Auswahl');
   });
   test('Auswahl der App startet nichts von selbst', () => eq(matchStore.getMatch(), null));

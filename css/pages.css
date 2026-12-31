@@ -105,6 +105,14 @@
   text-align: center;
 }
 
+/* Speicherwarnung unter dem Titel: passt in die Höhe der Kopfzeile, nichts verschiebt sich */
+.game__warn {
+  display: block;
+  color: var(--c-danger);
+  font-size: var(--fs-xs);
+  line-height: 1.2;
+}
+
 .game__players {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
@@ -476,11 +484,11 @@
 
 /* iPhone quer: Die Starttaste unten verdeckt sonst "Zurück zum Spiel", deshalb steht es oben rechts */
 @media (orientation: landscape) and (max-height: 500px) {
-  .card--open-game {
+  body[data-route="spielen"] .card--open-game {
     position: relative;
   }
 
-  .card--open-game .card__actions {
+  body[data-route="spielen"] .card--open-game .card__actions {
     position: absolute;
     top: 0;
     right: 18px;

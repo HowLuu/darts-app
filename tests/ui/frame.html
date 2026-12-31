@@ -8,6 +8,7 @@
   Sonst würden die Tests nach dem ersten Lauf die gespeicherte statt der aktuellen Fassung prüfen.
 -->
 <script>
+  parent.prepareFrame?.(window); // eigene Datenbank je Test, siehe app.js
   delete Navigator.prototype.serviceWorker;
   const request = new XMLHttpRequest();
   request.open('GET', '../../index.html', false);

@@ -12,7 +12,7 @@ const load = (p) => import(pathToFileURL(join(ROOT, p)));
 
 const S = await load('js/ui/segments.js');
 const Q = await load('js/state/quickpicks.js');
-const { createMatchStore, PLAYER_IDS } = await load('js/state/match.js');
+const { createMatchStore } = await load('js/state/match.js');
 const X = await load('js/core/x01.js');
 const C = await load('js/core/checkout.js');
 const H = await load('tests/core/harness.js');
@@ -58,7 +58,8 @@ function at(rest) {
 }
 const one = (store) => store.getView().players[0];
 const rests = (store) => store.getView().players.map((p) => p.rest);
-const active = (store) => PLAYER_IDS.indexOf(store.getView().activePlayerId);
+const playerId = (store, i) => store.getMatch().session.players[i].playerId;
+const active = (store) => store.getView().players.findIndex((p) => p.id === store.getView().activePlayerId);
 
 console.log('\nTreffer-Kürzel');
 check('Punkte: S20=20, D20=40, T20=60, T19=57, Bull=25, Bullseye=50, Miss=0', () => {
@@ -134,7 +135,7 @@ check('Laufende Aufnahme: Rest des aktiven Spielers zieht die bisherigen Darts a
 check('Checkout 13 → S1, D6: Leg gewonnen, Anzeige 0 (nicht −13)', () => {
   const store = at(13);
   eq(play(store, 'S1', 'D6').type, 'match');
-  eq(store.getView().legWinnerId, PLAYER_IDS[0]);
+  eq(store.getView().legWinnerId, playerId(store, 0));
   eq(rests(store)[0], 0);
   eq(one(store).lastTurn, { darts: ['S1', 'D6'], points: 13, bust: false, checkout: true }, 'nur geworfene Darts');
 });
@@ -216,7 +217,7 @@ check('Leere Aufnahme: öffnet die vorige Aufnahme des Gegners wieder (Spielerwe
   const store = game();
   play(store, 'T20', 'T20', 'T20'); // Du → 321, Gast dran
   const event = store.undo();
-  eq([event.type, event.reopened, event.playerId], ['undo', true, PLAYER_IDS[0]]);
+  eq([event.type, event.reopened, event.playerId], ['undo', true, playerId(store, 0)]);
   eq(active(store), 0);
   eq(store.getView().turn, { darts: ['T20', 'T20'], points: 120 });
   eq(rests(store), [381, 501]);

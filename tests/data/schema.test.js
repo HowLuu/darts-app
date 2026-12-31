@@ -109,12 +109,12 @@ suite('Datenbank: Trennung', () => {
       ok(!/\b(document|window|localStorage|sessionStorage)\b/.test(source.replace(/\/\*[\s\S]*?\*\/|\/\/.*$/gm, '')), file);
     }
   });
-  test('Schritte 2 und 3: Noch kein Teil der App benutzt die Datenbank (entfällt mit Schritt 4)', async () => {
+  test('Nur js/state/storage.js benutzt die Datenbank, sonst kein Teil der App', async () => {
     const list = [...(await readText('service-worker.js')).matchAll(/'\.\/(js\/[^']+)'/g)].map((m) => m[1]);
     for (const file of FILES) ok(list.includes(file), `${file} fehlt in der Offline-Liste`);
     for (const file of list.filter((f) => !FILES.includes(f))) {
       const source = await readText(file);
-      ok(!importsOf(source).some((spec) => /(^|\/)data\//.test(spec)) && !/indexedDB/.test(source), file);
+      eq([importsOf(source).some((spec) => /(^|\/)data\//.test(spec)), /indexedDB/.test(source)], [file === 'js/state/storage.js', false], file);
     }
   });
 });

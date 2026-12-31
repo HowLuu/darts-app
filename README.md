@@ -4,9 +4,9 @@ Persönliche Darts-App (Dartszähler, Training, Statistik). Läuft im Browser, o
 **Stand: Version 0.5.1 – Phase 3 (Spielbildschirm).** Die App ist auf das iPhone ausgerichtet und hat vier Erscheinungsbilder.
 Ganze Matches (301/501, Best of oder Leg-Anzahl, zu zweit oder solo) sind spielbar, mit Checkout-Hilfe, Rückgängig und Korrektur.
 Getestet ist die Version am Windows-PC sowie auf iPhone und iPad, dort auch das Update von 0.5.0 auf 0.5.1, Offline-Betrieb, App-Wechsel und
-wach bleibender Bildschirm; das Update von 0.4.0 auf 0.5.1 ist nur am PC simuliert (Einzelheiten in `docs/TESTBERICHT.md`). Es wird noch nichts gespeichert, das folgt in Phase 4:
-Beim Neuladen oder Schließen der App geht das Spiel verloren. Browser am PC fragen ab dem ersten Dart vorher nach, Safari auf iPhone und iPad
-kann das nicht. Konzept: Version 1.0 mit Ergänzung „Mobile First“.
+wach bleibender Bildschirm; das Update von 0.4.0 auf 0.5.1 ist nur am PC simuliert (Einzelheiten in `docs/TESTBERICHT.md`).
+**In Arbeit (Zweig `phase-4`, noch nicht veröffentlicht):** Das offene Spiel wird auf dem Gerät gespeichert und auf „Start“ mit „Fortsetzen“
+angeboten. Auf iPhone und iPad ist das noch nicht geprüft. Die veröffentlichte Version 0.5.1 speichert noch keine Spiele. Konzept: Version 1.0 mit Ergänzung „Mobile First“.
 
 ## App starten
 
@@ -25,7 +25,7 @@ veröffentlichten App auf GitHub Pages (https).
 
 ## Automatische Prüfung (ca. 1 Minute, am PC)
 
-**Doppelklick auf `start-tests.bat`.** Der Browser öffnet eine Testseite, oben steht nach ein bis zwei Minuten „480 bestanden, 0 fehlgeschlagen“.
+**Doppelklick auf `start-tests.bat`.** Der Browser öffnet eine Testseite, oben steht nach ein bis zwei Minuten „535 bestanden, 0 fehlgeschlagen“.
 Das schwarze Fenster danach schließen.
 
 ## So prüfst du die Oberfläche von Hand (ca. 10 Minuten, am besten auf dem iPhone)
@@ -78,10 +78,17 @@ Spielbildschirm (ohne Tab-Leiste, nichts scrollt)
 - [ ] iPhone quer: Anzeige links, Tasten rechts.
 - [ ] iPad quer und PC: links beide Spieler mit großem Rest, Leg-Ø, Darts und letzter Aufnahme, rechts die Eingabe über die ganze Höhe. Nichts scrollt, auch beim Ändern der Fenstergröße.
 
+Speichern und Fortsetzen
+- [ ] Ein paar Darts werfen, die App ganz schließen und neu öffnen: Auf „Start“ steht das Spiel mit „Fortsetzen“, jeder Dart ist da.
+- [ ] Dasselbe nach einem Bust, am Leg-Ende, nach einer Korrektur und am Matchende (dort „Ergebnis ansehen“). Rückgängig geht danach weiter.
+- [ ] Nach „Fertig“ wird das Match nicht mehr angeboten. Ein Spiel ohne Dart wird nicht gespeichert.
+- [ ] Am PC die App in einem zweiten Tab öffnen: Dort steht nur „Schon geöffnet“. Den ersten Tab schließen: Der zweite zeigt das Spiel.
+- [ ] Einstellungen: „Dauerhafter Speicher“ zeigt, ob der Browser die Daten auch bei wenig Platz behält.
+
 Schnellwahl
 - [ ] Einstellungen › Schnellwahl-Tasten: Taste antippen, Trefferart + Zahl (oder Bull/Bullseye) wählen. Miss ist fest.
 - [ ] Danach ein Spiel starten: Die neuen Tasten erscheinen oben im Tastenfeld.
-- [ ] Hinweis: Die Auswahl gilt, solange die App geöffnet ist. Dauerhaft gespeichert wird sie ab Phase 4.
+- [ ] Hinweis: Die Auswahl gilt, solange die App geöffnet ist. Dauerhaft gespeichert wird sie noch nicht.
 
 Aktualisierung (nur über https oder am PC über `start.bat`)
 - [ ] Einstellungen › Nach Update suchen: Mit Netz steht dort „Du hast die neueste Version.“ oder „Neue Version bereit.“
@@ -94,22 +101,23 @@ Bitte melde mir alles, was unpraktisch, zu klein, abgeschnitten oder falsch bere
 ```
 index.html, version.js, manifest.webmanifest, service-worker.js, start.bat, start-iphone.bat, start-tests.bat
 css/        Design-System (variables, base, layout, components, pages)
-js/app.js   Einstieg: Navigation, Seitenwechsel, Update-Hinweis (nie während eines Spiels), Schutz des offenen Spiels
+js/app.js   Einstieg: Navigation, Seitenwechsel, Update-Hinweis (nie während eines Spiels), Schutz des offenen Spiels, Hinweise zur Speicherung
 js/config.js, js/texts/de.js     Einstellungen und alle deutschen Texte
 js/ui/      Bausteine (dom, icons, components, nav, router, segments, match-text), pages/ (9 Seiten)
             und game/: result.js (Ergebnis am Leg- und Matchende), menu.js (Menü im Spiel),
-            keypad.js (Eingabetasten), correction.js (Korrekturansicht), alle reine Anzeige;
+            open-game.js (Karte zum offenen Spiel), keypad.js (Eingabetasten), correction.js (Korrekturansicht), alle reine Anzeige;
             reload-guard.js (Rückfrage des Browsers vor dem Neuladen), wake-lock.js (Bildschirm wach halten)
 js/theme-boot.js, js/state/theme.js   Erscheinungsbild (dauerhaft gespeichert)
-js/state/   quickpicks.js – Schnellwahl-Einstellung (bis Phase 4 nur im Arbeitsspeicher)
+js/state/   quickpicks.js – Schnellwahl-Einstellung (nur im Arbeitsspeicher)
             checkout-help.js – Schalter der Checkout-Hilfe (ebenso)
             match-setup.js – Auswahl für ein neues Spiel, startet match.js, enthält den Schnellstart (siehe unten)
             match.js – laufendes Spiel, ruft js/core/ auf; match-view.js – alle Anzeigewerte des Spielbildschirms
+            storage.js – speichert jeden neuen Stand aus match.js und lädt ihn beim Start (siehe „Speicherung“)
             correction.js – Entwurf, Vorschau und Nachrücken der Korrektur, übernommen wird in match.js
 js/core/    Spiellogik ohne Oberfläche und Speicherung:
             segments (Treffer), model (Datensätze), x01 (Regeln, Ablauf, Rückgängig), correction (Korrektur),
             checkout-table und checkout (Checkout-Hilfe), stats (Statistik und Kontrollsummen)
-js/data/    lokale Datenbank (IndexedDB), seit Phase 4 vorhanden, von der App noch nicht benutzt:
+js/data/    lokale Datenbank (IndexedDB), nur js/state/storage.js benutzt sie:
             schema (Name, Version, Tabellen), migrations (Umwandlung von Version zu Version), db (Öffnen, Lesen, Schreiben, Fehler),
             matches (Spiel speichern und laden), validate (geladene Spiele prüfen)
 js/pwa/     Service-Worker-Anbindung
@@ -121,6 +129,19 @@ tests/      index.html (Testseite im Browser), core/ (Spiellogik), state/ (Spiel
 .github/    workflows/tests.yml – automatische Tests bei GitHub in Chromium und WebKit
 docs/       CHANGELOG.md, TESTBERICHT.md
 ```
+
+## Speicherung
+
+- **Speichern:** Jeder Dart, jedes Rückgängig, jede Korrektur und jeder Wechsel geht sofort in die Datenbank `darts-app` auf dem Gerät. Eine
+  Transaktion enthält immer einen vollständigen Stand, ganz oder gar nicht. Es läuft nur ein Schreibvorgang, das Spiel wartet nie darauf.
+- **Laden:** Beim Start wird nur das zuletzt offene Spiel gelesen, geprüft und auf „Start“ angeboten. Laden schreibt nichts.
+- **Fehler:** Antwortet die Datenbank 5 Sekunden nicht oder meldet sie einen Fehler, läuft das Spiel weiter. Ein Hinweis bleibt stehen, alles noch
+  nicht Bestätigte liegt als Notfallkopie im `localStorage` (`darts.notfallkopie`), und die App versucht es weiter: nach jeder Aktion, bei der
+  Rückkehr in die App und nach 2, 5, 15, dann alle 60 Sekunden. Beim Start gilt der neuere Stand von Datenbank und Notfallkopie.
+- **Fenster:** Nur ein Fenster darf speichern (Web Locks). Ein zweites zeigt einen Hinweis und übernimmt, wenn das erste geschlossen ist. Über http
+  im WLAN gibt es diese Sperre nicht, dort bitte nur ein Fenster benutzen.
+- **Kennungen:** Der Hauptspieler ist auf allen seinen Geräten `player-1`. Das ist keine Kennung für alle Nutzer der App: Bestände zweier
+  Personen dürfen darüber nie zusammengeführt werden. Jeder Gast bekommt je Match eine neue Kennung.
 
 ## Datenbank ändern (für die Entwicklung)
 
@@ -147,7 +168,7 @@ und erstem Anwurf auf „Neues Spiel“.
 
 Die App legt sich im Browser-Zwischenspeicher ab und erkennt neue Versionen selbst („Aktualisieren“).
 Während eines Spiels erscheint kein Hinweis und die App lädt nicht neu, auch wenn ein zweiter Tab aktualisiert.
-Dafür lädt sie beim Spielstart alle Seiten vor. In den Einstellungen geht es trotzdem, dort fragt die App bei einem offenen Spiel vorher nach.
+Dafür lädt sie beim Spielstart alle Seiten vor. In den Einstellungen geht es trotzdem, dort fragt die App bei einem offenen Spiel vorher nach. Ein gespeichertes Spiel geht danach auf „Start“ weiter.
 „Nach Update suchen“ in den Einstellungen wartet, bis eine gefundene Version vollständig geladen ist, höchstens 20 Sekunden. Scheitert die Suche
 (kein Netz, Fehler auf dem Server, Datei fehlt), steht das dort. Eine schon bereitliegende Version bleibt trotzdem angeboten.
 Wer Dateien ändert, muss in `version.js` die Versionsnummer erhöhen.

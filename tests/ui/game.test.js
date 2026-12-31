@@ -896,7 +896,9 @@ suite('Oberfläche: Menü', () => {
           app.press('Neues Spiel starten');
           const now = store.getMatch();
           eq([app.all('.pad__ask, .pad__menu').length, now !== old, now.darts.length, draws], [0, true, 0, 0], `${codes}: neues Spiel ohne Abfrage`);
-          eq([now.session.settings, now.session.players], [settings, players], `${codes}: Einstellungen`);
+          // Der Gast hat danach eine neue Kennung, alles andere ist gleich
+          const plain = (s, list) => JSON.stringify([s, list]).replaceAll(list[1]?.playerId ?? 'kein Gast', 'gast');
+          eq(plain(now.session.settings, now.session.players), plain(settings, players), `${codes}: Einstellungen`);
           eq(fullSnapshot(app), screen, `${codes}: Anzeige`);
           app.pass();
         }
@@ -909,7 +911,8 @@ suite('Oberfläche: Menü', () => {
     'Neues Spiel ab dem ersten Dart: immer mit Abfrage, auch bei Miss, zu Beginn von Leg 2 und am Leg- und Matchende',
     inGame({ start: 301, first: 1, format: fixedLegs(2) }, (game, app, store) => {
       const fresh = fullSnapshot(app);
-      const settings = JSON.stringify(store.getMatch().session.settings);
+      const settingsOf = ({ session: { settings: s, players } }) => JSON.stringify({ ...s, firstPlayerId: players.findIndex((p) => p.playerId === s.firstPlayerId) });
+      const settings = settingsOf(store.getMatch());
       const asks = (at) => {
         const [match, screen, status] = [store.getMatch(), fullSnapshot(app), game.status()];
         for (const cancel of [() => app.press('Abbrechen'), () => app.press('Menü'), () => escape(app)]) {
@@ -918,7 +921,7 @@ suite('Oberfläche: Menü', () => {
           cancel();
           app.pass();
           eq([app.all('.pad__ask, .pad__menu').length, fullSnapshot(app), game.status()], [0, screen, status], `${at}: nach Abbrechen`);
-          ok(store.getMatch() === match && JSON.stringify(match.session.settings) === settings, `${at}: Spiel geändert`);
+          ok(store.getMatch() === match && settingsOf(match) === settings, `${at}: Spiel geändert`);
         }
       };
       game.tap('MISS');
@@ -935,7 +938,7 @@ suite('Oberfläche: Menü', () => {
       asks('Matchende');
       askRestart(app);
       app.press('Neu starten');
-      eq([fullSnapshot(app), game.status(), JSON.stringify(store.getMatch().session.settings)], [fresh, 'Gast beginnt.', settings], 'Neu starten');
+      eq([fullSnapshot(app), game.status(), settingsOf(store.getMatch())], [fresh, 'Gast beginnt.', settings], 'Neu starten');
     }),
   );
 

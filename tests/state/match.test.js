@@ -5,10 +5,15 @@ import { ALL_SEGMENTS, parseSegment } from '../../js/core/segments.js';
 import { liveAverage, liveTotals, matchStats } from '../../js/core/stats.js';
 import { replay } from '../../js/core/x01.js';
 import { buildMatchView } from '../../js/state/match-view.js';
-import { createMatchStore, isRunning, PLAYER_IDS } from '../../js/state/match.js';
+import { createMatchStore, isRunning, MAIN_PLAYER_ID } from '../../js/state/match.js';
 import { bestOf, dartsTo, deepFreeze, eq, fixed, makeEnv, near, ok, random, randomDart, suite, test, throws } from '../core/harness.js';
 
+// Der Gast bekommt je Match eine neue Kennung (E21). Im ersten Spiel jedes Tests ist es die erste der festen Umgebung.
+const PLAYER_IDS = [MAIN_PLAYER_ID, 'id-1'];
 const [P1, P2] = PLAYER_IDS;
+const idsOf = (store) => store.getMatch().session.players.map((p) => p.playerId);
+/** Anzeigewerte als Text, unabhängig von der Kennung des Gastes. */
+const viewText = (store) => JSON.stringify(store.getView()).replaceAll(idsOf(store)[1] ?? 'kein Gast', 'gast');
 const LEG_301 = 'T20 T20 T20 T20 T7 D20'.split(' '); // sechs Darts, danach Checkout
 
 /** Eigener Spielzustand mit fester Uhr. Der Spielstand wird nach jeder Aktion eingefroren. */
@@ -93,12 +98,13 @@ suite('Spielzustand: Spiel starten und verlassen', () => {
     refused(empty, empty.restart, 'noMatch');
     for (const options of [{ format: bestOf(5), first: 1 }, { format: fixed(4), startScore: 301 }, { players: 1, format: fixed(2), startScore: 301 }]) {
       const store = newStore(options);
-      const fresh = JSON.stringify(store.getView());
-      const id = store.getMatch().session.id;
+      const fresh = viewText(store);
+      const [id, guest] = [store.getMatch().session.id, idsOf(store)[1]];
       hit(store, 'T20 S5');
       eq(store.restart().type, 'started');
-      eq([JSON.stringify(store.getView()), store.getMatch().darts.length], [fresh, 0], JSON.stringify(options));
+      eq([viewText(store), store.getMatch().darts.length], [fresh, 0], JSON.stringify(options));
       ok(store.getMatch().session.id !== id, 'dieselbe Spiel-ID');
+      eq([idsOf(store)[0], guest === undefined || idsOf(store)[1] !== guest], [P1, true], 'Hauptspieler bleibt, Gast ist neu');
     }
     const done = newStore({ startScore: 301 });
     winLeg(done, P1);
@@ -139,6 +145,52 @@ suite('Spielzustand: Spiel starten und verlassen', () => {
     eq(isRunning(store.getView()), false, 'ohne Spiel läuft nichts');
     stop();
     eq(told(() => store.start(options)), [], 'nach der Abmeldung');
+  });
+  test('Übergabe an die Speicherung: jeder angenommene Stand genau einmal und vor der Anzeige; ein beendetes Match auch geschlossen', () => {
+    const store = createMatchStore(makeEnv());
+    const log = [];
+    store.connect((match, open) => log.push(['speichern', match.session.id, open, match.session.closedAt !== null, match.darts.length]));
+    store.subscribe((view) => log.push(['anzeigen', view === null]));
+    const told = (action) => {
+      log.length = 0;
+      action();
+      return [...log];
+    };
+    const options = { players: 2, startScore: 301, format: fixed(1) };
+    told(() => store.start(options));
+    const first = store.getMatch().session.id;
+    eq(log, [['speichern', first, true, false, 0], ['anzeigen', false]], 'Start');
+    eq(told(() => store.throwDart('T20')), [['speichern', first, true, false, 1], ['anzeigen', false]], 'Dart');
+    eq(told(() => store.throwDart('T21')), [], 'abgelehnter Dart');
+    eq(told(() => throws(() => store.start({ ...options, startScore: 302 }))), [], 'abgelehnter Start');
+    eq(told(() => store.undo()), [['speichern', first, true, false, 1], ['anzeigen', false]], 'Rückgängig');
+    eq(told(() => store.restart()).filter(([kind]) => kind === 'speichern').map(([, id, open, closed]) => [id === first, open, closed]), [[false, true, false]], 'Neustart mitten im Spiel schließt nichts');
+    const winner = (codes = [...LEG_301]) => {
+      while (codes.length) store.throwDart(store.getView().activePlayerId === P1 ? codes.shift() : 'MISS');
+      return store.getMatch().session.id;
+    };
+    const second = winner();
+    eq(told(() => store.restart()).map(([kind, id, open, closed]) => [kind, id === second, open, closed]), [['speichern', true, false, true], ['speichern', false, true, false], ['anzeigen', false, undefined, undefined]], 'Nochmal schließt das beendete Match');
+    const third = winner();
+    eq(told(() => store.leave()), [['speichern', third, false, true, store.getMatch() ? -1 : log[0][4]], ['anzeigen', true]], 'Fertig');
+    eq(told(() => store.restore(null)), [['anzeigen', true]], 'ein geladener Stand geht nicht zurück zur Speicherung');
+  });
+  test('Kennungen (E21): Der Hauptspieler ist immer player-1, jeder Gast bekommt je Match eine neue; das Gerät steht in jedem Datensatz', () => {
+    const store = createMatchStore(makeEnv());
+    store.setDeviceId('geraet-1');
+    const guests = new Set();
+    for (let i = 0; i < 5; i++) {
+      store.start({ players: 2, startScore: 301, format: fixed(1), first: i % 2 });
+      store.throwDart('T20');
+      const [main, guest] = idsOf(store);
+      eq(main, 'player-1');
+      ok(guest && guest !== 'player-1' && guest !== 'player-2', guest);
+      guests.add(guest);
+      eq(store.getMatch().darts.map((d) => [d.playerId, d.deviceId]), [[[main, guest][i % 2], 'geraet-1']], 'Dart');
+    }
+    eq(guests.size, 5, 'verschiedene Gäste');
+    store.start({ players: 1, startScore: 301, format: fixed(1) });
+    eq(idsOf(store), ['player-1'], 'Solo');
   });
   test('Zwei Spielzustände beeinflussen sich nicht', () => {
     const [one, two] = [newStore(), newStore()];
@@ -286,15 +338,16 @@ suite('Spielzustand: Legs, Anwurf und Ergebnis', () => {
     for (const options of setups) {
       const { players, startScore, format, first } = options;
       const store = newStore(options);
-      const fresh = JSON.stringify(store.getView());
+      const fresh = viewText(store);
       for (const pattern of players === 1 ? [() => 0] : [() => 0, () => 1, (leg) => leg % 2, (leg) => (leg + 1) % 2]) {
         const won = [0, 0];
         for (let leg = 0; ; leg++) {
           const at = `${JSON.stringify(options)}, Leg ${leg + 1}`;
-          eq(store.getView().activePlayerId, PLAYER_IDS[players === 1 ? 0 : (first + leg) % 2], `${at}: Anwurf`);
+          const ids = idsOf(store);
+          eq(store.getView().activePlayerId, ids[players === 1 ? 0 : (first + leg) % 2], `${at}: Anwurf`);
           const winner = pattern(leg);
           const codes = [...CODES[startScore]];
-          while (codes.length) store.throwDart(store.getView().activePlayerId === PLAYER_IDS[winner] ? codes.shift() : 'MISS');
+          while (codes.length) store.throwDart(store.getView().activePlayerId === ids[winner] ? codes.shift() : 'MISS');
           won[winner]++;
           const over = format.type === 'bestOf' ? won[winner] * 2 > format.legs : leg + 1 === format.legs;
           const view = store.getView();
@@ -304,11 +357,11 @@ suite('Spielzustand: Legs, Anwurf und Ergebnis', () => {
             continue;
           }
           const type = players === 1 ? 'solo' : won[0] === won[1] ? 'draw' : 'win';
-          eq([view.result.type, view.result.winnerId], [type, type === 'win' ? PLAYER_IDS[won[0] > won[1] ? 0 : 1] : null], `${at}: Ergebnis`);
+          eq([view.result.type, view.result.winnerId], [type, type === 'win' ? ids[won[0] > won[1] ? 0 : 1] : null], `${at}: Ergebnis`);
           break;
         }
         store.restart();
-        eq(JSON.stringify(store.getView()), fresh, `${JSON.stringify(options)}: Neustart`);
+        eq(viewText(store), fresh, `${JSON.stringify(options)}: Neustart`);
       }
     }
   });

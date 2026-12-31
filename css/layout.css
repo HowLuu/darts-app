@@ -9,9 +9,10 @@
 .app {
   display: grid;
   grid-template-columns: minmax(0, 1fr);
-  grid-template-rows: minmax(0, 1fr) auto;
+  grid-template-rows: minmax(0, 1fr) auto auto;
   grid-template-areas:
     "main"
+    "notice"
     "nav";
   height: 100vh;
   height: 100dvh;
@@ -109,6 +110,25 @@
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
+}
+
+/* ---------- Bleibender Hinweis bei Speicherfehlern: zwischen Inhalt und Navigation, verdeckt nichts ---------- */
+
+.notice {
+  grid-area: notice;
+  margin: 0;
+  padding: var(--s-2) calc(var(--s-4) + env(safe-area-inset-right)) var(--s-2) calc(var(--s-4) + env(safe-area-inset-left));
+  background: var(--c-warn-soft);
+  color: var(--c-warn);
+  font-size: var(--fs-xs);
+  font-weight: 600;
+  line-height: 1.35;
+  text-align: center;
+}
+
+.notice[hidden],
+.nav[hidden] {
+  display: none;
 }
 
 /* ---------- Navigation (Standard: Tab-Leiste unten) ---------- */
@@ -213,8 +233,10 @@
 @media (min-width: 1024px) and (orientation: landscape) and (min-height: 600px) {
   .app {
     grid-template-columns: var(--sidebar-w) minmax(0, 1fr);
-    grid-template-rows: minmax(0, 1fr);
-    grid-template-areas: "nav main";
+    grid-template-rows: minmax(0, 1fr) auto;
+    grid-template-areas:
+      "nav main"
+      "nav notice";
   }
 
   .nav {
@@ -306,7 +328,8 @@
 
 /* ---------- Spielbildschirm: Vollbild ohne Navigation ---------- */
 
-body[data-route="spiel"] .nav {
+body[data-route="spiel"] .nav,
+body[data-route="spiel"] .notice {
   display: none;
 }
 

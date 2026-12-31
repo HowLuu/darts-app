@@ -76,7 +76,7 @@ suite('Oberfläche: Korrektur', () => {
       fix.tap('T20');
       eq(fix.facts(), ['1 Aufnahme ändert sich.', 'Legs: 0 : 0', 'Danach: Gast ist dran.'], 'Folgen');
       eq(fix.rows(), ['Leg 1 · Gast · Aufnahme 1 vorher T19 S7 64 · Rest 437 nachher T19 T20 117 · Rest 384'], 'vorher und nachher');
-      eq(game.rests === undefined || replay(store.getMatch()).rests['player-2'], 437, 'noch nicht übernommen');
+      eq(game.rests === undefined || replay(store.getMatch()).rests[store.getView().players[1].id], 437, 'noch nicht übernommen');
       fix.apply();
       eq([game.rests(), game.slots(), game.status(), app.all('.fix').length], [['435', '384'], ['T19', 'T20', '–'], 'Korrektur übernommen. Gast ist dran.', 0], 'übernommen');
       game.tap('S1');
@@ -295,6 +295,8 @@ suite('Oberfläche: Korrektur', () => {
   test('40 Zufallsspiele über die Tasten, je Korrekturart: danach zeigt der Bildschirm das richtige Spiel', () =>
     withApp({ hash: '#/spielen' }, async (app) => {
       const seen = { insert: 0, remove: 0, change: 0 };
+      // Der Gast hat in jedem Match eine neue Kennung
+      const same = (match) => JSON.stringify(essence(match)).replaceAll(match.session.players[1]?.playerId ?? 'kein Gast', 'gast');
       for (let seed = 1; seed <= 40; seed++) {
         const rnd = random(31000 + seed);
         const kind = Object.keys(seen)[seed % 3];
@@ -306,7 +308,7 @@ suite('Oberfläche: Korrektur', () => {
           right.push(randomDart(replay(truth.getMatch()), rnd, ALL_SEGMENTS));
           truth.throwDart(right.at(-1));
         }
-        const want = essence(truth.getMatch());
+        const want = same(truth.getMatch());
         await app.go('#/spielen');
         const at = Math.floor(rnd() * (right.length - 1));
         const typed = right.flatMap((c, i) => (i !== at ? [c] : { insert: [], remove: [c, c], change: [c === 'S3' ? 'S4' : 'S3'] }[kind]));
@@ -330,7 +332,7 @@ suite('Oberfläche: Korrektur', () => {
           app.pass();
         } else fix.tap(right[at]);
         fix.apply();
-        eq(essence(store.getMatch()), want, `Spiel ${seed}, ${kind}`);
+        eq(same(store.getMatch()), want, `Spiel ${seed}, ${kind}`);
         const core = replay(store.getMatch());
         eq(game.rests(), store.getMatch().session.players.map((p) => String(core.rests[p.playerId])), `Spiel ${seed}: Anzeige`);
         seen[kind]++;

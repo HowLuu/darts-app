@@ -1,3 +1,51 @@
+# Testbericht Phase 4, Schritt 4, Teil A (Speichern und Wiederherstellen, Version weiterhin 0.5.1)
+
+Stand: 2026-12-31, Zweig `phase-4`, noch nicht committet. Getestet am Windows-PC. Ab hier speichert die App das offene Spiel. Spielregeln (`js/core/`) und
+Datenbankschema 1 sind unverändert.
+
+| Test | Umgebung | Ergebnis |
+|---|---|---|
+| Ganzer `run-browser.mjs`, enthält die Testseite mit 535 Prüfungen | Google Chrome 159, Wegwerfkopie, nachgebildete Playwright-Bedienung | 724 bestanden, 0 fehlgeschlagen |
+| `run-core.mjs` / `run-logic.mjs` / `run-static.mjs` | Node | 245 / 37 / 180 bestanden, 0 fehlgeschlagen |
+
+**Noch offen:** WebKit (läuft nur bei GitHub nach einem freigegebenen Push) sowie iPhone und iPad. Alles unten ist nur am PC nachgewiesen.
+
+Mit echter Datenbank, echtem Neuladen oder echtem Beenden geprüft (Chrome)
+- 12 Zufallsspiele, nach jeder Aktion hart beendet und neu geladen: Spielstand und Anzeige gleich, jede weitere Aktion verläuft wie ohne Neustart.
+- Neustart vor und nach Bust, Checkout, Leg-Ende, nächstem Leg, Korrektur mit Nachrücken, Matchende und „Fertig“, danach Rückgängig.
+- Zwölfmal direkt nach einem Dart neu geladen, ohne auf das Speichern zu warten: kein Dart fehlt, keiner ist doppelt.
+- Browser achtmal mitten in schnellen Eingaben ohne Vorwarnung beendet: Das Spiel ist jedes Mal gültig, kein bestätigter Dart fehlt.
+- Zwei Tabs, Betrieb ohne Netz, Update mitten im Spiel, eingefrorener Tab.
+- 30.000 Darts in 150 weiteren Spielen: Der Start liest nur den letzten Stand und das offene Spiel.
+
+Nachgestellte Störungen (die Transaktionen dahinter sind echt)
+- Verbindung weg, Speicher voll, anderer Fehler, keine Antwort, Abbruch mitten in der Transaktion: Spiel läuft weiter, Warnung und vollständige
+  Notfallkopie, danach von selbst gespeichert. Jeweils auch mit hartem Beenden während der Störung.
+- Verspätete Bestätigung, abgelöster Schreibvorgang, geschrieben aber als Fehler gemeldet, dauerhaft langsame Datenbank, voller `localStorage`.
+- Notfallkopie älter, gleich alt, neuer und in 16 Arten beschädigt oder fremd. Nur eine neuere, gültige Kopie wird übernommen.
+- Datenbank beim Start gesperrt, ohne Antwort oder aus einer neueren App. Beschädigtes Spiel neben gesunden.
+- Hinweise in acht Größen und vier Erscheinungsbildern: nichts läuft über, keine Taste wandert.
+
+Geänderte bestehende Prüfungen
+- Prüfungen mit der festen Kennung `player-2` vergleichen jetzt mit der Kennung des Gastes im Match (E21).
+- „Die App benutzt die Datenbank nicht“ ist ersetzt durch „nur `js/state/storage.js` benutzt sie“. „Nach allen Tests gibt es keine Datenbank“ ist entfallen.
+- Rückfrage des Browsers: Bisher vom ersten Dart bis zum Matchende verlangt, jetzt nur, solange etwas nicht gespeichert ist. Verlusttexte entsprechend angepasst.
+- Update: Ein bestätigtes Update beendete das Spiel, jetzt muss es danach weitergehen. Der zweite Tab zeigt nur noch den Hinweis.
+- Jeder Rahmen der Oberflächentests hat eine eigene Datenbank, Notfallkopie und Sperre. Deine benutzte App bleibt davon unberührt.
+- „Große Titel“ wartet auf das Ende des Einblendens statt fest 250 ms. Ohne Bildschirm zeichnete Chrome das erste Bild manchmal später, der Zustand der App
+  war dabei richtig.
+
+Gegenproben: 38 absichtliche Fehler in einer Wegwerfkopie. Vier blieben zuerst unbemerkt, dafür gibt es drei neue Prüfungen und eine strengere. Danach werden
+alle 38 erkannt, einer davon daran, dass die Tests nicht mehr enden (keine Zeitgrenze).
+
+Bekannte Einschränkungen
+- Wird die App in dem Augenblick beendet, in dem ein Dart erfasst ist, die Datenbank ihn aber noch nicht bestätigt hat und das System kein Zeichen gibt, kann
+  dieser letzte Dart fehlen. Das Spiel bleibt gültig. Im Normalfall sind das Millisekunden.
+- Notfallkopie und Datenbank liegen beide im Speicher des Browsers. Löscht iOS oder der Nutzer die Daten der Website, ist beides weg.
+- Lädt am PC das erste von zwei Fenstern neu, übernimmt das wartende zweite. Der Spielstand bleibt, das erste zeigt dann den Hinweis.
+- Über http im WLAN gibt es keine Fenstersperre.
+- Ersetzte oder neu gestartete Spiele bleiben in der Datenbank, lassen sich aber erst mit Teil B wieder öffnen.
+
 # Testbericht Phase 4, Schritt 3 (Spiele schreiben, laden und prüfen, Version weiterhin 0.5.1)
 
 Stand: 2026-12-29, Zweig `phase-4`. Getestet am Windows-PC. Die App benutzt das Speichern noch nicht, zu sehen ist keine Änderung. Neu im laufenden
@@ -9,7 +57,8 @@ Spiel ist nur das Korrekturprotokoll im Arbeitsspeicher: Nachgerückte Darts bek
 | `run-core.mjs` (53 neu) / `run-logic.mjs` / `run-static.mjs` | Node | 243 / 37 / 180 bestanden, 0 fehlgeschlagen |
 | Testseite „Geräteprobe“, Prüfungen 16 und 17 (nicht Teil dieses Repositorys) | Google Chrome 159, Teilen-Menü nachgestellt | bestanden, siehe unten |
 
-**Noch offen:** WebKit, es läuft nur bei GitHub nach einem freigegebenen Push. Auf iPhone und iPad ist dieser Schritt nicht geprüft.
+Bei GitHub mit echtem Playwright: [Lauf 26](https://github.com/HowLuu/darts-app/actions/runs/52534140467) zu `124a225`, Chromium und WebKit bestanden (Nachtrag vom 2026-12-31).
+Auf iPhone und iPad ist der Code dieses Schritts nicht geprüft, wohl aber das Schreiben großer Mengen mit der Testseite „Geräteprobe“ (E19, Nachtrag unten).
 
 Neu geprüft
 - Mit echter Datenbank in Chrome: 25 Zufallsspiele, nach jeder Aktion gespeichert, geladen und Feld für Feld verglichen. Dabei kommen Rückgängig,
@@ -36,6 +85,15 @@ Große Datenmengen am PC (erfundene Darts, eine Transaktion, sagt nichts über i
 |---|---|---|---|---|
 | 30.000 Darts | 1,9 bis 2,8 s | 1,2 bis 2,2 s | unter 6 ms | 20,2 MB, Inhalt identisch |
 | 90.000 Darts | 4,6 bis 4,7 s | 2,9 bis 3,2 s | unter 5 ms | 60,6 MB, Inhalt identisch |
+
+Dieselben Mengen auf den Geräten (Nachtrag vom 2026-12-31, von Hand auf den echten Geräten durchgeführt)
+
+| Menge | iPhone (iOS 27.2.1) | iPad (iPadOS 18.2.1) |
+|---|---|---|
+| 30.000 Darts | bestanden | bestanden |
+| 90.000 Darts | bestanden, Datei mit 60,6 MB geteilt | gescheitert: Die Seite wurde während des Schreibens beendet, in der App und in Safari |
+
+90.000 Darts in einer Transaktion sind auf dem iPad also zu viel. Die App schreibt im Spiel nur ein Match auf einmal. Für den Import (Schritt 9) bleibt das zu lösen.
 
 Bekannte Einschränkungen
 - Fehlt in der Datenbank genau der letzte Dart eines Spiels samt allen Verweisen darauf, ist das gespeicherte Spiel in sich stimmig. Auffallen kann es nur an

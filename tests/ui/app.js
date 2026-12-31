@@ -16,8 +16,50 @@ export async function waitFor(condition, what, timeout = 5000) {
   }
 }
 
-/** Öffnet die App, führt fn aus und räumt auf. Fehler in der App lassen den Test scheitern. */
-export async function withApp({ width = 390, height = 844, hash = '#/start' }, fn) {
+/**
+ * Eigener Speicher für die App im Rahmen: Datenbank, Notfallkopie und Fenstersperre bekommen einen eigenen Namen. So bleiben die
+ * Tests voneinander und von deiner wirklich benutzten App getrennt. Mit derselben Box findet ein zweiter Rahmen alles wieder vor.
+ */
+export function newBox() {
+  const prefix = `darts-test-${Date.now()}-${Math.random().toString(36).slice(2)}-`;
+  const copyKey = `${prefix}darts.notfallkopie`;
+  return {
+    dbName: `${prefix}darts-app`,
+    copy: () => localStorage.getItem(copyKey),
+    install(win) {
+      const { open } = win.IDBFactory.prototype;
+      win.IDBFactory.prototype.open = function (name, ...rest) {
+        return open.call(this, prefix + name, ...rest);
+      };
+      for (const method of ['getItem', 'setItem', 'removeItem']) {
+        const original = win.Storage.prototype[method];
+        win.Storage.prototype[method] = function (key, ...rest) {
+          return original.call(this, key === 'darts.notfallkopie' ? copyKey : key, ...rest);
+        };
+      }
+      const { request } = win.LockManager?.prototype ?? {};
+      if (request) win.LockManager.prototype.request = function (name, ...rest) {
+        return request.call(this, prefix + name, ...rest);
+      };
+    },
+    clear() {
+      localStorage.removeItem(copyKey);
+      return new Promise((resolve) => (indexedDB.deleteDatabase(`${prefix}darts-app`).onsuccess = resolve));
+    },
+  };
+}
+
+/**
+ * Öffnet die App, führt fn aus und räumt auf. Fehler in der App lassen den Test scheitern.
+ * box: Speicher aus newBox(), sonst ein eigener, leerer. before(win) läuft im Rahmen, bevor die App startet.
+ * ready: worauf gewartet wird, bevor fn beginnt.
+ */
+export async function withApp({ width = 390, height = 844, hash = '#/start', box = null, before = null, ready = null }, fn) {
+  const own = box ?? newBox();
+  globalThis.prepareFrame = (win) => {
+    own.install(win);
+    before?.(win);
+  };
   const frame = document.createElement('iframe');
   frame.title = 'App im Test';
   // Sichtbar für den Browser (sonst bremst er den Rahmen), aber nicht für dich
@@ -26,7 +68,7 @@ export async function withApp({ width = 390, height = 844, hash = '#/start' }, f
   document.body.append(frame);
   const errors = [];
   try {
-    await waitFor(() => frame.contentDocument?.querySelector('#main [data-page-title]'), 'App startet');
+    await waitFor(ready ? () => ready(frame.contentDocument) : () => frame.contentDocument?.querySelector('#main [data-page-title]') && frame.contentDocument.body.dataset.route !== undefined, 'App startet', 8000);
     const win = frame.contentWindow;
     win.addEventListener('error', (e) => errors.push(e.message));
     win.addEventListener('unhandledrejection', (e) => errors.push(String(e.reason)));
@@ -43,6 +85,7 @@ export async function withApp({ width = 390, height = 844, hash = '#/start' }, f
     if (errors.length) throw new Error(`Fehler in der App: ${errors.slice(0, 3).join(' | ')}`);
   } finally {
     frame.remove();
+    if (!box) await own.clear();
   }
 }
 
@@ -92,6 +135,28 @@ function createApp(win) {
 
 /** Spielzustand der App im Rahmen (eigene Fassung, unabhängig von der Testseite). */
 export const storeOf = async (app) => (await app.win.eval(`import('${new URL('../../js/state/match.js', import.meta.url).href}')`)).matchStore;
+
+/** Speicherung der App im Rahmen und Warten, bis alles gespeichert ist. */
+export const storageOf = async (app) => (await app.win.eval(`import('${new URL('../../js/state/storage.js', import.meta.url).href}')`)).storage;
+export const saved = async (app) => {
+  const storage = await storageOf(app);
+  await waitFor(() => !storage.getState().unsaved, 'gespeichert');
+};
+
+/** Lässt ab jetzt jeden Zugriff der App auf ihre Datenbank scheitern, wie nach einem Verbindungsverlust unter iOS. Liefert die Reparatur. */
+export function breakDatabase(app) {
+  const { prototype } = app.win.IDBDatabase;
+  const { transaction } = prototype;
+  prototype.transaction = () => {
+    throw new app.win.DOMException('Verbindung verloren (Test)', 'InvalidStateError');
+  };
+  const { warn } = app.win.console;
+  app.win.console.warn = () => {};
+  return () => {
+    prototype.transaction = transaction;
+    app.win.console.warn = warn;
+  };
+}
 
 /** Startet ein Spiel im Spielzustand und öffnet den Spielbildschirm. */
 export async function startGame(app, { start = 501, players = 2, first = 0, format = { type: 'fixedLegs', legs: 1 } } = {}) {

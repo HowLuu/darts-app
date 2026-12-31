@@ -126,10 +126,11 @@ suite('Korrektur: Nachrücken', () => {
     const store = game('T20 T20 T20 T20 T20', { startScore: 501 });
     const p = correct(store, 'insert', 2, 'S5');
     const core = replay(store.getMatch());
-    eq([core.rests['player-1'], core.rests['player-2'], core.activePlayerId], [376, 321, 'player-1'], 'Rest und am Zug');
+    const guest = store.getMatch().session.players[1].playerId;
+    eq([core.rests['player-1'], core.rests[guest], core.activePlayerId], [376, 321, 'player-1'], 'Rest und am Zug');
     eq(p.rows.map((r) => [r.player, r.round, r.before.darts.join(' '), r.after.darts.join(' ')]), [[0, 1, 'T20 T20 T20', 'T20 T20 S5'], [1, 1, 'T20 T20', 'T20 T20 T20']], 'Vorschau');
     const moves = store.getMatch().revisions.filter((r) => r.kind === 'moved');
-    eq(moves.map((r) => [r.before.playerId, r.before.indexInTurn, r.after.playerId, r.after.indexInTurn]), [['player-1', 3, 'player-2', 1], ['player-2', 1, 'player-2', 2], ['player-2', 2, 'player-2', 3]], 'Protokoll');
+    eq(moves.map((r) => [r.before.playerId, r.before.indexInTurn, r.after.playerId, r.after.indexInTurn]), [['player-1', 3, guest, 1], [guest, 1, guest, 2], [guest, 2, guest, 3]], 'Protokoll');
   });
 
   test('Protokoll (E16): kein Eintrag ohne neue Zuordnung, einer bei neuer Position in derselben Aufnahme, Auslöser nur aus der eigenen Korrektur', () => {

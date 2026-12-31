@@ -22,6 +22,24 @@ Neu
 Geändert
 - Korrekturprotokoll: Rückt ein Dart durch eine Korrektur an eine andere Stelle, bekommt er einen eigenen Eintrag mit vorheriger und neuer Zuordnung, Zeitpunkt, Grund und Verweis auf die auslösende Korrektur. Unveränderte Darts bekommen keinen.
 
+Schritt 4, Teil A: Speichern und Wiederherstellen (2026-12-31). Ab hier speichert die App. Auf iPhone und iPad noch nicht geprüft.
+
+Neu
+- Das offene Spiel wird ab dem ersten Dart nach jeder Aktion auf dem Gerät gespeichert. Nach einem Neustart steht es auf „Start“ mit „Fortsetzen“, ein beendetes Match mit „Ergebnis ansehen“. Es öffnet sich nie von selbst (E9).
+- Fällt der Speicher aus, läuft das Spiel weiter: bleibender Hinweis im Spiel und auf jeder Seite, neue Versuche und eine Notfallkopie des ganzen offenen Spiels (E8).
+- Ein zweites Fenster speichert nicht und zeigt „Schon geöffnet“. Wird das erste geschlossen, übernimmt es dessen Stand (E10).
+- Ein beschädigtes Spiel wird auf „Start“ gemeldet, bleibt gespeichert und hindert nicht am Weiterspielen.
+- Einstellungen: „Dauerhafter Speicher“ zeigt, ob der Browser die Daten auch bei wenig Platz behält. Die App bittet nach dem ersten Speichern einmal darum.
+- Zwei neue Dateien in der Offline-Liste (jetzt 63 Einträge).
+
+Geändert
+- Gäste bekommen je Match eine neue, eindeutige Kennung statt `player-2`. Der Hauptspieler behält `player-1` (E21).
+- Der Browser am PC fragt beim Neuladen nur noch nach, solange etwas nicht gespeichert ist.
+- Texte, die einen Verlust beim Neuladen ankündigten, sind weg oder angepasst: „Neues Spiel“, „Vorhandenes Spiel ersetzen?“, „Spiel neu starten?“, „Aktualisieren?“ und die Fehlerseite.
+- Lädt eine neue Version nach „Fertig“ die App neu, wartet sie, bis das Match gespeichert ist.
+
+Noch nicht enthalten: Pausieren und mehrere offene Spiele (Teil B), Schnellwahl und Checkout-Hilfe dauerhaft speichern sowie die Hinweise zu iPad-Sperre und Safari (Teil C). Ein ersetztes oder neu gestartetes Spiel bleibt in der Datenbank, lässt sich bis dahin aber nicht öffnen.
+
 ## 0.5.1 – Phase 3: Korrekturen nach dem Praxistest (2026-12-28)
 
 Korrekturen aus dem Praxistest von 0.5.0 auf iPhone und iPad. Spielregeln, Datenkern und Statistik sind unverändert.

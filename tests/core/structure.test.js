@@ -32,6 +32,7 @@ suite('Aufbau', () => {
       'js/state/match-view.js > ../core/x01.js',
       'js/state/match.js > ../core/model.js',
       'js/state/match.js > ../core/x01.js',
+      'js/state/storage.js > ../core/model.js',
       'js/ui/segments.js > ../core/segments.js',
     ]);
   });
@@ -46,7 +47,7 @@ suite('Aufbau', () => {
   test('Der Spielbildschirm enthält keine Spielregel und kennt nur den Spielzustand', async () => {
     const source = code(await readText('js/ui/pages/spiel.js'));
     const states = importsOf(source).filter((spec) => /state|core/.test(spec));
-    eq(states, ['../../state/checkout-help.js', '../../state/match.js', '../../state/quickpicks.js']);
+    eq(states, ['../../state/checkout-help.js', '../../state/match.js', '../../state/quickpicks.js', '../../state/storage.js']);
     for (const rule of [/\b(170|180|301|501)\b/, /isDouble|parseSegment|suggestRoute|suggestCheckout/, /\.rest\s*[-+<>=]/, /getMatch/]) ok(!rule.test(source), `Regel im Spielbildschirm: ${rule}`);
   });
   test('Die Ergebnisanzeige enthält keine Spielregel und benutzt nur die übergebenen Anzeigewerte', async () => {
@@ -66,7 +67,7 @@ suite('Aufbau', () => {
     eq(importsOf(keypad).filter((spec) => /state|core/.test(spec)), ['../../state/quickpicks.js'], 'Tastenfeld');
     for (const source of [correction, keypad]) for (const rule of [/\b(170|180|301|501)\b/, /isDouble|parseSegment|suggestRoute/, /\.rest\s*[-+<>]/, /matchStore|getMatch|getView/]) ok(!rule.test(source), `Regel in der Anzeige: ${rule}`);
   });
-  test('Spielschutz: Rückfrage, Wake Lock und Update-Anbindung wissen nichts vom Spiel; niemand speichert den Spielstand', async () => {
+  test('Spielschutz: Rückfrage, Wake Lock und Update-Anbindung wissen nichts vom Spiel; nur js/state/storage.js speichert den Spielstand', async () => {
     for (const file of ['js/ui/reload-guard.js', 'js/ui/wake-lock.js', 'js/pwa/register.js']) {
       const source = code(await readText(file));
       eq(importsOf(source), [], file);
@@ -75,8 +76,11 @@ suite('Aufbau', () => {
     const app = code(await readText('js/app.js'));
     for (const rule of [/getMatch|\.rest\b|legsWon|activePlayer|matchFinished/, /\b(301|501)\b/]) ok(!rule.test(app), `Regel in js/app.js: ${rule}`);
     const page = code(await readText('js/ui/pages/spielen.js'));
-    for (const rule of [/getMatch|matchFinished|legWinnerId|bestOf\b.*[<>]/, /\.rest\s*[-+<>=]/, /legsWon\s*[-+*/<>=]/]) ok(!rule.test(page), `Regel auf der Seite Spielen: ${rule}`);
-    for (const file of ['js/state/match.js', 'js/state/match-view.js', 'js/app.js', 'js/ui/pages/spiel.js', 'js/ui/pages/spielen.js']) ok(!/localStorage|sessionStorage|indexedDB/.test(code(await readText(file))), `${file} speichert dauerhaft`);
+    const pages = [page, code(await readText('js/ui/pages/start.js')), code(await readText('js/ui/game/open-game.js'))];
+    for (const source of pages) for (const rule of [/getMatch|matchFinished|legWinnerId|bestOf\b.*[<>]/, /\.rest\s*[-+<>=]/, /legsWon\s*[-+*/<>=]/]) ok(!rule.test(source), `Regel auf Start oder Spielen: ${rule}`);
+    const storage = code(await readText('js/state/storage.js'));
+    ok(!/\b(301|501)\b|\.rest\b|legsWon|getView|segmentKey|x01\.js/.test(storage), 'Regel in der Speicherung');
+    for (const file of ['js/state/match.js', 'js/state/match-view.js', 'js/app.js', 'js/ui/pages/spiel.js', 'js/ui/pages/spielen.js', 'js/ui/pages/start.js', 'js/ui/game/open-game.js']) ok(!/localStorage|sessionStorage|indexedDB/.test(code(await readText(file))), `${file} speichert dauerhaft`);
   });
   test('Der Spielzustand der Korrektur enthält keine eigene Wertung', async () => {
     const source = code(await readText('js/state/correction.js'));

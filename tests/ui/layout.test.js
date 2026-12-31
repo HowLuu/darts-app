@@ -203,15 +203,17 @@ const RESULTS = {
   'Matchende Solo': [{ result: { type: 'solo', winnerId: null }, solo: true }, END],
 };
 function finished(view, { solo, ...values }) {
+  if (!view) return null; // die Speicherung fragt auch nach, bevor das Spiel startet
   longest(view, { type: 'fixedLegs', legs: 10 });
   Object.assign(view, { phase: 'matchFinished', legNumber: 10, activePlayerId: null, legWinnerId: solo ? 'player-1' : 'player-2', nextStarterId: null, turn: { darts: [], points: 0 }, checkout: [], checkoutInRange: false }, values);
-  view.players.forEach((p) => (p.leg = { darts: 234, average: 150.5 }));
+  view.players.forEach((p, i) => Object.assign(p, { id: `player-${i + 1}`, leg: { darts: 234, average: 150.5 } }));
   if (solo) view.players.length = 1;
   return view;
 }
 
 /** Längste mögliche Anzeigen, unabhängig davon, wie man sie erspielt. */
 function longest(view, format) {
+  if (!view) return null;
   view.format = format;
   view.turn = { darts: ['BULLSEYE', 'BULLSEYE'], points: 100 };
   view.checkout = ['BULLSEYE'];
@@ -349,7 +351,10 @@ suite('Oberfläche: Layout', () => {
         const real = store.getView;
         const box = (s) => (typeof s === 'string' ? app.one(s) : s).getBoundingClientRect();
         for (const setup of [null, { route: ['T20', 'T18'], rest: 40, finish: 'D20' }]) {
-          store.getView = () => Object.assign(longest(real(), { type: 'bestOf', legs: 7 }), setup ? { checkout: [], setup } : {});
+          store.getView = () => {
+            const view = longest(real(), { type: 'bestOf', legs: 7 });
+            return view && Object.assign(view, setup ? { checkout: [], setup } : {});
+          };
           await startGame(app);
           for (const theme of ['green', 'dark', 'blue', 'red']) {
             app.doc.documentElement.dataset.theme = theme; // nur im Rahmen
@@ -689,7 +694,7 @@ suite('Oberfläche: Layout', () => {
           app.doc.documentElement.dataset.theme = theme; // nur im Rahmen
           const at = `${name}, ${theme}, Karte`;
           const items = app.all('.page .card > .card__title, .page .card > .card__text, .open-game__player, .open-game__state, .page .card .btn');
-          eq(items.length, 7, `${at}: Titel, Format, zwei Spieler, Meldung, Hinweis, Taste`);
+          eq(items.length, 6, `${at}: Titel, Format, zwei Spieler, Meldung, Taste`);
           check(app, width, height, items, at);
           for (const row of app.all('.open-game__player')) {
             const cells = [...row.children].map((c) => c.getBoundingClientRect());
@@ -699,6 +704,13 @@ suite('Oberfläche: Layout', () => {
           app.one('#main').scrollTop = 0;
           const [button, start] = ['.page .card .btn', '.action-bar .btn'].map((s) => app.one(s).getBoundingClientRect());
           ok(button.top >= 0 && button.bottom <= start.top, `${at}: Taste ohne Rollen verdeckt oder nicht ganz zu sehen`);
+        }
+        await app.go('#/start');
+        for (const theme of themes) {
+          app.doc.documentElement.dataset.theme = theme; // nur im Rahmen
+          const items = app.all('.card--open-game > .card__text, .open-game__player, .open-game__state, .card--open-game .btn');
+          eq(items.length, 5, `${name}, ${theme}, Start: Format, zwei Spieler, Meldung, Taste`);
+          check(app, width, height, items, `${name}, ${theme}, Start`);
         }
         await app.go('#/einstellungen');
         app.press('Jetzt aktualisieren');

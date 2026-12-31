@@ -150,8 +150,7 @@ function watch(page, label) {
  * Eigener Chromium ohne Playwright, direkt über das DevTools-Protokoll. Playwright hält seine Tabs dauerhaft als "sichtbar" fest
  * (Fokus-Nachbildung), und eine zweite Verbindung kann das nicht aufheben. Ein sichtbarer Tab lässt sich nicht einfrieren.
  */
-async function openOwnBrowser(label) {
-  const profile = mkdtempSync(join(tmpdir(), 'darts-chromium-'));
+async function openOwnBrowser(label, profile = mkdtempSync(join(tmpdir(), 'darts-chromium-'))) {
   const proc = spawn(CHROME ?? playwright.chromium.executablePath(), ['--headless=new', '--remote-debugging-port=0', `--user-data-dir=${profile}`, '--no-sandbox', '--no-first-run', 'about:blank'], { stdio: ['ignore', 'ignore', 'pipe'] });
   const ended = new Promise((r) => proc.on('close', r));
   const address = await new Promise((resolve, reject) => {
@@ -218,7 +217,14 @@ async function openOwnBrowser(label) {
     await ended;
     rmSync(profile, { recursive: true, force: true, maxRetries: 10, retryDelay: 200 });
   };
-  return { open, close, dialogs: () => dialogs };
+  /** Beendet den Browser ohne Vorwarnung, wie wenn das System die App beendet. Das Profil bleibt für den nächsten Start. */
+  const kill = async () => {
+    if (proc.exitCode !== null || proc.signalCode !== null) return;
+    const gone = new Promise((r) => proc.on('exit', r)); // nicht 'close': Unterprozesse halten die Ausgabe kurz länger offen
+    proc.kill('SIGKILL');
+    await gone;
+  };
+  return { open, close, kill, profile, dialogs: () => dialogs };
 }
 const watched = []; // je beobachteter Seite: { label, events }
 
@@ -776,8 +782,9 @@ try {
         watch(second, 'D, zweiter Tab');
         await second.goto(`${url}#/einstellungen`);
         await second.waitForSelector('.toast');
+        await second.waitForFunction(() => document.querySelector('h1')?.innerText === 'Schon geöffnet'); // nur ein Fenster darf speichern
         await second.locator('.toast').getByRole('button', { name: 'Aktualisieren' }).click();
-        await second.waitForFunction(() => document.querySelector('.page')?.innerText.includes('9.9.10'), null, { timeout: 8000 });
+        await second.waitForFunction(() => globalThis.DARTS_APP?.version === '9.9.10', null, { timeout: 8000 });
         await second.waitForFunction(async () => (await caches.keys()).join() === 'darts-shell-9.9.10');
         await page.waitForTimeout(500);
         eq([await page.evaluate(() => window.sameDocument === true), await page.locator('.pcard__rest').allInnerTexts()], [true, ['481', '501']], 'erster Tab');
@@ -791,6 +798,7 @@ try {
         await finishMatch();
         await go('spiel', '.result');
         eq([await page.locator('.result__title').innerText(), await page.locator('.toast').count(), await page.evaluate(() => window.sameDocument === true)], ['Du gewinnst das Match', 1, true], 'Matchende: Ergebnis bleibt stehen, Hinweis erscheint');
+        await second.close(); // sonst übernimmt es beim Neuladen des ersten
         await page.getByRole('button', { name: 'Fertig' }).click();
         await page.waitForFunction(() => window.sameDocument === undefined && document.querySelector('h1')?.innerText === 'Neues Spiel', null, { timeout: 8000 });
         await go('start');
@@ -798,7 +806,7 @@ try {
         eq([await page.locator('.toast').count(), dialogs], [0, 0], 'Hinweise und Rückfragen');
       });
 
-      await check('Bestätigtes Update in den Einstellungen beendet das laufende Spiel ohne zweite Rückfrage des Browsers', async () => {
+      await check('Bestätigtes Update in den Einstellungen: keine zweite Rückfrage des Browsers, das Spiel geht in der neuen Version weiter', async () => {
         await startWithDart();
         await deliver('9.9.11', 'DRITTE VERSION');
         await findUpdate();
@@ -806,8 +814,11 @@ try {
         await page.waitForTimeout(600); // Sperre gegen Doppeltipp
         await page.locator('.start-ask').getByRole('button', { name: 'Aktualisieren' }).click();
         await page.waitForFunction(() => document.querySelector('.page')?.innerText.includes('9.9.11'), null, { timeout: 8000 });
-        await go('spielen', '.action-bar');
-        eq([await page.locator('.open-game').count(), dialogs], [0, 0], 'offenes Spiel und Rückfragen');
+        await go('start');
+        eq([await page.locator('.open-game__player').allInnerTexts().then((all) => all.map((x) => x.replace(/\s+/g, ' '))), dialogs], [['Du Legs 0 Rest 481', 'Gast Legs 0 Rest 501'], 0], 'offenes Spiel und Rückfragen');
+        await page.getByRole('link', { name: 'Fortsetzen' }).click();
+        await page.waitForSelector('.game .key--num');
+        eq([await page.locator('.pcard__rest').allInnerTexts(), await page.locator('.turn__slot strong').allInnerTexts()], [['481', '501'], ['S20', '–', '–']], 'Spiel');
       });
 
       await check('Eingefrorener Tab mit Spiel, zweiter Tab aktualisiert: danach keine Seite aus der neuen Version, nach "Fertig" kommt sie', async () => {
@@ -826,8 +837,8 @@ try {
             await tab.until(() => navigator.serviceWorker.controller);
             return tab;
           };
+          const game = await openTab('start'); // zuerst: Nur das erste Fenster darf spielen
           const other = await openTab('einstellungen');
-          const game = await openTab('start');
           const versions = [];
           for (const tab of [game, other]) versions.push(await tab.run(async () => [globalThis.DARTS_APP.version, (await caches.keys()).join()]));
           eq(versions, Array(2).fill([APP_VERSION, `darts-shell-${APP_VERSION}`]), 'Version beider Tabs vor dem Update');
@@ -868,10 +879,10 @@ try {
           const marked = pageFiles.map((name) => `js/ui/pages/${name}`).map((file) => [file, `${readFileSync(join(tmp, file), 'utf8')}\n(globalThis.newPages ??= []).push('${file.split('/').at(-1)}');\n`]);
           await other.send('Page.bringToFront');
           await deliver('9.9.12', 'VIERTE VERSION', (fn) => other.run(fn), Object.fromEntries(marked));
-          await other.run(() => [...document.querySelectorAll('button')].find((el) => el.innerText.trim() === 'Nach Update suchen')?.click());
+          await other.run(() => navigator.serviceWorker.getRegistration().then((r) => void r.update())); // die Einstellungen zeigt das zweite Fenster nicht
           await other.until(() => document.querySelector('.toast button'));
           await other.run(() => document.querySelector('.toast button').click());
-          await other.until(() => document.querySelector('.page')?.innerText.includes('9.9.12'));
+          await other.until(() => globalThis.DARTS_APP?.version === '9.9.12');
           await other.until(() => caches.keys().then((names) => names.join() === 'darts-shell-9.9.12'));
           eq(await probe(), frozen, 'Tab blieb bis nach dem Update eingefroren');
 
@@ -893,6 +904,7 @@ try {
           await show('start'); // der Spielbildschirm zeigt nur eigene Eingaben, daher erst verlassen
           await game.run(playToEnd);
           await show('spiel', '.result');
+          await other.send('Page.close').catch(() => {}); // sonst übernimmt es beim Neuladen des ersten
           await game.run(() => [...document.querySelectorAll('button, a')].find((el) => el.innerText.trim() === 'Fertig').click());
           await game.until(() => window.sameDocument === undefined && document.querySelector('h1')?.innerText === 'Neues Spiel');
           await show('start');
@@ -1558,8 +1570,8 @@ try {
         m.scrollTop = 200;
         m.dispatchEvent(new Event('scroll'));
       });
-      await page.waitForTimeout(250);
-      eq(await page.locator('.topbar').evaluate((e) => getComputedStyle(e).opacity), '1', 'nach dem Scrollen');
+      // Auf das Ende des Einblendens warten: Ohne Bildschirm zeichnet Chrome das erste Bild manchmal erst nach mehr als 250 ms
+      await page.waitForFunction(() => getComputedStyle(document.querySelector('.topbar')).opacity === '1', null, { timeout: 5000 });
     });
     await ctx.close();
   }
@@ -1620,7 +1632,7 @@ try {
   }
 
   // ============================================================ J. Rückfrage beim Neuladen
-  console.log(`\nJ. Rückfrage des Browsers beim Neuladen (iPhone 390x844)${isChromium ? '' : ' – nur in Chromium, übersprungen'}`);
+  console.log(`\nJ. Rückfrage des Browsers beim Neuladen und Speicherfehler (iPhone 390x844)${isChromium ? '' : ' – nur in Chromium, übersprungen'}`);
   if (isChromium) {
     const ctx = await browser.newContext({ viewport: { width: 390, height: 844 }, deviceScaleFactor: 2, isMobile: true, hasTouch: true });
     const page = await ctx.newPage();
@@ -1642,17 +1654,35 @@ try {
       return (await page.evaluate(() => window.sameDocument === true)) ? 'geblieben' : 'neu geladen';
     };
     const rests = () => page.locator('.pcard__rest').allInnerTexts();
-    await check('Vor dem ersten Dart und nach Rückgängig des einzigen Darts lädt die Seite ohne Rückfrage neu', async () => {
+    const saved = () => page.waitForFunction(async () => !(await import('./js/state/storage.js')).storage.getState().unsaved);
+    await check('Vor dem ersten Dart und nach Rückgängig des einzigen Darts lädt die Seite ohne Rückfrage neu, danach gibt es kein Spiel', async () => {
       await openGame(page);
+      await saved();
       eq([await reload(), dialogs], ['neu geladen', []], 'ohne Dart');
       await openGame(page);
       await page.locator('.key--num').nth(19).click();
       await page.locator('.key--undo').click();
+      await saved();
       eq([await reload(), dialogs], ['neu geladen', []], 'nach Rückgängig');
+      eq([await page.locator('h1').innerText(), await page.locator('.open-game').count()], ['Darts', 0], 'danach');
     });
-    await check('Ab dem ersten Dart fragt der Browser: Bleiben behält das Spiel, Neuladen führt zu einem leeren "Neues Spiel"', async () => {
+    await check('Ist alles gespeichert, lädt die Seite auch mitten im Spiel ohne Rückfrage neu, das Spiel ist auf "Start"', async () => {
       await openGame(page);
       await page.locator('.key--num').nth(19).click();
+      await saved();
+      eq([await reload(), dialogs], ['neu geladen', []], 'gespeichert');
+      eq([await page.locator('h1').innerText(), await page.locator('.open-game').count()], ['Darts', 1], 'danach');
+    });
+    await check('Scheitert das Speichern, fragt der Browser: Bleiben behält das Spiel, nach dem Neuladen ist es aus der Notfallkopie wieder da', async () => {
+      await openGame(page);
+      await page.evaluate(() => {
+        console.warn = () => {}; // die App meldet den Fehler dort
+        IDBDatabase.prototype.transaction = () => {
+          throw new DOMException('Verbindung verloren (Test)', 'InvalidStateError');
+        };
+      });
+      await page.locator('.key--num').nth(19).click();
+      await page.waitForFunction(() => document.querySelector('.game__warn')?.innerText === 'Nur Notfallkopie');
       answer = 'dismiss';
       eq([await reload(), dialogs, await rests()], ['geblieben', ['beforeunload'], ['481', '501']], 'Bleiben');
       await page.locator('.key--num').nth(19).click();
@@ -1662,9 +1692,133 @@ try {
       eq([await reload(), dialogs.length], ['geblieben', 2], 'auf der Seite Spielen');
       answer = 'accept';
       eq([await reload(), dialogs.length], ['neu geladen', 3], 'Neuladen');
-      eq([await page.locator('h1').innerText(), await page.locator('.open-game').count()], ['Neues Spiel', 0], 'danach');
+      eq([await page.locator('h1').innerText(), await page.locator('.open-game__player strong').allInnerTexts()], ['Neues Spiel', ['461', '501']], 'danach');
+      await saved();
+      eq([await page.locator('#notice').isVisible(), await page.evaluate(() => localStorage.getItem('darts.notfallkopie'))], [false, null], 'wieder in der Datenbank');
     });
     await ctx.close();
+  }
+
+  // ============================================================ K. Speichern und Fortsetzen
+  console.log('\nK. Speichern und Fortsetzen (iPhone 390x844): echtes Neuladen, zwei echte Tabs, Browser ohne Vorwarnung beendet');
+  {
+    const ctx = await browser.newContext({ viewport: { width: 390, height: 844 }, deviceScaleFactor: 2, isMobile: true, hasTouch: true });
+    const page = await ctx.newPage();
+    watch(page, 'K');
+    page.on('dialog', (d) => d.accept()); // fragt der Browser wegen eines noch laufenden Schreibvorgangs
+    const segments = (p) => p.evaluate(async () => (await import('./js/state/match.js')).matchStore.getMatch()?.darts.map((d) => d.segmentKey).join(' ') ?? null);
+    const saved = (p) => p.waitForFunction(async () => !(await import('./js/state/storage.js')).storage.getState().unsaved);
+    const resume = async (p) => {
+      await p.getByRole('link', { name: 'Fortsetzen' }).click();
+      await p.waitForSelector('.game .key--num');
+    };
+    await check('Nach jedem Dart sofort neu geladen, ohne auf das Speichern zu warten: kein Dart fehlt, keiner ist doppelt', async () => {
+      await openGame(page);
+      const want = [];
+      for (let i = 0; i < 12; i++) {
+        const n = (i * 7) % 20;
+        await page.locator('.key--num').nth(n).click();
+        want.push(`S${n + 1}`);
+        await page.reload();
+        await page.waitForSelector('.card--open-game');
+        eq([await page.locator('h1').innerText(), await segments(page)], ['Darts', want.join(' ')], `Dart ${i + 1}`);
+        await resume(page);
+      }
+    });
+    let second;
+    await check('Zweiter Tab: nur ein Hinweis, kein Zugriff auf das Spiel; wird der erste geschlossen, zeigt er dessen neuesten Stand', async () => {
+      second = await ctx.newPage();
+      watch(second, 'K, zweiter Tab');
+      await second.goto(BASE);
+      await second.waitForFunction(() => document.querySelector('h1')?.innerText === 'Schon geöffnet');
+      eq([await segments(second), await second.locator('#nav').isVisible(), await second.locator('.btn').count()], [null, false, 0], 'zweiter Tab');
+      await page.locator('.key--miss').click();
+      await saved(page);
+      const want = await segments(page);
+      eq([await segments(second), want.endsWith(' MISS')], [null, true], 'erster Tab spielt weiter');
+      await page.close();
+      await second.waitForSelector('.card--open-game');
+      eq([await segments(second), await second.locator('#nav').isVisible()], [want, true], 'übernommen');
+      await resume(second);
+      await second.locator('.key--miss').click();
+      await saved(second);
+    });
+    if (isChromium) {
+      await check('Offline: Neu laden, fortsetzen, weiterspielen und speichern ohne Netz', async () => {
+        const offline = await ctx.newPage();
+        await second.close();
+        watch(offline, 'K, offline');
+        offline.on('dialog', (d) => d.accept());
+        await offline.goto(BASE);
+        await offline.evaluate(() => navigator.serviceWorker.ready);
+        await offline.waitForSelector('.card--open-game');
+        await ctx.setOffline(true);
+        for (let i = 0; i < 2; i++) {
+          const before = await segments(offline);
+          await offline.reload();
+          await offline.waitForSelector('.card--open-game');
+          eq(await segments(offline), before, 'nach dem Neuladen');
+          await resume(offline);
+          await offline.locator('.key--num').nth(i).click();
+          await saved(offline);
+          eq(await segments(offline), `${before} S${i + 1}`, 'Dart ohne Netz');
+        }
+        await ctx.setOffline(false);
+      });
+    }
+    await ctx.close();
+
+    if (isChromium) {
+      await check('Browser achtmal ohne Vorwarnung beendet, mitten in schnellen Eingaben: Das Spiel ist jedes Mal gültig, kein bestätigter Dart fehlt', async () => {
+        const profile = mkdtempSync(join(tmpdir(), 'darts-chromium-'));
+        let confirmed = '';
+        let typed = '';
+        let own;
+        try {
+          for (let round = 0; round <= 8; round++) {
+            own = await openOwnBrowser('K, eigener Browser', profile);
+            const tab = await own.open(`${BASE}#/start`);
+            await tab.until(() => document.querySelector('.section') && document.body.dataset.route === 'start');
+            const found = await tab.run(async () => {
+              const { matchStore } = await import('./js/state/match.js');
+              const { validateMatch } = await import('./js/data/validate.js');
+              const match = matchStore.getMatch();
+              return match && [match.darts.map((d) => d.segmentKey).join(' '), validateMatch(match).length];
+            });
+            if (round > 0) {
+              assert(found, `Runde ${round}: Spiel fehlt`);
+              eq([found[1], found[0].startsWith(confirmed), typed.startsWith(found[0])], [0, true, true], `Runde ${round}: gültig, alles Bestätigte da, nichts Fremdes`);
+              typed = found[0];
+            }
+            if (round === 8) {
+              await own.close();
+              break;
+            }
+            // 10 Darts dicht hintereinander, dann sofort beenden. Bestätigt ist, was die Speicherung bis dahin gemeldet hat.
+            const state = await tab.run(async (n) => {
+              const { matchStore } = await import('./js/state/match.js');
+              const { storage } = await import('./js/state/storage.js');
+              const list = () => matchStore.getMatch().darts.map((d) => d.segmentKey).join(' ');
+              if (!matchStore.getMatch()) matchStore.start({ players: 2, startScore: 501, format: { type: 'fixedLegs', legs: 10 } });
+              let safe = '';
+              storage.subscribe(({ unsaved }) => unsaved || (safe = list()));
+              for (let i = 0; i < 10; i++) {
+                matchStore.throwDart(i % 3 ? 'MISS' : 'S1');
+                await new Promise((r) => setTimeout(r, (i * n) % 7));
+              }
+              return [safe, list()];
+            }, round + 1);
+            await own.kill();
+            if (state[0]) confirmed = state[0];
+            typed = state[1];
+          }
+          assert(confirmed.split(' ').length > 40, `zu wenig bestätigt: ${confirmed}`);
+        } finally {
+          await own?.kill(); // nur nach einem Fehler läuft er noch
+          rmSync(profile, { recursive: true, force: true, maxRetries: 10, retryDelay: 200 });
+        }
+      });
+    }
   }
 
   // ============================================================ Sammelprüfung

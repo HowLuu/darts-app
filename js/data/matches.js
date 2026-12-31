@@ -1,6 +1,6 @@
 /*
  * Spiele in der Datenbank speichern und laden (Phase 4). Rechnet nichts selbst: Maßgeblich sind die Darts, alles andere bestimmt
- * der Kern. Wann gespeichert wird und was bei einem Fehler geschieht, entscheidet der Aufrufer (Schritt 4).
+ * der Kern. Wann gespeichert wird und was bei einem Fehler geschieht, entscheidet js/state/storage.js.
  *
  * Gespeichert wird nur ein Spiel mit mindestens einem aktiven Dart (E11). Nimmt Rückgängig den einzigen Dart zurück, verschwindet
  * das Spiel ganz aus der Datenbank. Mit dem nächsten Dart kommt es neu hinein, ohne die zurückgenommenen Darts und ihr Protokoll.
@@ -37,17 +37,31 @@ export function storableMatch(match) {
 }
 
 /**
- * Speichert den Spielstand in einer Transaktion: ganz oder gar nicht. Geschrieben werden nur Datensätze, die sich seit previous
- * geändert haben. previous ist der zuletzt erfolgreich gespeicherte Stand desselben Spiels. Ohne ihn wird alles geschrieben und
- * entfernt, was von einem älteren Stand des Spiels noch da ist.
- * Liefert { stored, written }: ob das Spiel danach in der Datenbank steht und wie viele Datensätze geschrieben wurden.
+ * Speichert Spielstände in einer Transaktion: alle ganz oder gar nicht. list: [{ match, previous }]. Geschrieben werden nur
+ * Datensätze, die sich seit previous geändert haben. previous ist der zuletzt erfolgreich gespeicherte Stand desselben Spiels.
+ * Ohne ihn wird alles geschrieben und entfernt, was von einem älteren Stand des Spiels noch da ist.
+ * extra(table) läuft zuerst in derselben Transaktion und darf die Tabelle device benutzen. Wirft es, wird nichts gespeichert.
+ * Liefert je Spiel { stored, written }: ob es danach in der Datenbank steht und wie viele Datensätze geschrieben wurden.
  */
-export async function saveMatch(db, match, previous = null) {
-  const next = storableMatch(match);
-  if (!next) {
-    await db.write(TABLES_OF_MATCH, (table) => removeAll(table, match.session.id));
-    return { stored: false, written: 0 };
+export async function saveMatches(db, list, extra = null) {
+  const plans = list.map(({ match, previous = null }) => planOf(match, previous));
+  const tables = new Set([...(extra ? ['device'] : []), ...plans.flatMap((plan) => plan.tables)]);
+  if (tables.size) {
+    await db.write([...tables], (table) => {
+      extra?.(table);
+      for (const plan of plans) plan.run(table);
+    });
   }
+  return plans.map(({ stored, written }) => ({ stored, written }));
+}
+
+/** Speichert ein Spiel, siehe saveMatches(). */
+export const saveMatch = async (db, match, previous = null) => (await saveMatches(db, [{ match, previous }]))[0];
+
+/** Was für ein Spiel zu schreiben ist: betroffene Tabellen und run(table) für die Transaktion. */
+function planOf(match, previous) {
+  const next = storableMatch(match);
+  if (!next) return { stored: false, written: 0, tables: TABLES_OF_MATCH, run: (table) => removeAll(table, match.session.id) };
   const known = previous?.session.id === match.session.id ? storableMatch(previous) : null;
   const changes = []; // { name, put: Datensätze, drop: Kennungen }
   if (known?.session !== next.session) changes.push({ name: 'sessions', put: [next.session], drop: [] });
@@ -59,18 +73,19 @@ export async function saveMatch(db, match, previous = null) {
     const drop = (known?.[part] ?? []).filter((record) => !ids.has(record.id)).map((record) => record.id);
     if (put.length || drop.length) changes.push({ name, put, drop });
   }
-  if (changes.length) {
-    await db.write(known ? changes.map(({ name }) => name) : TABLES_OF_MATCH, (table) => {
+  return {
+    stored: true,
+    written: changes.reduce((sum, { put }) => sum + put.length, 0),
+    tables: known ? changes.map(({ name }) => name) : TABLES_OF_MATCH,
+    run(table) {
       if (!known) removeParts(table, match.session.id, next);
       for (const { name, put, drop } of changes) {
         for (const id of drop) table(name).delete(id);
         for (const record of put) table(name).put(record);
       }
-    });
-  }
-  return { stored: true, written: changes.reduce((sum, { put }) => sum + put.length, 0) };
+    },
+  };
 }
-
 /** Entfernt alle Datensätze eines Spiels. Läuft in der Transaktion des Aufrufers. */
 function removeAll(table, sessionId) {
   table('sessions').delete(sessionId);
