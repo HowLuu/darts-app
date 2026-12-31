@@ -25,7 +25,7 @@ veröffentlichten App auf GitHub Pages (https).
 
 ## Automatische Prüfung (ca. 1 Minute, am PC)
 
-**Doppelklick auf `start-tests.bat`.** Der Browser öffnet eine Testseite, oben steht nach ein bis zwei Minuten „535 bestanden, 0 fehlgeschlagen“.
+**Doppelklick auf `start-tests.bat`.** Der Browser öffnet eine Testseite, oben steht nach ein bis zwei Minuten „536 bestanden, 0 fehlgeschlagen“.
 Das schwarze Fenster danach schließen.
 
 ## So prüfst du die Oberfläche von Hand (ca. 10 Minuten, am besten auf dem iPhone)

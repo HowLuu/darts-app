@@ -3,6 +3,7 @@
  * Ein zweiter Rahmen mit derselben Box findet Datenbank und Notfallkopie des ersten vor, wie die App nach einem Neustart.
  * Die Speicherung selbst prüft tests/state/storage.test.js, das echte Neuladen und zwei echte Tabs tests/run-browser.mjs.
  */
+import { T } from '../../js/texts/de.js';
 import { eq, ok, suite, test } from '../core/harness.js';
 import { fixOf, breakDatabase, gameOf, newBox, pressResult, saved, startGame, storageOf, storeOf, waitFor, winLeg, withApp } from './app.js';
 
@@ -226,6 +227,54 @@ suite('Oberfläche: Hinweise zur Speicherung', () => {
         }
         repair();
       });
+    }
+  });
+
+  // Die Schrift der GitHub-Rechner ist breiter als die am PC. Verdana stellt das nach, DejaVu Sans ist unter Linux gleich breit.
+  test('Jeder Hinweis erscheint und verschwindet im selben Spielstand, auch mit breiter Schrift: Tasten und Anzeige bleiben gleich', async () => {
+    const shown = '.key, .pad, .game__bar, .game__bar-btn, .game__players, .pcard, .pcard__last-row, .game__middle, .turn, .turn__slot, .turn__sum';
+    for (const [width, height] of [[320, 568], [360, 640], [375, 667], [390, 844], [430, 932], [844, 390], [820, 1180], [1180, 820], [1440, 900]]) {
+      for (const font of ['', 'Verdana, "DejaVu Sans", sans-serif']) {
+        await withApp({ width, height, hash: '#/spielen' }, async (app) => {
+          if (font) app.doc.documentElement.style.setProperty('--font', font);
+          await startGame(app, { start: 501, format: { type: 'fixedLegs', legs: 10 } });
+          const boxes = () => app.all(shown).map((el) => `${el.className} ${Object.values(el.getBoundingClientRect().toJSON()).join()}`);
+          const eingabe = () => app.all('.key, .pad').map((el) => Object.values(el.getBoundingClientRect().toJSON()).join());
+          const first = eingabe();
+          for (const visit of ['', 'T20 T20 T20', 'T20 MISS MISS', 'T20 T20 T20', 'MISS MISS MISS', 'T20', 'T19 D12']) {
+            if (visit) gameOf(app).tap(visit);
+            const at = `${width} x ${height}${font ? ', breite Schrift' : ''}, nach „${visit}“`;
+            const warn = app.one('.game__warn');
+            const before = boxes();
+            for (const theme of ['green', 'dark', 'blue', 'red']) {
+              app.doc.documentElement.dataset.theme = theme; // nur im Rahmen
+              for (const kind of ['copy', 'memory', 'off']) {
+                warn.textContent = T.storage[`${kind}Short`];
+                ok(warn.textContent.length > 5 && warn.getClientRects().length > 0, `${at}, ${theme}, ${kind}: Hinweis fehlt`);
+                eq(boxes(), before, `${at}, ${theme}, ${kind}: erschienen`);
+                warn.textContent = '';
+                eq(boxes(), before, `${at}, ${theme}, ${kind}: verschwunden`);
+              }
+            }
+            // Hochkant steht die Eingabe unter den Karten: Auch die letzte Aufnahme darf sie nicht verschieben
+            if (height < width) continue;
+            for (const row of app.all('.pcard__last-row')) {
+              const chips = [...row.querySelectorAll('.dchip')];
+              const rects = chips.map((c) => c.getBoundingClientRect());
+              ok(new Set(rects.map((r) => r.top)).size <= 1, `${at}: letzte Aufnahme steht in zwei Zeilen`);
+              for (const [i, chip] of chips.entries()) {
+                const range = app.doc.createRange();
+                range.selectNodeContents(chip);
+                const text = range.getBoundingClientRect();
+                ok(text.left >= rects[i].left && text.right <= rects[i].right + 0.5, `${at}: „${chip.textContent}“ ragt heraus`);
+              }
+              const sum = row.querySelector('.pcard__sum').getBoundingClientRect();
+              ok(!rects.length || rects.at(-1).right <= sum.left, `${at}: Summe überlappt`);
+            }
+            if (!app.doc.querySelector('.pad--result')) eq(eingabe(), first, `${at}: Eingabe verschoben`);
+          }
+        });
+      }
     }
   });
 

@@ -1,6 +1,34 @@
+# Testbericht Phase 4, Schritt 4, Teil A: Korrektur nach dem ersten GitHub-Lauf
+
+Stand: 2026-12-31, Zweig `phase-4`, lokal auf Grundlage von `7ff6033`.
+
+**Befund bei GitHub (`7ff6033`):** Chromium 723 bestanden, 1 fehlgeschlagen. WebKit 702 bestanden, 1 fehlgeschlagen. Beide Male dieselbe Prüfung „Hinweise passen
+in allen Größen und Erscheinungsbildern“: Bei 320 x 568 stand „Zurück“ 6,84 px tiefer.
+
+**Ursache:** Der Speicherhinweis war nicht der Auslöser. Die Prüfung gibt vor dem Hinweis `memory` den dritten Dart ein. Damit erscheint „T20 Miss Miss“ unter
+„Letzte Aufnahme“. Mit der breiteren Schrift der GitHub-Rechner brach das in zwei Zeilen um, die Karte wurde 13,7 px höher und „Zurück“ rutschte um die Hälfte
+nach unten. Am PC mit Verdana auf den Bruchteil genau nachgestellt, mit und ohne Hinweis gleich. Mit der normalen Schrift am PC passt alles in eine Zeile, deshalb
+war der Lauf dort grün.
+
+**Korrektur:** nur `css/pages.css`. Hochkant bleibt „Letzte Aufnahme“ in einer Zeile. Reicht der Platz nicht, geben die Felder Innenabstand ab. Bis 340 px Breite
+stehen die Buchstaben darin etwas enger.
+
+| Test | Umgebung | Ergebnis |
+|---|---|---|
+| Ganzer `run-browser.mjs`, enthält die Testseite mit 536 Prüfungen | Google Chrome 159, Wegwerfkopie, nachgebildete Playwright-Bedienung | 725 bestanden, 0 fehlgeschlagen |
+| Testseite mit breiter Schrift (Verdana) | Google Chrome 159, Wegwerfkopie | 536 bestanden, 0 fehlgeschlagen |
+| `run-core.mjs` / `run-logic.mjs` / `run-static.mjs` | Node | 245 / 37 / 180 bestanden, 0 fehlgeschlagen |
+
+- Die fehlgeschlagene Prüfung ist unverändert. Mit Verdana schlug sie vor der Korrektur mit denselben Werten fehl wie bei GitHub, danach besteht sie.
+- Neue Prüfung: In neun Größen, vier Erscheinungsbildern und zwei Schriften erscheint und verschwindet jeder Hinweis im selben Spielstand, vom ersten Dart bis zum
+  Leg-Ende. Tasten, Karten und Aufnahme bleiben gleich. Die Hinweistexte setzt sie direkt ein, echte Speicherfehler löst die unveränderte Prüfung aus.
+  Ohne die Korrektur schlägt sie fehl. Die breite Schrift ist jetzt fest eingebaut, damit so ein Fehler schon am PC auffällt.
+
+**Noch offen:** WebKit und das Chromium von GitHub (beides erst nach einem freigegebenen Push) sowie iPhone und iPad.
+
 # Testbericht Phase 4, Schritt 4, Teil A (Speichern und Wiederherstellen, Version weiterhin 0.5.1)
 
-Stand: 2026-12-31, Zweig `phase-4`, noch nicht committet. Getestet am Windows-PC. Ab hier speichert die App das offene Spiel. Spielregeln (`js/core/`) und
+Stand: 2026-12-31, Zweig `phase-4` (`7ff6033`). Getestet am Windows-PC. Ab hier speichert die App das offene Spiel. Spielregeln (`js/core/`) und
 Datenbankschema 1 sind unverändert.
 
 | Test | Umgebung | Ergebnis |

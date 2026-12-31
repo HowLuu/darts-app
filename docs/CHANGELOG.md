@@ -38,6 +38,9 @@ Geändert
 - Texte, die einen Verlust beim Neuladen ankündigten, sind weg oder angepasst: „Neues Spiel“, „Vorhandenes Spiel ersetzen?“, „Spiel neu starten?“, „Aktualisieren?“ und die Fehlerseite.
 - Lädt eine neue Version nach „Fertig“ die App neu, wartet sie, bis das Match gespeichert ist.
 
+Behoben
+- Hochkant auf schmalen Bildschirmen (320 bis 375 px) konnten drei Treffer unter „Letzte Aufnahme“ mit breiter Schrift in zwei Zeilen umbrechen. Dadurch rutschte „Zurück“ einige Pixel nach unten. Sie bleiben jetzt in einer Zeile.
+
 Noch nicht enthalten: Pausieren und mehrere offene Spiele (Teil B), Schnellwahl und Checkout-Hilfe dauerhaft speichern sowie die Hinweise zu iPad-Sperre und Safari (Teil C). Ein ersetztes oder neu gestartetes Spiel bleibt in der Datenbank, lässt sich bis dahin aber nicht öffnen.
 
 ## 0.5.1 – Phase 3: Korrekturen nach dem Praxistest (2026-12-28)

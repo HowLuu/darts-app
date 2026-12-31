@@ -227,6 +227,18 @@
   font-weight: 650;
 }
 
+/* Hochkant steht die Eingabe unter den Spielerkarten: Eine zweite Zeile würde sie verschieben. Reicht der Platz auf schmalen iPhones mit
+ * breiter Schrift nicht, geben die Felder etwas vom Innenabstand ab. Sonst sehen sie aus wie immer. */
+@media (orientation: portrait) {
+  .pcard__last .pcard__darts {
+    flex-wrap: nowrap;
+  }
+
+  .pcard__last .dchip {
+    min-width: 0;
+  }
+}
+
 .pcard__last--bust .dchip {
   color: var(--c-danger);
   text-decoration: line-through;
@@ -850,6 +862,10 @@
   .game__title {
     font-size: var(--fs-xs);
     white-space: nowrap;
+  }
+
+  .pcard__last .dchip {
+    letter-spacing: -0.04em; /* drei Treffer in einer Zeile, auch mit breiter Schrift */
   }
 
   /* Zwei Setup-Felder und das Double danach in einer Zeile */
