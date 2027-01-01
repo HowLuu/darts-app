@@ -257,7 +257,96 @@ function printDiagnosis() {
       console.log(`    ${time(x.at)}  ${x.text}${x.answer || x.error ? ` (${x.answer ?? x.error})` : ''}`);
     }
   }
-  console.log(`\nDiagnose: ${count} fehlgeschlagene Anfragen auf ${watched.length} beobachteten Seiten.`);
+  console.log(`\nDiagnose: ${count} fehlgeschlagene Anfragen auf ${watched.length} beobachteten Seiten (ohne die Testseite aus Abschnitt T).`);
+}
+
+/**
+ * Hört mit, wie weit die Testseite ist, und ändert nichts am Ergebnis. Die Meldungen kommen laufend über die Konsole an. So sind sie auch
+ * dann da, wenn die Seite hängt, neu lädt oder verschwindet. Liefert eine Funktion, die den letzten Stand ausgibt.
+ */
+async function followTestPage(page) {
+  const MARK = 'TESTSEITE ';
+  let now = null; // Stand des aktuellen Seitenaufrufs: { at, url, test, step }
+  let loads = 0;
+  const reloads = []; // Stand unmittelbar vor jedem Neuladen
+  const other = [];
+  page.on('console', (m) => {
+    if (!m.text().startsWith(MARK)) return;
+    const [kind, data] = JSON.parse(m.text().slice(MARK.length));
+    const at = Date.now();
+    if (kind === 'laden') {
+      if (loads++) reloads.push({ ...now, until: at });
+      now = { at, url: data, test: null, step: null };
+    } else if (kind === 'beginnt') {
+      now.test = { ...data, at, end: null };
+      now.step = null;
+    } else if (kind === 'endet') now.test.end = at;
+    else now.step = { at, place: data };
+  });
+  page.on('crash', () => other.push('Die Seite ist abgestürzt.'));
+  page.on('close', () => other.push('Die Seite wurde geschlossen.'));
+
+  await page.addInitScript((mark) => {
+    if (window !== window.top) return; // nicht in den Rahmen mit der App
+    const { debug } = console;
+    const tell = (kind, data) => debug.call(console, mark + JSON.stringify([kind, data]));
+    tell('laden', location.href);
+
+    // tests/core/harness.js sammelt die Prüfungen mit push({ suite, name, fn }). Hier meldet jede zusätzlich Beginn und Ende.
+    const { push } = Array.prototype;
+    let total = 0;
+    Array.prototype.push = function (...items) {
+      for (const item of items) {
+        if (typeof item?.fn !== 'function' || typeof item.suite !== 'string' || typeof item.name !== 'string') continue;
+        const { suite, name, fn } = item;
+        const number = ++total;
+        item.fn = async () => {
+          Array.prototype.push = push; // alle sind gesammelt
+          tell('beginnt', { number, total, suite, name });
+          try {
+            return await fn();
+          } finally {
+            tell('endet');
+          }
+        };
+      }
+      return push.apply(this, items);
+    };
+
+    // Testschritt: die Zeile der Testdatei, die zuletzt auf etwas gewartet hat
+    const { setTimeout: original } = window;
+    let last = '';
+    window.setTimeout = function (...args) {
+      const limit = Error.stackTraceLimit;
+      Error.stackTraceLimit = 50;
+      const place = new Error().stack?.match(/tests\/[\w/-]+\.test\.js:\d+/)?.[0];
+      Error.stackTraceLimit = limit;
+      if (place && place !== last) tell('wartet', (last = place));
+      return original.apply(window, args);
+    };
+  }, MARK);
+
+  return () => {
+    const end = Date.now();
+    const seconds = (ms) => `${(ms / 1000).toFixed(1).replace('.', ',')} s`;
+    const describe = ({ test, step }, until) => {
+      if (!test) return ['keine, die Seite war noch beim Laden', 'keiner'];
+      const state = test.end ? `beendet nach ${seconds(test.end - test.at)}` : `nicht beendet, lief seit ${seconds(until - test.at)}`;
+      return [`Nr. ${test.number} von ${test.total}, ${state}: ${test.suite}: ${test.name}`, step ? `${step.place}, ${seconds(until - step.at)} vorher` : 'noch keine Wartestelle erreicht'];
+    };
+    console.log('\n  Die Testseite ist nicht fertig geworden. Letzter bekannter Stand:');
+    if (!now) return console.log('    Die Seite hat sich nie gemeldet.');
+    const [test, step] = describe(now, end);
+    console.log(`    Zuletzt begonnene Prüfung: ${test}
+    Letzter Testschritt:       ${step}
+    Seite neu geladen:         ${reloads.length ? `ja, ${reloads.length}-mal, zuletzt vor ${seconds(end - now.at)}` : 'nein'}
+    Adresse der Seite:         ${now.url}`);
+    for (const [i, before] of reloads.slice(0, 5).entries()) {
+      const [lastTest, lastStep] = describe(before, before.until);
+      console.log(`    Vor dem ${i + 1}. Neuladen:       ${lastTest}\n                               ${lastStep}`);
+    }
+    for (const line of other) console.log(`    ${line}`);
+  };
 }
 
 const ROUTES = [
@@ -274,8 +363,12 @@ try {
   {
     const ctx = await browser.newContext({ viewport: { width: 1440, height: 1200 } });
     const page = await ctx.newPage();
+    const printProgress = await followTestPage(page);
     await page.goto(`${BASE}tests/index.html`);
-    await page.waitForFunction(() => globalThis.TEST_RESULTS, null, { timeout: 300000 });
+    await page.waitForFunction(() => globalThis.TEST_RESULTS, null, { timeout: 300000 }).catch((err) => {
+      printProgress();
+      throw err;
+    });
     const results = await page.evaluate(() => globalThis.TEST_RESULTS);
     await check('Testseite ist vollständig gelaufen (Spiellogik, Oberfläche, bestehende Prüfungen)', async () => {
       assert(results.length >= 150, `nur ${results.length} Prüfungen`);
@@ -1785,6 +1878,38 @@ try {
         eq(await open(), [first, left], 'nach dem Abbrechen und Neuladen');
       }
       await resume(page);
+    });
+    await check('Nach „Spiel abbrechen“ rückt das zuletzt gespielte nach; „Zurück“ im Browser öffnet keines', async () => {
+      const own = await browser.newContext({ viewport: { width: 390, height: 844 }, deviceScaleFactor: 2, isMobile: true, hasTouch: true });
+      try {
+        const tab = await own.newPage();
+        watch(tab, 'K, „Zurück“');
+        for (const n of [0, 1, 2]) {
+          await openGame(tab);
+          await tab.locator('.key--num').nth(n).click();
+          await tab.getByRole('link', { name: 'Verlassen' }).click();
+          await tab.waitForFunction(() => location.hash === '#/spielen');
+          await tab.locator('.nav__link[data-route="start"]').click();
+          await tab.waitForSelector('.card--open-game');
+        }
+        await saved(tab);
+        eq([await segments(tab), await tab.locator('[data-game]').count()], ['S3', 2], 'drei offene Spiele');
+        await resume(tab);
+        await tab.getByRole('button', { name: 'Menü' }).click();
+        await tab.getByRole('button', { name: 'Spiel abbrechen' }).click();
+        await tab.waitForTimeout(600); // Sperre gegen Doppeltipp
+        await tab.locator('.pad__ask').getByRole('button', { name: 'Spiel abbrechen' }).click();
+        await tab.waitForFunction(() => location.hash === '#/start' && document.querySelector('.card--open-game'));
+        eq([await segments(tab), await tab.locator('[data-game]').count()], ['S2', 1], 'nachgerückt');
+        await tab.goBack();
+        await tab.waitForTimeout(100);
+        eq(await tab.evaluate(async () => {
+          const { matchStore } = await import('./js/state/match.js');
+          return [location.hash, document.body.dataset.route, matchStore.getView().paused];
+        }), ['#/start', 'start', true], 'Zurück');
+      } finally {
+        await own.close();
+      }
     });
     let second;
     await check('Zweiter Tab: nur ein Hinweis, kein Zugriff auf das Spiel; wird der erste geschlossen, zeigt er dessen neuesten Stand', async () => {

@@ -173,7 +173,8 @@ suite('Oberfläche: mehrere offene Spiele', () => {
       });
     }));
 
-  test('Nach „Spiel abbrechen“ und „Fertig“ rückt das zuletzt gespielte nach; „Zurück“ im Browser öffnet keines', () =>
+  // „Zurück“ im Browser prüft tests/run-browser.mjs (Abschnitt K) auf einer echten Seite: Im Rahmen kann WebKit dabei die ganze Testseite neu laden.
+  test('Nach „Spiel abbrechen“ und „Fertig“ rückt das zuletzt gespielte nach', () =>
     withApp({}, async (app) => {
       await playThree(app);
       const store = await storeOf(app);
@@ -182,9 +183,6 @@ suite('Oberfläche: mehrere offene Spiele', () => {
       await app.navigate('start', () => app.press('Spiel abbrechen'));
       await waitFor(() => app.all('.card--open-game').length, 'nachgerückt');
       eq([app.text('.card--open-game .card__text'), rows(app)], ['501 · 1 Leg · Leg 1', [ROWS[0]]], 'Start');
-      app.win.history.back();
-      await new Promise((r) => setTimeout(r, 100));
-      eq([app.win.location.hash, app.doc.body.dataset.route, store.getView().paused], ['#/start', 'start', true], 'Zurück');
       await app.navigate('spiel', () => app.press('Fortsetzen'));
       gameOf(app).tap('T20 T20 T20 T20 T20 S20 S20 S10 D20'); // Rest 390
       eq(store.getView().phase, 'matchFinished');

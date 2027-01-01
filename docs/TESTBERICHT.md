@@ -1,3 +1,34 @@
+# Testbericht Phase 4, Schritt 4, Teil B: Korrektur nach dem ersten GitHub-Lauf
+
+Stand: 2027-01-01, Zweig `phase-4`, lokal auf Grundlage von `420bd6f`. Geändert sind nur `tests/ui/storage.test.js`, `tests/run-browser.mjs` und dieser Bericht.
+Die App ist unverändert.
+
+**Befund bei GitHub (`420bd6f`, Lauf 29):** Chromium bestanden. WebKit 27.2 brach nach 300 Sekunden ab: Die Testseite wurde nicht fertig
+(`waitForFunction` auf `TEST_RESULTS`, Abschnitt T). Alle weiteren Abschnitte liefen dort nicht. Teil B ist in WebKit also noch ungeprüft.
+
+**Wahrscheinliche Ursache, in WebKit noch nicht nachgewiesen:** Eine neue Prüfung rief `history.back()` in einem eingebetteten Rahmen auf. Nach dem offenen
+[WebKit-Fehler 209753](https://bugs.webkit.org/show_bug.cgi?id=209753) lädt dabei die äußere Seite neu, wenn vorher schon ein Rahmen entfernt wurde. Die Testseite
+hätte dann jedes Mal von vorn begonnen. In Chrome erzeugt ein absichtliches Neuladen an dieser Stelle denselben Abbruch. Die App selbst benutzt keine Rahmen.
+„0 beobachtete Seiten“ sagte nichts über den Fehler: Die Testseite gehörte nie zu den beobachteten Seiten.
+
+**Korrektur**
+- „Zurück“ nach „Spiel abbrechen“ wird jetzt in Abschnitt K auf einer echten Seite geprüft, in beiden Browsern, mit denselben drei Bedingungen (Adresse, Seite,
+  Spiel bleibt pausiert). Alle übrigen Prüfungen des bisherigen Tests bleiben im Rahmen.
+- Wird die Testseite nicht fertig, nennt das Protokoll die zuletzt begonnene Prüfung, die Zeile der Testdatei, die zuletzt gewartet hat, und jedes Neuladen mit
+  dem Stand davor. Die Grenze von 300 Sekunden und der Abbruch als Fehler bleiben.
+
+| Test | Umgebung | Ergebnis |
+|---|---|---|
+| Ganzer `run-browser.mjs`, enthält die Testseite mit 561 Prüfungen | Google Chrome 159, Wegwerfkopie, nachgebildete Playwright-Bedienung | 753 bestanden, 0 fehlgeschlagen |
+| Testseite mit breiter Schrift (Verdana) | Google Chrome 159, Wegwerfkopie | 561 bestanden, 0 fehlgeschlagen |
+| `run-core.mjs` / `run-logic.mjs` / `run-static.mjs` | Node | 248 / 37 / 180 bestanden, 0 fehlgeschlagen |
+
+Gegenproben in Chrome, in Wegwerfkopien mit auf 30 Sekunden verkürzter Grenze
+- Testseite lädt neu, wartet ewig, steckt in einer Endlosschleife oder wird verlassen: Das Protokoll nennt jedes Mal die richtige Prüfung.
+- „Spiel abbrechen“ lässt das abgebrochene Spiel absichtlich im Verlauf: Die verlegte Prüfung schlägt fehl.
+
+**Noch offen:** WebKit und das Chromium von GitHub (beides erst nach einem freigegebenen Push) sowie iPhone und iPad. Erst der WebKit-Lauf zeigt, ob die Ursache stimmt.
+
 # Testbericht Phase 4, Schritt 4, Teil B (Verlassen, Fortsetzen, Spiel abbrechen, Version weiterhin 0.5.1)
 
 Stand: 2027-01-01, Zweig `phase-4`, lokal auf Grundlage von `b087e40`. Getestet am Windows-PC. Spielregeln (`js/core/`), Datenbankschema 1 und die
