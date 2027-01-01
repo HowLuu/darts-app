@@ -262,25 +262,28 @@ function printDiagnosis() {
 
 /**
  * Hört mit, wie weit die Testseite ist, und ändert nichts am Ergebnis. Die Meldungen kommen laufend über die Konsole an. So sind sie auch
- * dann da, wenn die Seite hängt, neu lädt oder verschwindet. Liefert eine Funktion, die den letzten Stand ausgibt.
+ * dann da, wenn die Seite hängt, neu lädt oder verschwindet. Liefert printProgress() für den letzten Stand nach einem Abbruch und
+ * printTimes() für die Laufzeiten. Gemessen wird mit der Uhr der Testseite.
  */
 async function followTestPage(page) {
   const MARK = 'TESTSEITE ';
-  let now = null; // Stand des aktuellen Seitenaufrufs: { at, url, test, step }
+  let now = null; // Stand des aktuellen Seitenaufrufs: { at, url, test, step, tests }
   let loads = 0;
   const reloads = []; // Stand unmittelbar vor jedem Neuladen
   const other = [];
   page.on('console', (m) => {
     if (!m.text().startsWith(MARK)) return;
-    const [kind, data] = JSON.parse(m.text().slice(MARK.length));
+    const [kind, data, clock] = JSON.parse(m.text().slice(MARK.length));
     const at = Date.now();
     if (kind === 'laden') {
       if (loads++) reloads.push({ ...now, until: at });
-      now = { at, url: data, test: null, step: null };
+      now = { at, url: data, test: null, step: null, tests: [] };
     } else if (kind === 'beginnt') {
-      now.test = { ...data, at, end: null };
+      now.test = { ...data, at, end: null, from: clock, to: null, frames: 0 };
+      now.tests.push(now.test);
       now.step = null;
-    } else if (kind === 'endet') now.test.end = at;
+    } else if (kind === 'endet') Object.assign(now.test, { end: at, to: clock });
+    else if (kind === 'rahmen') now?.test && now.test.frames++;
     else now.step = { at, place: data };
   });
   page.on('crash', () => other.push('Die Seite ist abgestürzt.'));
@@ -289,8 +292,10 @@ async function followTestPage(page) {
   await page.addInitScript((mark) => {
     if (window !== window.top) return; // nicht in den Rahmen mit der App
     const { debug } = console;
-    const tell = (kind, data) => debug.call(console, mark + JSON.stringify([kind, data]));
+    const tell = (kind, data = null) => debug.call(console, mark + JSON.stringify([kind, data, Math.round(performance.now())]));
     tell('laden', location.href);
+    // Zählt die Rahmen mit der App, die eine Prüfung öffnet
+    new MutationObserver((changes) => changes.forEach((c) => c.addedNodes.forEach((el) => el.nodeName === 'IFRAME' && tell('rahmen')))).observe(document, { childList: true, subtree: true });
 
     // tests/core/harness.js sammelt die Prüfungen mit push({ suite, name, fn }). Hier meldet jede zusätzlich Beginn und Ende.
     const { push } = Array.prototype;
@@ -326,9 +331,9 @@ async function followTestPage(page) {
     };
   }, MARK);
 
-  return () => {
+  const seconds = (ms) => `${(ms / 1000).toFixed(1).replace('.', ',')} s`;
+  const printProgress = () => {
     const end = Date.now();
-    const seconds = (ms) => `${(ms / 1000).toFixed(1).replace('.', ',')} s`;
     const describe = ({ test, step }, until) => {
       if (!test) return ['keine, die Seite war noch beim Laden', 'keiner'];
       const state = test.end ? `beendet nach ${seconds(test.end - test.at)}` : `nicht beendet, lief seit ${seconds(until - test.at)}`;
@@ -347,6 +352,27 @@ async function followTestPage(page) {
     }
     for (const line of other) console.log(`    ${line}`);
   };
+
+  const printTimes = () => {
+    if (!now?.tests.length) return console.log('\n  Laufzeiten der Testseite: keine, es hat keine Prüfung begonnen.');
+    const { tests } = now;
+    const end = Date.now() - now.at; // seit dem Laden der Seite
+    const last = tests.at(-1);
+    const took = (t) => (t.to ?? Math.max(end, t.from)) - t.from; // eine nicht beendete zählt bis jetzt
+    const sum = (list, value) => list.reduce((n, t) => n + value(t), 0);
+    const line = (ms, frames, text) => console.log(`    ${seconds(ms).padStart(8)}  ${String(frames).padStart(4)} Rahmen  ${text}`);
+    console.log(`\n  Laufzeiten der Testseite in ${BROWSER}: gesamt ${seconds(end)} von höchstens 300 s, ${tests.length} von ${last.total} Prüfungen begonnen`);
+    line(tests[0].from, 0, 'Laden bis zur ersten Prüfung');
+    line(sum(tests, took), sum(tests, (t) => t.frames), 'alle Prüfungen zusammen');
+    if (last.to !== null && last.number === last.total) line(Math.max(0, end - last.to), 0, 'danach: tests/run-logic.mjs und Abschluss');
+    console.log('\n  Zeit je Gruppe:');
+    const groups = Map.groupBy(tests, (t) => t.suite);
+    for (const [suite, list] of [...groups].sort(([, a], [, b]) => sum(b, took) - sum(a, took))) line(sum(list, took), sum(list, (t) => t.frames), `${suite} (${list.length})`);
+    console.log('\n  Die 15 langsamsten Prüfungen:');
+    for (const t of [...tests].sort((a, b) => took(b) - took(a)).slice(0, 15)) line(took(t), t.frames, `Nr. ${t.number}${t.to === null ? ', NICHT BEENDET' : ''}: ${t.suite}: ${t.name}`);
+    console.log('');
+  };
+  return { printProgress, printTimes };
 }
 
 const ROUTES = [
@@ -363,12 +389,14 @@ try {
   {
     const ctx = await browser.newContext({ viewport: { width: 1440, height: 1200 } });
     const page = await ctx.newPage();
-    const printProgress = await followTestPage(page);
+    const { printProgress, printTimes } = await followTestPage(page);
     await page.goto(`${BASE}tests/index.html`);
     await page.waitForFunction(() => globalThis.TEST_RESULTS, null, { timeout: 300000 }).catch((err) => {
       printProgress();
+      printTimes();
       throw err;
     });
+    printTimes();
     const results = await page.evaluate(() => globalThis.TEST_RESULTS);
     await check('Testseite ist vollständig gelaufen (Spiellogik, Oberfläche, bestehende Prüfungen)', async () => {
       assert(results.length >= 150, `nur ${results.length} Prüfungen`);
