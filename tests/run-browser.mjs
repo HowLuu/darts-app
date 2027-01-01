@@ -375,6 +375,130 @@ async function followTestPage(page) {
   return { printProgress, printTimes };
 }
 
+/**
+ * Misst, wie lange ein Seitenwechsel der App dauert und ob sie dabei stehen bleibt. Nur Diagnose: Nichts davon zählt als Prüfung.
+ * Anlass: In WebKit steht die Testseite rund 19 s, wenn „Fertig“ oder „Spiel abbrechen“ die Adresse mit location.replace ersetzen.
+ * Gemessen wird aus einem offenen Spiel heraus, je Art zweimal, auf einer echten Seite und im Rahmen der Oberflächentests.
+ */
+async function measureNavigation() {
+  const KINDS = {
+    hash: 'location.hash = …',
+    replace: 'location.replace(…)',
+    replaceState: 'history.replaceState(…) + hashchange',
+    button: 'Taste „Spiel abbrechen“ der App',
+  };
+  const LIMIT = 150000; // je Messung
+  const ms = (value) => (value === null ? 'nie' : `${Math.round(value)} ms`).padStart(9);
+  console.log(`\nW. Messung: Seitenwechsel aus einem offenen Spiel in ${BROWSER} (nur Diagnose, keine Prüfung)`);
+  console.log('    Ereignis = hashchange, Seite = neue Seite steht, Pause = längster Stillstand der Zeitgeber');
+  for (const inFrame of [false, true]) {
+    console.log(`\n  ${inFrame ? 'Im Rahmen der Oberflächentests' : 'Auf einer echten Seite'}:`);
+    for (const [kind, label] of Object.entries(KINDS)) {
+      const ctx = await browser.newContext({ viewport: { width: 390, height: 844 } });
+      let timer;
+      try {
+        const page = await ctx.newPage();
+        // Für den Rahmen eine leere Seite derselben Adresse: die Fehlerseite des Servers
+        if (inFrame) await page.goto(`${BASE}tests/leere-seite`);
+        else await openGame(page);
+        const late = new Promise((_, reject) => (timer = setTimeout(() => reject(new Error(`keine Antwort nach ${LIMIT / 1000} s`)), LIMIT)));
+        const rows = await Promise.race([page.evaluate(measureInPage, { kind, inFrame, app: `${BASE}tests/ui/app.js` }), late]);
+        for (const [i, r] of rows.entries()) {
+          console.log(`    ${label.padEnd(38)} ${i + 1}. Mal  Ereignis ${ms(r.event)}  Seite ${ms(r.shown)}  Pause ${ms(r.pause)}  Verlauf ${r.history}${r.left ? `  APP VERLASSEN, geöffnet wurde ${r.left}` : ''}`);
+        }
+      } catch (err) {
+        console.log(`    ${label.padEnd(38)} nicht messbar: ${String(err.message).split('\n')[0]}`);
+      } finally {
+        clearTimeout(timer);
+        await ctx.close();
+      }
+    }
+  }
+}
+
+/** Läuft im Browser. Liefert je Seitenwechsel die Zeiten in ms ab dem Befehl, null heißt: nicht geschehen. Endet nach 60 s oder wenn die App verschwindet. */
+async function measureInPage({ kind, inFrame, app }) {
+  const sleep = (time) => new Promise((resolve) => setTimeout(resolve, time));
+  async function measure(win) {
+    const doc = win.document;
+    const main = () => doc.querySelector('#main').firstElementChild;
+    /** Löst action aus und beobachtet, bis die Seite route steht, und noch eine Sekunde danach. */
+    async function observe(route, action) {
+      const r = { event: null, shown: null, pause: 0, left: '', history: '' };
+      const before = [main(), win.history.length];
+      let unloaded = false;
+      const start = performance.now();
+      const since = () => performance.now() - start;
+      const onHash = () => (r.event ??= since());
+      const onUnload = () => (unloaded = true);
+      win.addEventListener('hashchange', onHash);
+      win.addEventListener('pagehide', onUnload);
+      let running = true;
+      for (const own of new Set([window, win])) {
+        let last = start;
+        const tick = () => {
+          r.pause = Math.max(r.pause, performance.now() - last);
+          last = performance.now();
+          if (running) own.setTimeout(tick, 5);
+        };
+        own.setTimeout(tick, 5);
+      }
+      action();
+      while (r.shown === null && !unloaded && since() < 60000) {
+        if (doc.body.dataset.route === route && main() !== before[0]) r.shown = since();
+        else await sleep(5);
+      }
+      await sleep(1000);
+      running = false;
+      await sleep(20);
+      win.removeEventListener('hashchange', onHash);
+      win.removeEventListener('pagehide', onUnload);
+      r.history = `${before[1]} → ${win.history.length}`;
+      if (unloaded) r.left = win.location.href;
+      return r;
+    }
+    const byHash = (hash) => () => (win.location.hash = hash);
+    if (kind === 'button') {
+      const press = (label) => [...doc.querySelectorAll('.game button')].find((el) => el.innerText.trim() === label && el.getClientRects().length).click();
+      press('Menü');
+      await sleep(600); // Sperre gegen Doppeltipp
+      press('Spiel abbrechen');
+      await sleep(600);
+      return [await observe('start', () => press('Spiel abbrechen'))];
+    }
+    const change = {
+      hash: byHash,
+      // Als eigener Aufruf der App: Den Teil hinter # ergänzt der Browser sonst zur Adresse der Testseite statt zu der der App
+      replace: (hash) => () => win.setTimeout(new win.Function('hash', 'location.replace(hash)'), 0, hash),
+      replaceState: (hash) => () => {
+        win.history.replaceState(null, '', hash);
+        win.dispatchEvent(new win.HashChangeEvent('hashchange'));
+      },
+    }[kind];
+    const rows = [await observe('start', change('#/start'))];
+    if (rows[0].left) return rows;
+    await observe('spiel', byHash('#/spiel'));
+    rows.push(await observe('start', change('#/start')));
+    return rows;
+  }
+
+  const play = (doc) => doc.querySelector('.key--num[data-num="20"]').click();
+  if (!inFrame) {
+    play(document);
+    await sleep(300);
+    return measure(window);
+  }
+  const { withApp, startGame, saved } = await import(app);
+  let rows;
+  await withApp({}, async (frame) => {
+    await startGame(frame);
+    play(frame.doc);
+    await saved(frame);
+    rows = await measure(frame.win);
+  });
+  return rows;
+}
+
 const ROUTES = [
   ['start', 'Start', 'Darts', 'Darts'],
   ['spielen', 'Spielen', 'Neues Spiel', 'Spielen · Darts'],
@@ -384,6 +508,9 @@ const ROUTES = [
 ];
 
 try {
+  // ============================================================ W. Messung der Seitenwechsel
+  await measureNavigation();
+
   // ============================================================ T. Testseite
   console.log('\nT. Testseite (tests/index.html): Spiellogik und Oberfläche');
   {
@@ -1997,7 +2124,8 @@ try {
               const { matchStore } = await import('./js/state/match.js');
               const { validateMatch } = await import('./js/data/validate.js');
               const match = matchStore.getMatch();
-              return match && [match.darts.map((d) => d.segmentKey).join(' '), validateMatch(match).length];
+              // Nach der Spielreihenfolge: Darts derselben Millisekunde kommen aus der Datenbank in beliebiger Folge in die Liste
+              return match && [[...match.darts].sort((a, b) => a.seq - b.seq).map((d) => d.segmentKey).join(' '), validateMatch(match).length];
             });
             if (round > 0) {
               assert(found, `Runde ${round}: Spiel fehlt`);
@@ -2012,7 +2140,7 @@ try {
             const state = await tab.run(async (n) => {
               const { matchStore } = await import('./js/state/match.js');
               const { storage } = await import('./js/state/storage.js');
-              const list = () => matchStore.getMatch().darts.map((d) => d.segmentKey).join(' ');
+              const list = () => [...matchStore.getMatch().darts].sort((a, b) => a.seq - b.seq).map((d) => d.segmentKey).join(' ');
               if (!matchStore.getMatch()) matchStore.start({ players: 2, startScore: 501, format: { type: 'fixedLegs', legs: 10 } });
               let safe = '';
               storage.subscribe(({ unsaved }) => unsaved || (safe = list()));
