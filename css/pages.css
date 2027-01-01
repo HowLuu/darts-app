@@ -494,6 +494,33 @@
   font-weight: 600;
 }
 
+/* Startseite: "Fortsetzen" und "Letzte Spiele" sind immer gleich hoch, mit einem Spieler, mit zweien und leer */
+.start-card {
+  display: flex;
+  flex-direction: column;
+  min-height: var(--start-card-h);
+}
+
+.start-card .open-game {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  justify-content: center;
+}
+
+.start-card .card__actions {
+  margin-top: auto;
+}
+
+.start-card.empty {
+  justify-content: center;
+}
+
+/* Weitere offene Spiele unter der Karte */
+.start-card + .list {
+  margin-top: var(--s-3);
+}
+
 /* iPhone quer: Die Starttaste unten verdeckt sonst "Zurück zum Spiel", deshalb steht es oben rechts */
 @media (orientation: landscape) and (max-height: 500px) {
   body[data-route="spielen"] .card--open-game {
@@ -507,7 +534,7 @@
   }
 }
 
-/* "Spiel starten" und "Jetzt aktualisieren" bei noch offenem Spiel: Abfrage an der Stelle der Taste */
+/* "Jetzt aktualisieren" bei noch offenem Spiel: Abfrage an der Stelle der Taste */
 .start-ask {
   display: flex;
   flex-direction: column;

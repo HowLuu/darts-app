@@ -81,11 +81,84 @@ suite('Spielzustand: Spiel starten und verlassen', () => {
     for (const options of wrong) throws(() => store.start(options), JSON.stringify(options));
     ok(store.getMatch() === before, 'Spiel wurde ersetzt');
   });
-  test('Laufendes Spiel verlassen: Spiel bleibt und läuft weiter', () => {
+  test('„Fertig“ mitten im Spiel: abgelehnt, das Spiel läuft weiter', () => {
     const store = newStore();
     hit(store, 'T20 S5');
     refused(store, store.leave, 'notFinished');
     eq(hit(store, 'S1').type, 'turn');
+  });
+  /** Alles außer der Session, als dieselben Objekte. */
+  const parts = ({ legs, turns, darts: list, revisions }) => [legs, turns, list, revisions];
+  const PLACES = {
+    'ohne Dart': () => {},
+    'mitten in der Aufnahme': (store) => hit(store, 'T20 S5'),
+    'nach Bust': (store) => hit(store, 'T20 T20 T20 MISS MISS MISS T20 T20 T20'),
+    'am Leg-Ende': (store) => winLeg(store, P1),
+    'im zweiten Leg': (store) => (winLeg(store, P1), store.startNextLeg(), hit(store, 'T20')),
+    'nach einer Korrektur': (store) => {
+      hit(store, 'T20 T20 T20 S1');
+      const draft = store.startCorrection();
+      draft.change(store.getMatch().darts[0].id, 'S1');
+      eq(store.applyCorrection(draft).type, 'corrected');
+    },
+  };
+  test('Pausieren und Fortsetzen: in jeder Lage genau derselbe Stand, dazwischen nimmt das Spiel nichts an', () => {
+    for (const [name, play] of Object.entries(PLACES)) {
+      const store = newStore({ startScore: 301, format: fixed(2) });
+      play(store);
+      const [view, before] = [viewText(store), parts(store.getMatch())];
+      eq([store.pause().type, store.getView().paused, isRunning(store.getView())], ['paused', true, false], name);
+      refused(store, () => store.throwDart('S1'), 'notRunning');
+      refused(store, store.undo, 'notRunning');
+      refused(store, store.startNextLeg, store.getView().phase === 'legFinished' ? 'notRunning' : store.startNextLeg().reason);
+      refused(store, store.pause, 'notRunning');
+      eq([store.resume().type, viewText(store)], ['resumed', view], name);
+      ok(parts(store.getMatch()).every((part, i) => part === before[i]), `${name}: Darts geändert`);
+    }
+  });
+  test('Spiel abbrechen: in jeder Lage endgültig und ohne Ergebnis, alle Darts bleiben; am Matchende und ohne Spiel nicht möglich', () => {
+    for (const [name, play] of Object.entries(PLACES)) {
+      for (const paused of [false, true]) {
+        const store = newStore({ startScore: 301, format: fixed(2) });
+        play(store);
+        if (paused) store.pause();
+        const before = parts(store.getMatch());
+        let given = null;
+        store.connect((states, open) => (given = [states, open]));
+        eq([store.abort().type, store.getMatch(), store.getView()], ['aborted', null, null], name);
+        const [[match, ...others], open] = given;
+        eq([others.length, open, match.session.status, match.session.result, match.session.endedAt !== null, match.session.closedAt], [0, null, 'aborted', null, true, null], name);
+        ok(parts(match).every((part, i) => part === before[i]), `${name}: Darts geändert`);
+        refused(store, store.resume, 'noMatch');
+      }
+    }
+    const done = soloStore();
+    winLeg(done, P1);
+    refused(done, done.abort, 'matchFinished');
+    refused(done, done.pause, 'matchFinished');
+  });
+  test('Wechsel zwischen drei Spielen: Es läuft nie mehr als eines, jedes geht genau dort weiter; ein älterer Stand desselben Spiels nimmt keinen Dart zurück', () => {
+    const store = createMatchStore(makeEnv());
+    const games = new Map();
+    store.connect((states) => {
+      for (const match of states) games.set(match.session.id, match);
+      ok([...games.values()].filter((m) => m.session.status === 'running').length <= 1, 'zwei Spiele laufen');
+    });
+    const expected = new Map();
+    for (const code of ['T20', 'T19', 'T18']) {
+      store.start({ players: 2, startScore: 501, format: fixed(1) });
+      hit(store, code);
+      expected.set(store.getMatch().session.id, [code]);
+    }
+    const ids = [...expected.keys()];
+    for (const i of [0, 2, 1, 0, 0, 1]) {
+      const older = games.get(ids[i]);
+      store.switchTo(older);
+      hit(store, 'S1');
+      store.switchTo(older); // kam verspätet an: Der neuere Stand bleibt
+      expected.get(ids[i]).push('S1');
+      for (const id of ids) eq([games.get(id).darts.map((d) => d.segmentKey), games.get(id).session.status], [expected.get(id), id === ids[i] ? 'running' : 'paused'], 'Stand');
+    }
   });
   test('Beendetes Match verlassen: Spiel ist entfernt, kein Rückgängig mehr', () => {
     const store = soloStore();
@@ -149,7 +222,9 @@ suite('Spielzustand: Spiel starten und verlassen', () => {
   test('Übergabe an die Speicherung: jeder angenommene Stand genau einmal und vor der Anzeige; ein beendetes Match auch geschlossen', () => {
     const store = createMatchStore(makeEnv());
     const log = [];
-    store.connect((match, open) => log.push(['speichern', match.session.id, open, match.session.closedAt !== null, match.darts.length]));
+    const names = new Map(); // Kennung → laufende Nummer des Spiels
+    const nameOf = (match) => names.get(match.session.id) ?? names.set(match.session.id, names.size + 1).get(match.session.id);
+    store.connect((states, open) => log.push(['speichern', states.map((m) => `${nameOf(m)} ${m.session.closedAt ? 'geschlossen' : m.session.status} ${m.darts.length}`).join(', '), open && nameOf(open)]));
     store.subscribe((view) => log.push(['anzeigen', view === null]));
     const told = (action) => {
       log.length = 0;
@@ -158,22 +233,32 @@ suite('Spielzustand: Spiel starten und verlassen', () => {
     };
     const options = { players: 2, startScore: 301, format: fixed(1) };
     told(() => store.start(options));
-    const first = store.getMatch().session.id;
-    eq(log, [['speichern', first, true, false, 0], ['anzeigen', false]], 'Start');
-    eq(told(() => store.throwDart('T20')), [['speichern', first, true, false, 1], ['anzeigen', false]], 'Dart');
+    eq(log, [['speichern', '1 running 0', 1], ['anzeigen', false]], 'Start');
+    eq(told(() => store.throwDart('T20')), [['speichern', '1 running 1', 1], ['anzeigen', false]], 'Dart');
     eq(told(() => store.throwDart('T21')), [], 'abgelehnter Dart');
     eq(told(() => throws(() => store.start({ ...options, startScore: 302 }))), [], 'abgelehnter Start');
-    eq(told(() => store.undo()), [['speichern', first, true, false, 1], ['anzeigen', false]], 'Rückgängig');
-    eq(told(() => store.restart()).filter(([kind]) => kind === 'speichern').map(([, id, open, closed]) => [id === first, open, closed]), [[false, true, false]], 'Neustart mitten im Spiel schließt nichts');
+    eq(told(() => store.undo()), [['speichern', '1 running 1', 1], ['anzeigen', false]], 'Rückgängig');
+    eq(told(() => store.restart()), [['speichern', '1 aborted 1, 2 running 0', 2], ['anzeigen', false]], 'Neustart mitten im Spiel bricht das alte ab, beides in einer Übergabe');
     const winner = (codes = [...LEG_301]) => {
       while (codes.length) store.throwDart(store.getView().activePlayerId === P1 ? codes.shift() : 'MISS');
-      return store.getMatch().session.id;
+      return store.getMatch().darts.length;
     };
-    const second = winner();
-    eq(told(() => store.restart()).map(([kind, id, open, closed]) => [kind, id === second, open, closed]), [['speichern', true, false, true], ['speichern', false, true, false], ['anzeigen', false, undefined, undefined]], 'Nochmal schließt das beendete Match');
-    const third = winner();
-    eq(told(() => store.leave()), [['speichern', third, false, true, store.getMatch() ? -1 : log[0][4]], ['anzeigen', true]], 'Fertig');
+    const darts = winner();
+    eq(told(() => store.restart()), [['speichern', `2 geschlossen ${darts}, 3 running 0`, 3], ['anzeigen', false]], 'Nochmal schließt das beendete Match');
+    winner();
+    eq(told(() => store.leave()), [['speichern', `3 geschlossen ${darts}`, null], ['anzeigen', true]], 'Fertig');
     eq(told(() => store.restore(null)), [['anzeigen', true]], 'ein geladener Stand geht nicht zurück zur Speicherung');
+
+    told(() => store.start(options));
+    store.throwDart('T20');
+    const fourth = store.getMatch();
+    eq(told(() => store.start(options)), [['speichern', '4 paused 1, 5 running 0', 5], ['anzeigen', false]], 'Ein neues Spiel pausiert das laufende');
+    eq(told(() => store.pause()), [['speichern', '5 paused 0', 5], ['anzeigen', false]], 'Verlassen');
+    eq(told(() => store.pause()), [], 'zweimal verlassen');
+    eq(told(() => store.switchTo(fourth)), [['speichern', '5 paused 0, 4 running 1', 4], ['anzeigen', false]], 'Wechsel');
+    eq(told(() => store.resume()), [], 'läuft schon');
+    eq(told(() => store.abort()), [['speichern', '4 aborted 1', null], ['anzeigen', true]], 'Abbrechen');
+    eq(told(() => store.abort()), [], 'kein Spiel mehr');
   });
   test('Kennungen (E21): Der Hauptspieler ist immer player-1, jeder Gast bekommt je Match eine neue; das Gerät steht in jedem Datensatz', () => {
     const store = createMatchStore(makeEnv());

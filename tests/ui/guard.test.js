@@ -3,7 +3,7 @@
  * Service Worker und Wake Lock sind hier nachgebildet. Den echten Ablauf in Chromium prüft tests/run-browser.mjs.
  */
 import { eq, ok, suite, test } from '../core/harness.js';
-import { breakDatabase, fakeUpdates, fixOf, gameOf, pressResult, saved, startGame, storeOf, waitFor, winLeg, withApp } from './app.js';
+import { breakDatabase, fakeUpdates, fixOf, gameOf, pressResult, sameGame, saved, startGame, storageOf, storeOf, waitFor, winLeg, withApp } from './app.js';
 
 const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 const TWO_LEGS = { start: 301, format: { type: 'fixedLegs', legs: 2 } };
@@ -112,7 +112,7 @@ suite('Oberfläche: Verlassen und Zurückkehren', () => {
           eq([app.text('.card__title'), app.all('.card__text')[0].innerText, app.texts('.open-game__player'), app.texts('.open-game__player--active'), app.text('.open-game__state')], ['Offenes Spiel', info, rows, active, message], `${at}: Karte`);
           ok(!/verloren|gespeichert/.test(app.text('.card')), `${at}: kein Speicherhinweis ohne Grund`);
           await back(app);
-          ok(store.getMatch() === match && JSON.stringify(match) === copy, `${at}: Spiel geändert`);
+          ok(sameGame(store, match) && JSON.stringify(match) === copy, `${at}: Spiel geändert`);
           eq(screenOf(app), screen, `${at}: Anzeige`);
         }
       });
@@ -141,11 +141,11 @@ suite('Oberfläche: Verlassen und Zurückkehren', () => {
           ok(app.one('.fix').innerText.includes('Aufnahme'), 'Entwurf offen');
           await app.go('#/spielen'); // die Kopfzeile ist während der Korrektur verdeckt, z. B. Zurück-Taste des Browsers
         } else await leave(app);
-        ok(store.getMatch() === match && JSON.stringify(match) === copy, `${kind}: Spiel geändert`);
+        ok(sameGame(store, match) && JSON.stringify(match) === copy, `${kind}: Spiel geändert`);
         eq(app.texts('.open-game__player')[0], 'Du Legs 0 Rest 121', `${kind}: Karte zeigt das Spiel ohne Entwurf`);
         await back(app);
         eq([app.all('.fix, .pad__menu, .pad__ask, .game--fix').length, screenOf(app)], [0, screen], `${kind}: nach der Rückkehr`);
-        ok(store.getMatch() === match && JSON.stringify(match) === copy, `${kind}: Spiel nach der Rückkehr geändert`);
+        ok(sameGame(store, match) && JSON.stringify(match) === copy, `${kind}: Spiel nach der Rückkehr geändert`);
         game.tap('S1');
         eq(game.slots(), ['Miss', 'S1', '–'], `${kind}: Spiel läuft weiter`);
         await app.go('#/spielen');
@@ -183,22 +183,16 @@ suite('Oberfläche: Verlassen und Zurückkehren', () => {
   );
 
   test(
-    'Ein neues Spiel schließt das beendete Match; nach „Abbrechen“ führt die Karte weiter zum alten',
+    'Ein neues Spiel schließt das beendete Match, es steht danach nicht in der Liste',
     inApp(async (app) => {
       const store = await startGame(app, TWO_LEGS);
       winMatch(app, store);
       const match = store.getMatch();
       await leave(app);
-      app.press(/^Spiel starten/);
-      eq([app.text('.start-ask__title'), openCard(app)], ['Vorhandenes Spiel ersetzen?', 1], 'Abfrage');
-      app.press('Abbrechen');
-      await back(app);
-      ok(store.getMatch() === match, 'nach Abbrechen');
-      await leave(app);
-      app.press(/^Spiel starten/);
-      app.pass();
-      await app.navigate('spiel', () => app.press('Ersetzen'));
+      await app.navigate('spiel', () => app.press(/^Spiel starten/));
       eq([store.getMatch() !== match, gameOf(app).rests(), gameOf(app).result()], [true, ['501', '501'], null], 'neues Spiel');
+      await saved(app);
+      eq((await storageOf(app)).getOpenGames(), [], 'Liste');
     }),
   );
 });
@@ -279,7 +273,7 @@ suite('Oberfläche: Schutz vor dem Neuladen', () => {
       app.win.console.error = consoleError;
       await app.go('#/spielen');
       await back(app);
-      ok(store.getMatch() === now && now !== match, 'Spiel');
+      ok(sameGame(store, now) && now !== match, 'Spiel');
     }),
   );
 });
@@ -314,12 +308,11 @@ suite('Oberfläche: Aktualisierung während eines Spiels', () => {
       updates.takeOver(); // zweiter Tab hat bestätigt
       await sleep(80);
       eq([updates.log.reloads, toast(app), game.slots()], [0, 0, ['T20', 'S5', '–']], 'nach der Übernahme');
-      for (const page of ['spielen', 'einstellungen', 'erscheinungsbild', 'design']) await app.go(`#/${page}`);
-      await app.go('#/spiel');
-      eq(game.slots(), ['T20', 'S5', '–'], 'Spiel nach den Seitenwechseln');
       game.undo(2);
       winMatch(app, store);
       await sleep(80);
+      for (const page of ['spielen', 'einstellungen', 'erscheinungsbild', 'design']) await app.go(`#/${page}`); // das Ergebnis ist noch offen
+      await app.go('#/spiel');
       eq([updates.log.reloads, toast(app), game.result().title], [0, 1, 'Unentschieden'], 'Matchende: Hinweis, Ergebnis bleibt');
       game.undo();
       eq(toast(app), 0, 'Rückgängig: Hinweis wieder weg');
@@ -328,6 +321,48 @@ suite('Oberfläche: Aktualisierung während eines Spiels', () => {
       eq(toast(app), 1, 'wieder beendet');
       app.press('Fertig');
       await waitFor(() => updates.log.reloads === 1, 'Neuladen nach Fertig');
+    }),
+  );
+
+  test(
+    'Pausiert und gespeichert hält ein Spiel die neue Version nicht mehr auf (B4): Hinweis nach dem Verlassen, weg nach der Rückkehr, neu geladen erst nach dem Speichern',
+    inApp(async (app) => {
+      const updates = await fakeUpdates(app);
+      const store = await startGame(app, TWO_LEGS);
+      updates.offer();
+      gameOf(app).tap('T20');
+      await saved(app);
+      for (let i = 0; i < 2; i++) {
+        eq(toast(app), 0, 'im Spiel');
+        await leave(app);
+        eq(toast(app), 1, 'nach dem Verlassen');
+        await back(app);
+      }
+      updates.takeOver();
+      await sleep(80);
+      eq(updates.log.reloads, 0, 'im laufenden Spiel');
+      const repair = breakDatabase(app);
+      await leave(app);
+      await waitFor(() => app.visible('#notice'), 'Warnung');
+      await sleep(80);
+      eq([updates.log.reloads, store.getView().paused], [0, true], 'nicht gespeichert: kein Neuladen');
+      repair();
+      (await storageOf(app)).show();
+      await waitFor(() => updates.log.reloads === 1, 'Neuladen nach dem Speichern');
+    }),
+  );
+
+  test(
+    'Ein verlassenes Spiel ohne Dart ist nicht gespeichert und wird deshalb nicht von selbst neu geladen',
+    inApp(async (app) => {
+      const updates = await fakeUpdates(app);
+      const store = await startGame(app, TWO_LEGS);
+      updates.offer();
+      updates.takeOver();
+      await leave(app);
+      await saved(app);
+      await sleep(80);
+      eq([updates.log.reloads, store.getView().paused], [0, true]);
     }),
   );
 
@@ -380,7 +415,7 @@ suite('Oberfläche: Aktualisierung während eines Spiels', () => {
       app.press('Aktualisieren'); // Doppeltipp
       eq([worker.messages.length, app.all('.start-ask').length], [0, 1], 'Doppeltipp');
       app.press('Abbrechen');
-      eq([worker.messages.length, app.all('.start-ask').length, app.doc.activeElement.innerText, store.getMatch() === match], [0, 0, 'Jetzt aktualisieren', true], 'Abbrechen');
+      eq([worker.messages.length, app.all('.start-ask').length, app.doc.activeElement.innerText, sameGame(store, match)], [0, 0, 'Jetzt aktualisieren', true], 'Abbrechen');
 
       app.press('Jetzt aktualisieren');
       app.pass();

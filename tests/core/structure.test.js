@@ -19,6 +19,7 @@ suite('Aufbau', () => {
     const users = [];
     for (const file of app) for (const spec of importsOf(await readText(file))) if (spec.includes('/core/')) users.push(`${file} > ${spec}`);
     eq([...new Set(users)].sort(), [
+      'js/data/matches.js > ../core/model.js',
       'js/data/matches.js > ../core/x01.js',
       'js/data/validate.js > ../core/model.js',
       'js/data/validate.js > ../core/segments.js',
@@ -28,6 +29,7 @@ suite('Aufbau', () => {
       'js/state/correction.js > ../core/x01.js',
       'js/state/match-setup.js > ../core/model.js',
       'js/state/match-view.js > ../core/checkout.js',
+      'js/state/match-view.js > ../core/model.js',
       'js/state/match-view.js > ../core/stats.js',
       'js/state/match-view.js > ../core/x01.js',
       'js/state/match.js > ../core/model.js',

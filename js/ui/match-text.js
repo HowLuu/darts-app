@@ -24,6 +24,13 @@ export const nextStarterText = (index) => fill(index === 0 ? T.game.nextStarterY
 /** Average mit zwei Nachkommastellen, ohne Darts "–" */
 export const averageText = (value) => (value === null ? '–' : value.toFixed(2).replace('.', ','));
 
+/** Zeitpunkt in der Zeitzone des Geräts: "31.12., 14:05" */
+export function timeText(iso) {
+  const at = new Date(iso);
+  const two = (n) => String(n).padStart(2, '0');
+  return `${two(at.getDate())}.${two(at.getMonth() + 1)}., ${two(at.getHours())}:${two(at.getMinutes())}`;
+}
+
 /** "Best of 3", "1 Leg" oder "3 Legs" */
 export function formatText({ type, legs }) {
   if (type === FORMAT.bestOf) return `${T.spielen.bestOf} ${legs}`;

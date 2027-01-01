@@ -4,6 +4,7 @@
  */
 
 import { HIGHEST_CHECKOUT, suggestRoute, suggestSetup } from '../core/checkout.js';
+import { STATUS } from '../core/model.js';
 import { liveTotals } from '../core/stats.js';
 import { DARTS_PER_TURN, replay, startNextLeg } from '../core/x01.js';
 
@@ -38,7 +39,7 @@ function setupRoute(view) {
 }
 
 /**
- * phase: playing, legFinished (wartet auf "Nächstes Leg") oder matchFinished.
+ * phase: playing, legFinished (wartet auf "Nächstes Leg") oder matchFinished. paused: verlassen, nimmt keine Darts an.
  * checkoutInRange: Checkout-Hilfe anzeigen. checkout ist der Weg zum Checkout. Ist er leer, nennt setup die Felder für
  * eine gute nächste Aufnahme. Fehlt auch das, gibt es keinen Vorschlag.
  * turnId und players[].lastTurnId: Kennung der Aufnahme für die Korrektur oder null.
@@ -50,6 +51,7 @@ export function buildMatchView(match) {
   const { players, settings } = match.session;
   return {
     phase: view.phase,
+    paused: match.session.status === STATUS.paused,
     startScore: settings.startScore,
     format: { ...settings.format },
     legNumber: view.leg.number,

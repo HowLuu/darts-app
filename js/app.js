@@ -130,10 +130,12 @@ function refreshUpdate() {
 }
 subscribePwa(refreshUpdate);
 
-// --- Kein Neuladen von selbst, solange ein Spiel offen ist ---
+// --- Kein Neuladen von selbst, solange ein Spiel läuft oder etwas nicht gespeichert ist ---
 function refreshHold() {
-  // Auch das Ergebnis bleibt stehen, bis es mit "Fertig" geschlossen und gespeichert ist
-  holdReload(matchStore.getView() !== null || storage.getState().unsaved);
+  const view = matchStore.getView();
+  // Ein pausiertes Spiel steht in der Datenbank, außer es hat noch keinen Dart. Ein Ergebnis bleibt stehen, bis "Fertig" es schließt.
+  const atRest = view === null || (view.paused && view.hasDarts);
+  holdReload(!atRest || storage.getState().unsaved);
 }
 matchStore.subscribe(() => {
   refreshHold();

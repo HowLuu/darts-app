@@ -5,7 +5,7 @@
  */
 import { T } from '../../js/texts/de.js';
 import { eq, ok, suite, test } from '../core/harness.js';
-import { fixOf, breakDatabase, gameOf, newBox, pressResult, saved, startGame, storageOf, storeOf, waitFor, winLeg, withApp } from './app.js';
+import { askAbort, fixOf, breakDatabase, gameOf, newBox, pressResult, saved, startGame, storageOf, storeOf, waitFor, winLeg, withApp } from './app.js';
 
 const TWO_LEGS = { start: 301, format: { type: 'fixedLegs', legs: 2 } };
 const NOTICE = 'Speichern klappt gerade nicht. Dein Spiel liegt als Notfallkopie auf diesem Gerät. Die App versucht es weiter.';
@@ -126,14 +126,101 @@ suite('Oberfläche: Spiel fortsetzen', () => {
         };
       });
       await open(async (app) => {
-        ok(app.text('.page').includes('Spiel nicht lesbar') && app.all('.card--open-game').length === 0, app.text('.page'));
+        ok(app.text('.page').includes('Spiel nicht lesbar') && app.all('.card--open-game, .list').length === 0, app.text('.page'));
         await app.go('#/spielen');
         await app.navigate('spiel', () => app.press(/^Spiel starten/));
         gameOf(app).tap('S1');
         await saved(app);
         await app.go('#/start');
-        eq(app.text('.card--open-game .btn'), 'Fortsetzen');
+        eq([app.text('.card--open-game .btn'), app.all('.section button').length], ['Fortsetzen', 0]);
+        ok(/^Spiel nicht lesbar 301 · 2 Legs · \d\d\.\d\d\., \d\d:\d\d · bleibt gespeichert$/.test(app.texts('.section .list__row').join()), `beschädigtes einzeln genannt: ${app.texts('.section .list__row')}`);
       });
+    }));
+});
+
+suite('Oberfläche: mehrere offene Spiele', () => {
+  const OPTIONS = [TWO_LEGS, { start: 501, players: 1, format: { type: 'fixedLegs', legs: 1 } }, { start: 501, format: { type: 'bestOf', legs: 5 } }];
+  const rows = (app) => app.texts('[data-game]').map((text) => text.replace(/\d\d\.\d\d\., \d\d:\d\d$/, 'ZEIT'));
+  const ROWS = ['301 · 2 Legs 2 Spieler · ZEIT', '501 · 1 Leg Solo · ZEIT', '501 · Best of 5 2 Spieler · ZEIT'];
+  async function playThree(app) {
+    for (const [i, options] of OPTIONS.entries()) {
+      await startGame(app, options);
+      gameOf(app).tap(['T20', 'T19 T18', 'S1 S2 S3 S4'][i]);
+      await new Promise((r) => setTimeout(r, 3)); // eigene Zeit je Spiel
+      await app.go('#/start');
+    }
+    await saved(app);
+  }
+
+  test('„Start“: das zuletzt gespielte als Karte, die anderen als Zeilen mit Datum und Uhrzeit; ein Tipp setzt genau dieses Spiel fort, auch nach einem Neustart', () =>
+    sameDevice(async (open) => {
+      await open(async (app) => {
+        await playThree(app);
+        eq([app.text('.card--open-game .card__text'), rows(app)], ['501 · Best of 5 · Leg 1', [ROWS[1], ROWS[0]]], 'Start');
+        await app.go('#/spielen');
+        eq([app.all('.card--open-game').length, app.all('[data-game]').length], [1, 0], '„Neues Spiel“ zeigt nur das zuletzt gespielte');
+      });
+      await open(async (app) => {
+        eq([app.text('.card--open-game .card__text'), rows(app)], ['501 · Best of 5 · Leg 1', [ROWS[1], ROWS[0]]], 'nach dem Neustart');
+        await app.navigate('spiel', () => app.all('[data-game]')[1].click());
+        eq([app.text('.game__title'), gameOf(app).slots()], ['301 · 2 Legs', ['T20', '–', '–']], 'das gewählte Spiel');
+        gameOf(app).tap('S5');
+        await app.navigate('spielen', () => app.press('Verlassen'));
+        await app.go('#/start');
+        eq([app.text('.card--open-game .card__text'), rows(app)], ['301 · 2 Legs · Leg 1', [ROWS[2], ROWS[1]]], 'neue Reihenfolge');
+        await app.navigate('spiel', () => app.all('[data-game]')[1].click());
+        eq([app.text('.game__title'), gameOf(app).rests()], ['501 · 1 Leg', ['390']], 'Solo');
+      });
+    }));
+
+  test('Nach „Spiel abbrechen“ und „Fertig“ rückt das zuletzt gespielte nach; „Zurück“ im Browser öffnet keines', () =>
+    withApp({}, async (app) => {
+      await playThree(app);
+      const store = await storeOf(app);
+      await app.navigate('spiel', () => app.press('Fortsetzen'));
+      askAbort(app);
+      await app.navigate('start', () => app.press('Spiel abbrechen'));
+      await waitFor(() => app.all('.card--open-game').length, 'nachgerückt');
+      eq([app.text('.card--open-game .card__text'), rows(app)], ['501 · 1 Leg · Leg 1', [ROWS[0]]], 'Start');
+      app.win.history.back();
+      await new Promise((r) => setTimeout(r, 100));
+      eq([app.win.location.hash, app.doc.body.dataset.route, store.getView().paused], ['#/start', 'start', true], 'Zurück');
+      await app.navigate('spiel', () => app.press('Fortsetzen'));
+      gameOf(app).tap('T20 T20 T20 T20 T20 S20 S20 S10 D20'); // Rest 390
+      eq(store.getView().phase, 'matchFinished');
+      app.pass();
+      await app.navigate('spielen', () => app.press('Fertig'));
+      await waitFor(() => app.all('.card--open-game').length, 'nachgerückt auf „Neues Spiel“');
+      eq(app.text('.card--open-game .card__text'), '301 · 2 Legs · Leg 1');
+    }));
+
+  test('Lässt sich ein Spiel gerade nicht laden, steht das darunter und nichts wechselt; ein zweiter Tipp geht später', () =>
+    withApp({}, async (app) => {
+      await playThree(app);
+      const store = await storeOf(app);
+      const match = store.getMatch();
+      const repair = breakDatabase(app);
+      app.click('[data-game]');
+      await waitFor(() => app.text('.page').includes('Das Spiel lässt sich gerade nicht laden.'), 'Hinweis');
+      eq([store.getMatch() === match, app.doc.body.dataset.route], [true, 'start']);
+      repair();
+      await app.navigate('spiel', () => app.click('[data-game]'));
+      eq(app.text('.game__title'), '501 · 1 Leg');
+    }));
+
+  test('Zwei Zeilen schnell hintereinander: Es öffnet sich das erste. Wer vorher weggeht, bleibt auf der neuen Seite', () =>
+    withApp({}, async (app) => {
+      await playThree(app);
+      const store = await storeOf(app);
+      const match = store.getMatch();
+      app.click('[data-game]');
+      await app.go('#/training');
+      await new Promise((r) => setTimeout(r, 100));
+      if (app.doc.body.dataset.route === 'training') ok(store.getMatch() === match, 'weggegangen, trotzdem gewechselt');
+      await app.go('#/start');
+      const first = app.all('[data-game]')[0].dataset.game;
+      await app.navigate('spiel', () => app.all('[data-game]').forEach((row) => row.click()));
+      eq(store.getMatch().session.id, first);
     }));
 });
 

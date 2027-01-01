@@ -1,6 +1,6 @@
 /* Oberfläche: Seiten, Spiel einrichten, Schnellwahl. */
 import { eq, ok, suite, test } from '../core/harness.js';
-import { gameOf, pressResult, startGame, storeOf, winLeg, withApp } from './app.js';
+import { gameOf, pressResult, saved, startGame, storageOf, storeOf, winLeg, withApp } from './app.js';
 
 const PAGES = [
   ['start', 'Darts'],
@@ -68,16 +68,6 @@ function playMatch(app, store, { startScore, solo, type, legs, first }, name) {
     if (solo) ok(!/gewinn|Gast|Unentschieden/.test(app.text('.result')), `${at}: Wertung bei Solo`);
     return { type: kind, legs: leg };
   }
-}
-/** Bestätigt die Abfrage, nach der kurzen Sperre gegen Doppeltipp. */
-function pressReplace(app) {
-  app.pass();
-  app.press('Ersetzen');
-}
-/** Tippt „Spiel starten“ und bestätigt die Abfrage, falls es noch ein Spiel gibt. */
-function pressStart(app) {
-  app.press(/^Spiel starten/);
-  if (app.all('.start-ask').length) pressReplace(app);
 }
 
 suite('Oberfläche: Seiten und Spiel einrichten', () => {
@@ -185,7 +175,7 @@ suite('Oberfläche: Seiten und Spiel einrichten', () => {
       for (const [number, first] of [[0.2, 0], [0.8, 1], [0.49, 0], [0.5, 1]]) {
         let draws = 0;
         app.win.Math.random = () => (draws++, number);
-        await app.navigate('spiel', () => pressStart(app));
+        await app.navigate('spiel', () => app.press(/^Spiel starten/));
         eq([draws, store.getMatch().session.settings.firstPlayerId === store.getView().players[first].id, gameOf(app).active()], [1, true, [first]], `Zahl ${number}`);
         await app.go('#/spielen');
         eq(controls(app)['Erster Anwurf'], ['Du', 'Gast', 'Zufall*'], 'Auswahl');
@@ -217,9 +207,12 @@ suite('Oberfläche: Seiten und Spiel einrichten', () => {
       app.win.Math.random = original;
     }));
 
-  test('„Spiel starten“ fragt nach, solange ein Spiel offen ist. Abbrechen ändert nichts, Ersetzen startet das neue', () =>
+  test('„Spiel starten“ bei offenem Spiel: ohne Rückfrage, das alte ist pausiert und geht über „Start“ genau dort weiter; nur ohne Dart entfällt es, ein beendetes ist geschlossen', () =>
     withApp({ hash: '#/spielen' }, async (app) => {
       const store = await storeOf(app);
+      const storage = await storageOf(app);
+      /** Legs, Aufnahmen, Darts und Protokoll, ohne Rücksicht auf die Reihenfolge von Feldern und Datensätzen: Das Spiel kommt aus der Datenbank. */
+      const content = ({ legs, turns, darts, revisions }) => JSON.stringify([legs, turns, darts, revisions].map((list) => [...list].sort((a, b) => (a.id < b.id ? -1 : 1))), (key, v) => (v && typeof v === 'object' && !Array.isArray(v) ? Object.fromEntries(Object.entries(v).sort(([a], [b]) => (a < b ? -1 : 1))) : v));
       const two = { start: 301, format: { type: 'fixedLegs', legs: 2 } };
       const cases = {
         'noch ohne Dart': () => {},
@@ -242,46 +235,37 @@ suite('Oberfläche: Seiten und Spiel einrichten', () => {
         const screen = app.one('.game').innerHTML;
         await app.navigate('spielen', () => app.press('Verlassen'));
         const match = store.getMatch();
-        const copy = JSON.stringify(match);
-        const page = app.one('.page').innerText;
-        eq(app.all('.start-ask').length, 0, `${name}: Abfrage schon beim Öffnen`);
-
-        app.press(/^Spiel starten/);
-        eq([app.text('.start-ask__title'), app.texts('.action-bar .btn'), app.win.location.hash], ['Vorhandenes Spiel ersetzen?', ['Abbrechen', 'Ersetzen'], '#/spielen'], name);
-        ok(store.getMatch() === match, `${name}: schon vor der Bestätigung ersetzt`);
-        app.press('Abbrechen');
-        eq([app.all('.start-ask').length, app.one('.page').innerText], [0, page], `${name}: Seite nach Abbrechen`);
-        ok(store.getMatch() === match && JSON.stringify(match) === copy, `${name}: Spiel geändert`);
-        await app.go('#/spiel');
-        eq(app.all('.pcard, .turn, .result').map((el) => el.outerHTML).filter((x) => !screen.includes(x)).length, 0, `${name}: Anzeige nach der Rückkehr`);
-
-        await app.navigate('spielen', () => app.press('Verlassen'));
-        app.press(/^Spiel starten/);
-        app.press('Ersetzen'); // Doppeltipp auf „Spiel starten“
-        await new Promise((resolve) => setTimeout(resolve, 30));
-        eq([store.getMatch() === match, app.win.location.hash, app.all('.start-ask').length], [true, '#/spielen', 1], `${name}: Doppeltipp`);
-        await app.navigate('spiel', () => pressReplace(app));
-        ok(store.getMatch() !== match, `${name}: nicht ersetzt`);
+        await app.navigate('spiel', () => {
+          app.press(/^Spiel starten/);
+          app.press(/^Spiel starten/); // Doppeltipp
+        });
         eq([store.getMatch().darts.length, app.text('.game__title'), gameOf(app).result()], [0, '501 · Best of 3', null], `${name}: neues Spiel`);
-        await app.navigate('spielen', () => app.press('Verlassen'));
+        await saved(app);
+        const others = storage.getOpenGames().map((g) => g.id);
+        const kept = name !== 'noch ohne Dart' && name !== 'nach dem Matchende';
+        eq(others, kept ? [match.session.id] : [], `${name}: weitere offene Spiele`);
+        if (kept) {
+          await app.go('#/start');
+          await app.navigate('spiel', () => app.click('[data-game]'));
+          eq(content(store.getMatch()), content(match), `${name}: Spiel geändert`);
+          eq(app.all('.pcard, .turn, .result').map((el) => el.outerHTML).filter((x) => !screen.includes(x)).length, 0, `${name}: Anzeige nach der Rückkehr`);
+          eq(storage.getOpenGames(), [], `${name}: das Spiel ohne Dart ist weg`);
+        }
+        store.abort();
+        await saved(app);
+        await app.go('#/spielen');
       }
     }));
 
-  test('Abfrage bei „Spiel starten“: geänderte Auswahl schließt sie, Abbrechen lost nichts aus, abgelehnter Start behält das alte Spiel', () =>
+  test('„Spiel starten“ bei offenem Spiel: abgelehnter Start behält das alte und lost höchstens einmal aus', () =>
     withApp({ hash: '#/spielen' }, async (app) => {
       const store = await startGame(app, { start: 301 });
       await app.navigate('spielen', () => app.press('Verlassen'));
       const match = store.getMatch();
-      app.press(/^Spiel starten/);
       app.press('Zufall');
-      eq([app.all('.start-ask').length, startLabel(app)], [0, 'Spiel starten · 501 · Best of 3'], 'Auswahl geändert');
-
       const original = app.win.Math.random;
       let draws = 0;
       app.win.Math.random = () => (draws++, 0.8);
-      app.press(/^Spiel starten/);
-      app.press('Abbrechen');
-      eq([draws, store.getMatch() === match], [0, true], 'Abbrechen');
 
       const { start } = store;
       const consoleError = app.win.console.error;
@@ -291,14 +275,13 @@ suite('Oberfläche: Seiten und Spiel einrichten', () => {
         throw new Error('abgelehnt');
       };
       app.press(/^Spiel starten/);
-      pressReplace(app);
       await new Promise((resolve) => setTimeout(resolve, 50));
       eq([app.win.location.hash, logged, store.getMatch() === match], ['#/spielen', 1, true], 'abgelehnt');
       store.start = start;
       app.win.console.error = consoleError;
       draws = 0;
-      await app.navigate('spiel', () => pressReplace(app));
-      eq([draws, gameOf(app).active()], [1, [1]], 'Ersetzen lost einmal aus');
+      await app.navigate('spiel', () => app.press(/^Spiel starten/));
+      eq([draws, gameOf(app).active()], [1, [1]], 'einmal ausgelost');
       app.win.Math.random = original;
     }));
 

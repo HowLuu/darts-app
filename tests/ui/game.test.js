@@ -5,7 +5,7 @@ import { liveAverage } from '../../js/core/stats.js';
 import { replay } from '../../js/core/x01.js';
 import { segmentLabel, segmentShort } from '../../js/ui/segments.js';
 import { eq, ok, random, randomDart, suite, test } from '../core/harness.js';
-import { askRestart, fixOf, gameOf, pressResult, startGame, storeOf, waitFor, winLeg, withApp } from './app.js';
+import { askAbort, askRestart, fixOf, gameOf, pressResult, sameGame, saved, startGame, storageOf, storeOf, waitFor, winLeg, withApp } from './app.js';
 
 const inGame = (options, fn) => () =>
   withApp({ hash: '#/spielen' }, async (app) => {
@@ -242,7 +242,7 @@ suite('Oberfläche: Spielbildschirm', () => {
       game.tap('S1');
       askRestart(app);
       blocked('Abfrage');
-      app.press('Abbrechen');
+      app.press('Weiterspielen');
       free('nach der Abfrage', 1);
       game.tap('S1');
       askRestart(app);
@@ -652,7 +652,7 @@ suite('Oberfläche: Leg- und Matchende', () => {
         const [match, screen] = [store.getMatch(), fullSnapshot(app)];
         await app.navigate('spielen', () => app.press('Verlassen'));
         await app.go('#/spiel');
-        ok(store.getMatch() === match, 'Match geändert');
+        ok(sameGame(store, match), 'Match geändert');
         eq(fullSnapshot(app), screen, last ? 'Matchende' : 'Leg-Ende');
         if (!last) pressResult(app, 'Nächstes Leg');
       }
@@ -662,15 +662,15 @@ suite('Oberfläche: Leg- und Matchende', () => {
   );
 
   test(
-    'Neustart über dem Ergebnis: Abbrechen zeigt es unverändert, „Neu starten“ beginnt neu',
+    'Neustart über dem Ergebnis: „Weiterspielen“ zeigt es unverändert, „Neu starten“ beginnt neu',
     inGame({ start: 301, format: bestOf(3) }, (game, app, store) => {
       winLeg(app, store, 0);
       const screen = fullSnapshot(app);
       askRestart(app);
       eq([app.win.getComputedStyle(app.one('.result')).visibility, app.visible('.pad__ask')], ['hidden', true], 'Abfrage');
       eq(app.win.getComputedStyle(app.all('.btn').find((b) => b.textContent === 'Nächstes Leg')).visibility, 'hidden', 'Taste hinter der Abfrage');
-      app.press('Abbrechen');
-      eq(fullSnapshot(app), screen, 'nach Abbrechen');
+      app.press('Weiterspielen');
+      eq(fullSnapshot(app), screen, 'nach „Weiterspielen“');
       eq(game.result().buttons, ['Zurück', 'Nächstes Leg'], 'Tasten');
       app.pass();
       askRestart(app);
@@ -752,16 +752,16 @@ suite('Oberfläche: Leg- und Matchende', () => {
 
 suite('Oberfläche: Neustart, „Verlassen“ und Rückkehr', () => {
   test(
-    '„Neues Spiel starten“ fragt nach. Abbrechen lässt Spiel und Anzeige vollständig unverändert',
+    '„Neues Spiel starten“ fragt nach. „Weiterspielen“ lässt Spiel und Anzeige vollständig unverändert',
     inGame({ start: 301 }, (game, app, store) => {
       game.tap('T20 S5');
       const [match, screen, status] = [store.getMatch(), snapshot(app), game.status()];
       const copy = JSON.stringify(match);
       askRestart(app);
-      eq([app.text('.pad__ask-title'), app.visible('.pad__ask')], ['Spiel neu starten?', true], 'Abfrage');
+      eq([app.text('.pad__ask-title'), app.text('.pad__ask p'), app.visible('.pad__ask')], ['Spiel neu starten?', 'Das aktuelle Spiel wird abgebrochen und zählt weder als Sieg noch als Niederlage. Die Einstellungen bleiben gleich.', true], 'Abfrage');
       eq(app.all('.game .pad .key').filter((k) => app.win.getComputedStyle(k).visibility !== 'hidden').length, 0, 'Tasten hinter der Abfrage');
       ok(store.getMatch() === match, 'Spiel schon vor der Bestätigung geändert');
-      app.press('Abbrechen');
+      app.press('Weiterspielen');
       ok(store.getMatch() === match && JSON.stringify(match) === copy, 'Spiel geändert');
       eq([snapshot(app), game.status(), app.all('.pad__ask').length], [screen, status, 0], 'Anzeige');
       app.pass();
@@ -794,10 +794,10 @@ suite('Oberfläche: Neustart, „Verlassen“ und Rückkehr', () => {
       game.tap('T20 T20 T20 S5');
       const [match, screen] = [store.getMatch(), snapshot(app)];
       await app.navigate('spielen', () => app.press('Verlassen'));
-      ok(store.getMatch() === match, 'nach Verlassen');
+      ok(sameGame(store, match) && store.getView().paused, 'nach Verlassen');
       await app.go('#/statistik');
       await app.go('#/spiel');
-      ok(store.getMatch() === match, 'nach der Rückkehr');
+      ok(sameGame(store, match) && !store.getView().paused, 'nach der Rückkehr');
       eq([snapshot(app), game.status()], [screen, 'Gast ist dran.'], 'Anzeige');
       game.undo(2);
       eq([game.active(), game.slots()], [[0], ['T20', 'T20', '–']], 'Rückgängig nach der Rückkehr');
@@ -816,11 +816,11 @@ suite('Oberfläche: Neustart, „Verlassen“ und Rückkehr', () => {
 });
 
 suite('Oberfläche: Menü', () => {
-  const rowsOf = (hasDarts) => ['Checkout-Hilfe', `Aufnahmen korrigieren ${hasDarts ? 'ändern, entfernen, ergänzen' : 'noch keine Darts'}`, 'Neues Spiel starten'];
+  const rowsOf = (hasDarts, over) => ['Checkout-Hilfe', `Aufnahmen korrigieren ${hasDarts ? 'ändern, entfernen, ergänzen' : 'noch keine Darts'}`, 'Neues Spiel starten', ...(over ? [] : ['Spiel abbrechen'])];
   const shownKeys = (app) => app.all('.pad__row button').filter((k) => app.win.getComputedStyle(k).visibility !== 'hidden').length;
   const escape = (app) => app.doc.dispatchEvent(new app.win.KeyboardEvent('keydown', { key: 'Escape' }));
 
-  test('Genau drei Punkte; Öffnen und Schließen auf allen Wegen ändert nichts, in jeder Lage des Spiels', () =>
+  test('Genau vier Punkte, am Matchende ohne „Spiel abbrechen“; Öffnen und Schließen auf allen Wegen ändert nichts, in jeder Lage des Spiels', () =>
     withApp({ hash: '#/spielen' }, async (app) => {
       const LEG_301 = 'T20 T20 T20 MISS MISS MISS T20 T7 D20';
       const CASES = {
@@ -846,7 +846,8 @@ suite('Oberfläche: Menü', () => {
         for (const [way, close] of Object.entries(ways)) {
           const at = `${name}, ${way}`;
           app.press('Menü');
-          eq([app.texts('.pad__menu .list__row'), app.visible('.pad__menu'), shownKeys(app)], [rowsOf(codes !== ''), true, 0], at);
+          eq([app.texts('.pad__menu li:not([hidden]) .list__row'), app.visible('.pad__menu'), shownKeys(app)], [rowsOf(codes !== '', name.startsWith('Matchende')), true, 0], at);
+          eq(app.visible('.pad__menu li[hidden]'), false, `${at}: ausgeblendeter Punkt sichtbar`);
           eq([app.one('[aria-expanded]').getAttribute('aria-expanded'), app.doc.activeElement.textContent], ['true', 'Checkout-Hilfe'], `${at}: Bedienhilfen offen`);
           eq([fullSnapshot(app), game.status()], before.slice(0, 2), `${at}: Anzeige bei offenem Menü`);
           app.pass();
@@ -872,7 +873,7 @@ suite('Oberfläche: Menü', () => {
       await app.navigate('spielen', () => app.press('Verlassen'));
       await app.go('#/spiel');
       eq([app.all('.pad__menu').length, shownKeys(app)], [0, 30], 'nach der Rückkehr');
-      ok(store.getMatch() === match, 'Spiel geändert');
+      ok(sameGame(store, match), 'Spiel geändert');
     }),
   );
 
@@ -915,9 +916,11 @@ suite('Oberfläche: Menü', () => {
       const settings = settingsOf(store.getMatch());
       const asks = (at) => {
         const [match, screen, status] = [store.getMatch(), fullSnapshot(app), game.status()];
-        for (const cancel of [() => app.press('Abbrechen'), () => app.press('Menü'), () => escape(app)]) {
+        const over = store.getView().phase === 'matchFinished';
+        for (const cancel of [() => app.press(over ? 'Abbrechen' : 'Weiterspielen'), () => app.press('Menü'), () => escape(app)]) {
           askRestart(app);
           eq([app.text('.pad__ask-title'), app.all('.pad__menu').length, shownKeys(app)], ['Spiel neu starten?', 0, 0], at);
+          eq(app.text('.pad__ask p').startsWith(over ? 'Das beendete Match bleibt gespeichert.' : 'Das aktuelle Spiel wird abgebrochen'), true, `${at}: Text`);
           cancel();
           app.pass();
           eq([app.all('.pad__ask, .pad__menu').length, fullSnapshot(app), game.status()], [0, screen, status], `${at}: nach Abbrechen`);
@@ -965,8 +968,8 @@ suite('Oberfläche: Menü', () => {
       app.press('Schließen');
       untouched('Schließen');
       askRestart(app);
-      app.press('Abbrechen');
-      untouched('Abbrechen');
+      app.press('Weiterspielen');
+      untouched('Weiterspielen');
       app.press('Menü');
       app.press('Neues Spiel starten');
       const match = store.getMatch();
@@ -980,6 +983,118 @@ suite('Oberfläche: Menü', () => {
       untouched('Neustart ohne Abfrage');
       game.tap('S20');
       eq(game.slots(), ['S20', '–', '–'], 'danach');
+    }),
+  );
+});
+
+suite('Oberfläche: „Spiel abbrechen“', () => {
+  const two = { start: 301, format: fixedLegs(2) };
+  const TEXT = 'Es lässt sich danach nicht fortsetzen und zählt weder als Sieg noch als Niederlage. Deine Darts bleiben gespeichert.';
+  const CASES = {
+    'mitten in der Aufnahme': (game) => game.tap('T20 S5'),
+    'nach Bust': (game) => game.tap('T20 T20 T20 MISS MISS MISS T20 T20 T20'),
+    'am Leg-Ende': (game, app, store) => winLeg(app, store, 0),
+    'im zweiten Leg ohne Dart': (game, app, store) => {
+      winLeg(app, store, 0);
+      pressResult(app, 'Nächstes Leg');
+    },
+    'nach einer Korrektur': (game, app) => {
+      const fix = fixOf(app);
+      game.tap('T20 T20 T20 S1');
+      fix.open();
+      fix.openTurn(1);
+      fix.pickDart(0);
+      fix.tap('S1');
+      fix.apply();
+    },
+  };
+  const escape = (app) => app.doc.dispatchEvent(new app.win.KeyboardEvent('keydown', { key: 'Escape' }));
+
+  test('In jeder Lage: fragt nach, „Weiterspielen“, Menü und Escape ändern nichts; bestätigt ist das Match beendet, aus der Liste weg und kommt auch über „Zurück“ nicht wieder', () =>
+    withApp({ hash: '#/spielen' }, async (app) => {
+      const storage = await storageOf(app);
+      for (const [name, play] of Object.entries(CASES)) {
+        const store = await startGame(app, two);
+        const game = gameOf(app);
+        play(game, app, store);
+        const [match, screen, status] = [store.getMatch(), fullSnapshot(app), game.status()];
+        for (const cancel of [() => app.press('Weiterspielen'), () => app.press('Menü'), () => escape(app)]) {
+          askAbort(app);
+          eq([app.text('.pad__ask-title'), app.text('.pad__ask p'), app.texts('.pad__ask .btn'), app.doc.activeElement.innerText], ['Spiel abbrechen?', TEXT, ['Weiterspielen', 'Spiel abbrechen'], 'Weiterspielen'], name);
+          cancel();
+          app.pass();
+          eq([store.getMatch() === match, fullSnapshot(app), game.status(), app.all('.pad__ask').length], [true, screen, status, 0], `${name}: nichts geändert`);
+        }
+        const given = [];
+        const { abort } = store;
+        store.abort = () => (given.push(store.getMatch()), abort());
+        askAbort(app);
+        await app.navigate('start', () => app.press('Spiel abbrechen'));
+        store.abort = abort;
+        await saved(app);
+        eq([given.length, store.getMatch(), storage.getOpenGames(), app.all('.open-game').length], [1, null, [], 0], `${name}: beendet`);
+        ok(app.text('.page').includes('Kein offenes Spiel'), `${name}: „Start“`);
+        await app.navigate('spielen', () => (app.win.location.hash = '#/spiel'));
+        eq([app.text('h1'), store.getMatch()], ['Neues Spiel', null], `${name}: keine Rückkehr`);
+      }
+    }));
+
+  test(
+    'Doppeltipp auf den Menüpunkt bricht nicht ab; die Taste zweimal getippt bricht genau ein Spiel ab',
+    inGame(two, async (game, app, store) => {
+      const storage = await storageOf(app);
+      game.tap('T19');
+      const first = store.getMatch().session.id;
+      await app.go('#/spielen');
+      await app.navigate('spiel', () => app.press(/^Spiel starten/));
+      game.tap('T20');
+      await saved(app);
+      app.press('Menü');
+      app.press('Spiel abbrechen');
+      const match = store.getMatch();
+      app.press('Spiel abbrechen');
+      eq([store.getMatch() === match, app.visible('.pad__ask')], [true, true], 'Doppeltipp auf den Menüpunkt');
+      app.pass();
+      await app.navigate('start', () => {
+        const button = app.all('.pad__ask .btn')[1];
+        button.click();
+        button.click();
+      });
+      await waitFor(() => store.getMatch(), 'das andere Spiel rückt nach');
+      eq([store.getMatch().session.id, storage.getOpenGames().length], [first, 0], 'das andere bleibt');
+    }),
+  );
+
+  test(
+    'Ohne Dart (B6): fragt auch nach und sagt, dass nichts gespeichert wird; danach „Start“ ohne Spiel',
+    inGame(two, async (game, app, store) => {
+      for (const codes of ['', 'T20']) {
+        if (codes) {
+          await startGame(app, two);
+          game.tap(codes);
+          game.undo();
+        }
+        askAbort(app);
+        eq(app.text('.pad__ask p'), 'Es wurde noch kein Dart geworfen, das Spiel wird nicht gespeichert.', 'Text');
+        await app.navigate('start', () => app.press('Spiel abbrechen'));
+        await saved(app);
+        eq([store.getMatch(), app.all('.open-game').length], [null, 0]);
+      }
+    }),
+  );
+
+  test(
+    '„Neu starten“ bricht das laufende Spiel ab: Es steht danach nicht mehr in der Liste',
+    inGame(two, async (game, app, store) => {
+      game.tap('T20 S5');
+      const old = store.getMatch().session.id;
+      askRestart(app);
+      app.press('Neu starten');
+      app.pass();
+      game.tap('S1');
+      await saved(app);
+      const games = (await storageOf(app)).getOpenGames().map((g) => g.id);
+      eq([games.length, store.getMatch().session.id !== old], [0, true]);
     }),
   );
 });

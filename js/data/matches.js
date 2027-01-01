@@ -6,11 +6,16 @@
  * das Spiel ganz aus der Datenbank. Mit dem nächsten Dart kommt es neu hinein, ohne die zurückgenommenen Darts und ihr Protokoll.
  */
 
+import { STATUS } from '../core/model.js';
 import { rebuild } from '../core/x01.js';
 import { PARTS, validateMatch } from './validate.js';
 
 const TABLES_OF_MATCH = ['sessions', ...Object.values(PARTS)];
 const alive = (record) => !record.deletedAt;
+
+/** Offen: läuft, ist pausiert oder beendet, aber noch nicht mit "Fertig" geschlossen. Abgebrochene Spiele sind nicht offen. */
+export const isOpen = ({ status, closedAt, deletedAt }) =>
+  !deletedAt && (status === STATUS.running || status === STATUS.paused || (status === STATUS.finished && !closedAt));
 
 /**
  * Der Teil eines Spielstands, der in die Datenbank gehört, oder null ohne aktiven Dart.

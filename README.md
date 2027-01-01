@@ -5,8 +5,8 @@ Persönliche Darts-App (Dartszähler, Training, Statistik). Läuft im Browser, o
 Ganze Matches (301/501, Best of oder Leg-Anzahl, zu zweit oder solo) sind spielbar, mit Checkout-Hilfe, Rückgängig und Korrektur.
 Getestet ist die Version am Windows-PC sowie auf iPhone und iPad, dort auch das Update von 0.5.0 auf 0.5.1, Offline-Betrieb, App-Wechsel und
 wach bleibender Bildschirm; das Update von 0.4.0 auf 0.5.1 ist nur am PC simuliert (Einzelheiten in `docs/TESTBERICHT.md`).
-**In Arbeit (Zweig `phase-4`, noch nicht veröffentlicht):** Das offene Spiel wird auf dem Gerät gespeichert und auf „Start“ mit „Fortsetzen“
-angeboten. Auf iPhone und iPad ist das noch nicht geprüft. Die veröffentlichte Version 0.5.1 speichert noch keine Spiele. Konzept: Version 1.0 mit Ergänzung „Mobile First“.
+**In Arbeit (Zweig `phase-4`, noch nicht veröffentlicht):** Offene Spiele werden auf dem Gerät gespeichert und auf „Start“ mit „Fortsetzen“
+angeboten, auch mehrere. Das Speichern eines Spiels ist auf iPhone und iPad geprüft, mehrere offene Spiele und „Spiel abbrechen“ noch nicht. Die veröffentlichte Version 0.5.1 speichert noch keine Spiele. Konzept: Version 1.0 mit Ergänzung „Mobile First“.
 
 ## App starten
 
@@ -25,7 +25,7 @@ veröffentlichten App auf GitHub Pages (https).
 
 ## Automatische Prüfung (ca. 1 Minute, am PC)
 
-**Doppelklick auf `start-tests.bat`.** Der Browser öffnet eine Testseite, oben steht nach ein bis zwei Minuten „536 bestanden, 0 fehlgeschlagen“.
+**Doppelklick auf `start-tests.bat`.** Der Browser öffnet eine Testseite, oben steht nach ein bis zwei Minuten „561 bestanden, 0 fehlgeschlagen“.
 Das schwarze Fenster danach schließen.
 
 ## So prüfst du die Oberfläche von Hand (ca. 10 Minuten, am besten auf dem iPhone)
@@ -59,7 +59,7 @@ Spielbildschirm (ohne Tab-Leiste, nichts scrollt)
 - [ ] Matchende: Matchsieger, „Unentschieden“ oder bei Solo „Alle Legs gespielt“. „Nochmal“ startet mit denselben Einstellungen und demselben
       ersten Spieler. „Fertig“ schließt das Match und öffnet „Neues Spiel“, danach geht kein Rückgängig mehr.
 - [ ] Rückgängig nach Leg-Ende, direkt nach „Nächstes Leg“ und nach Matchende öffnet das Leg wieder.
-- [ ] „Menü“ öffnet an der Stelle der Tasten drei Punkte. „Schließen“ ändert nichts. „Aufnahmen korrigieren“ geht ab dem ersten Dart.
+- [ ] „Menü“ öffnet an der Stelle der Tasten vier Punkte, am Matchende drei. „Schließen“ ändert nichts. „Aufnahmen korrigieren“ geht ab dem ersten Dart.
 - [ ] Korrektur öffnen: auf einen geworfenen Dart, auf „Letzte Aufnahme“ oder Menü › Aufnahmen korrigieren (alle Aufnahmen, auch frühere Legs).
 - [ ] Treffer ändern: Dart antippen, neuen Treffer eingeben. Die Vorschau zeigt vorher und nachher. Erst „Übernehmen“ ändert das Spiel.
 - [ ] Vergessener Dart: „+ 1“, „+ 2“ oder „+ 3“ antippen, Treffer eingeben. Die folgenden Darts rücken nach, auch zum anderen Spieler.
@@ -68,11 +68,14 @@ Spielbildschirm (ohne Tab-Leiste, nichts scrollt)
 - [ ] Nachrücken geht nur im zuletzt gespielten Leg und nur, bis das nächste gestartet ist. Sonst ist „Übernehmen“ gesperrt und der Grund steht da.
 - [ ] Menü › Checkout-Hilfe: Ausschalten blendet den Checkout-Weg sofort aus, nichts verschiebt sich. Derselbe Schalter steht in den Einstellungen.
       Nach dem Neuladen der App ist die Hilfe wieder an.
-- [ ] Menü › Neues Spiel starten: vor dem ersten Dart ohne Rückfrage, danach mit. „Abbrechen“ ändert nichts, „Neu starten“ beginnt mit denselben Einstellungen.
-- [ ] „Verlassen“: Auf „Neues Spiel“ steht oben die Karte „Offenes Spiel“ mit Format, Leg, Legstand, Rest und Spieler am Zug.
+- [ ] Menü › Neues Spiel starten: vor dem ersten Dart ohne Rückfrage, danach mit. „Weiterspielen“ ändert nichts, „Neu starten“ bricht das Spiel ab
+      und beginnt mit denselben Einstellungen.
+- [ ] Menü › Spiel abbrechen: fragt immer nach. „Weiterspielen“ ändert nichts, „Spiel abbrechen“ beendet das Match ohne Sieger und öffnet „Start“.
+      Es wird dort nicht mehr angeboten, seine Darts bleiben gespeichert. Ohne Dart sagt die Abfrage, dass nichts gespeichert wird.
+- [ ] „Verlassen“ pausiert das Spiel ohne Rückfrage: Auf „Neues Spiel“ steht oben die Karte „Offenes Spiel“ mit Format, Leg, Legstand, Rest und Spieler am Zug.
       „Zurück zum Spiel“ öffnet es genau so, wie es war, auch nach einem Besuch anderer Seiten.
 - [ ] Auch ein beendetes Match bleibt nach „Verlassen“ offen, Rückgängig geht weiter. Erst „Fertig“ oder ein neues Spiel schließt es.
-- [ ] „Verlassen“ und dann „Spiel starten“: Die App fragt nach. „Abbrechen“ behält das alte Spiel, „Ersetzen“ startet das neue.
+- [ ] „Verlassen“ und dann „Spiel starten“: Das neue Spiel beginnt ohne Rückfrage, das alte steht pausiert auf „Start“. Nur ein Spiel ohne Dart entfällt.
 - [ ] Während des Spiels bleibt der Bildschirm an, am Matchende und nach „Verlassen“ geht er wie gewohnt aus. Als App vom Home-Bildschirm
       braucht das iOS 18.4 oder neuer. Über das WLAN (http) geht es nicht, dafür braucht der Browser https.
 - [ ] iPhone quer: Anzeige links, Tasten rechts.
@@ -82,6 +85,9 @@ Speichern und Fortsetzen
 - [ ] Ein paar Darts werfen, die App ganz schließen und neu öffnen: Auf „Start“ steht das Spiel mit „Fortsetzen“, jeder Dart ist da.
 - [ ] Dasselbe nach einem Bust, am Leg-Ende, nach einer Korrektur und am Matchende (dort „Ergebnis ansehen“). Rückgängig geht danach weiter.
 - [ ] Nach „Fertig“ wird das Match nicht mehr angeboten. Ein Spiel ohne Dart wird nicht gespeichert.
+- [ ] Mehrere Spiele beginnen und verlassen: Auf „Start“ steht das zuletzt gespielte als Karte, die anderen darunter mit Datum und Uhrzeit.
+      Antippen setzt genau dieses Spiel fort, auch nach einem Neustart der App.
+- [ ] „Fortsetzen“ und „Letzte Spiele“ sind auf „Start“ immer gleich hoch, ob Solo, zu zweit oder ohne Spiel.
 - [ ] Am PC die App in einem zweiten Tab öffnen: Dort steht nur „Schon geöffnet“. Den ersten Tab schließen: Der zweite zeigt das Spiel.
 - [ ] Einstellungen: „Dauerhafter Speicher“ zeigt, ob der Browser die Daten auch bei wenig Platz behält.
 
@@ -105,14 +111,14 @@ js/app.js   Einstieg: Navigation, Seitenwechsel, Update-Hinweis (nie während ei
 js/config.js, js/texts/de.js     Einstellungen und alle deutschen Texte
 js/ui/      Bausteine (dom, icons, components, nav, router, segments, match-text), pages/ (9 Seiten)
             und game/: result.js (Ergebnis am Leg- und Matchende), menu.js (Menü im Spiel),
-            open-game.js (Karte zum offenen Spiel), keypad.js (Eingabetasten), correction.js (Korrekturansicht), alle reine Anzeige;
+            open-game.js (Karte und Zeilen zu offenen Spielen), keypad.js (Eingabetasten), correction.js (Korrekturansicht), alle reine Anzeige;
             reload-guard.js (Rückfrage des Browsers vor dem Neuladen), wake-lock.js (Bildschirm wach halten)
 js/theme-boot.js, js/state/theme.js   Erscheinungsbild (dauerhaft gespeichert)
 js/state/   quickpicks.js – Schnellwahl-Einstellung (nur im Arbeitsspeicher)
             checkout-help.js – Schalter der Checkout-Hilfe (ebenso)
             match-setup.js – Auswahl für ein neues Spiel, startet match.js, enthält den Schnellstart (siehe unten)
-            match.js – laufendes Spiel, ruft js/core/ auf; match-view.js – alle Anzeigewerte des Spielbildschirms
-            storage.js – speichert jeden neuen Stand aus match.js und lädt ihn beim Start (siehe „Speicherung“)
+            match.js – zuletzt gespieltes Spiel, pausieren, fortsetzen, wechseln, abbrechen, ruft js/core/ auf; match-view.js – alle Anzeigewerte des Spielbildschirms
+            storage.js – speichert jeden neuen Stand aus match.js, kennt alle offenen Spiele und lädt sie (siehe „Speicherung“)
             correction.js – Entwurf, Vorschau und Nachrücken der Korrektur, übernommen wird in match.js
 js/core/    Spiellogik ohne Oberfläche und Speicherung:
             segments (Treffer), model (Datensätze), x01 (Regeln, Ablauf, Rückgängig), correction (Korrektur),
@@ -134,7 +140,10 @@ docs/       CHANGELOG.md, TESTBERICHT.md
 
 - **Speichern:** Jeder Dart, jedes Rückgängig, jede Korrektur und jeder Wechsel geht sofort in die Datenbank `darts-app` auf dem Gerät. Eine
   Transaktion enthält immer einen vollständigen Stand, ganz oder gar nicht. Es läuft nur ein Schreibvorgang, das Spiel wartet nie darauf.
-- **Laden:** Beim Start wird nur das zuletzt offene Spiel gelesen, geprüft und auf „Start“ angeboten. Laden schreibt nichts.
+- **Laden:** Beim Start wird nur das zuletzt gespielte offene Spiel ganz gelesen, geprüft und auf „Start“ angeboten, von den anderen nur die
+  Kopfdaten. Laden schreibt nichts.
+- **Mehrere Spiele:** Es läuft höchstens eines. „Verlassen“, ein neues Spiel oder der Wechsel zu einem anderen pausieren es, beim Wechsel stehen beide
+  Stände in einer Transaktion. Endgültig beendet wird ein Match nur durch das letzte Leg, „Spiel abbrechen“ oder „Neues Spiel starten“ im Menü.
 - **Fehler:** Antwortet die Datenbank 5 Sekunden nicht oder meldet sie einen Fehler, läuft das Spiel weiter. Ein Hinweis bleibt stehen, alles noch
   nicht Bestätigte liegt als Notfallkopie im `localStorage` (`darts.notfallkopie`), und die App versucht es weiter: nach jeder Aktion, bei der
   Rückkehr in die App und nach 2, 5, 15, dann alle 60 Sekunden. Beim Start gilt der neuere Stand von Datenbank und Notfallkopie.
@@ -167,7 +176,8 @@ und erstem Anwurf auf „Neues Spiel“.
 ## Updates der App
 
 Die App legt sich im Browser-Zwischenspeicher ab und erkennt neue Versionen selbst („Aktualisieren“).
-Während eines Spiels erscheint kein Hinweis und die App lädt nicht neu, auch wenn ein zweiter Tab aktualisiert.
+Während eines Spiels erscheint kein Hinweis und die App lädt nicht neu, auch wenn ein zweiter Tab aktualisiert. Ein verlassenes und gespeichertes
+Spiel hält die neue Version nicht auf, ein noch nicht geschlossenes Ergebnis schon.
 Dafür lädt sie beim Spielstart alle Seiten vor. In den Einstellungen geht es trotzdem, dort fragt die App bei einem offenen Spiel vorher nach. Ein gespeichertes Spiel geht danach auf „Start“ weiter.
 „Nach Update suchen“ in den Einstellungen wartet, bis eine gefundene Version vollständig geladen ist, höchstens 20 Sekunden. Scheitert die Suche
 (kein Netz, Fehler auf dem Server, Datei fehlt), steht das dort. Eine schon bereitliegende Version bleibt trotzdem angeboten.

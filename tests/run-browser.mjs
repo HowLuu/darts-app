@@ -106,14 +106,7 @@ async function openGame(page) {
   await pressStart(page);
   await page.waitForSelector('.game .key--num');
 }
-/** Tippt „Spiel starten“ und bestätigt die Abfrage, falls es noch ein offenes Spiel gibt. */
-async function pressStart(page) {
-  await page.getByRole('link', { name: /Spiel starten/ }).click();
-  const replace = page.locator('.start-ask').getByRole('link', { name: 'Ersetzen' });
-  if ((await page.locator('.start-ask').count()) === 0) return;
-  await page.waitForTimeout(600); // Sperre gegen Doppeltipp
-  await replace.click();
-}
+const pressStart = (page) => page.getByRole('link', { name: /Spiel starten/ }).click();
 function watch(page, label) {
   page.on('console', (m) => ['error', 'warning'].includes(m.type()) && problems.push(`${label} console.${m.type()}: ${m.text()}`));
   page.on('pageerror', (e) => problems.push(`${label} pageerror: ${e.message}`));
@@ -761,12 +754,12 @@ try {
         });
       };
 
-      await check('Update während eines Spiels: kein Hinweis, alle Seiten vorgeladen, Einstellungen fragen nach, Abbrechen behält das Spiel', async () => {
+      await check('Update während eines Spiels: im Spiel kein Hinweis, alle Seiten vorgeladen, Einstellungen fragen nach, Abbrechen behält das Spiel', async () => {
         await startWithDart();
         await page.evaluate(() => (window.sameDocument = true));
         await deliver('9.9.10', 'ZWEITE VERSION');
         await findUpdate();
-        eq(await page.locator('.toast').count(), 0, 'Hinweis im Spiel');
+        eq(await page.locator('.toast').count(), 1, 'Hinweis außerhalb des Spiels: Es ist pausiert und gespeichert');
         const pages = () => new Set(performance.getEntriesByType('resource').map((r) => r.name.match(/ui\/pages\/(\w+)\.js/)?.[1]).filter(Boolean)).size === 9;
         await page.waitForFunction(pages);
         await page.getByRole('button', { name: 'Jetzt aktualisieren' }).click();
@@ -774,7 +767,7 @@ try {
         await page.getByRole('button', { name: 'Abbrechen' }).click();
         eq(await page.evaluate(() => caches.keys()).then((names) => names.length), 2, 'Die neue Version wartet noch');
         await go('spiel', '.game .key--num');
-        eq(await page.locator('.pcard__rest').allInnerTexts(), ['481', '501'], 'Spiel');
+        eq([await page.locator('.pcard__rest').allInnerTexts(), await page.locator('.toast').count()], [['481', '501'], 0], 'Spiel, kein Hinweis');
       });
 
       await check('Zweiter Tab aktualisiert: Das Spiel bleibt, alle Seiten zeigen weiter die alte Version, erst nach "Fertig" kommt die neue', async () => {
@@ -788,6 +781,8 @@ try {
         await second.waitForFunction(async () => (await caches.keys()).join() === 'darts-shell-9.9.10');
         await page.waitForTimeout(500);
         eq([await page.evaluate(() => window.sameDocument === true), await page.locator('.pcard__rest').allInnerTexts()], [true, ['481', '501']], 'erster Tab');
+        // Ein gespeichertes Spiel hielte die neue Version nach dem Verlassen nicht mehr auf, ein noch offenes Ergebnis schon
+        await finishMatch();
         for (const route of ['start', 'training', 'statistik', 'einstellungen', 'design', 'erscheinungsbild', 'schnellwahl', 'spielen']) {
           await go(route);
           const text = await page.locator('.page').innerText();
@@ -795,7 +790,6 @@ try {
           if (route === 'start') assert(text.includes('NEUE VERSION'), 'Startseite der laufenden Version');
           if (route === 'einstellungen') assert(text.includes('9.9.9'), 'laufende Version');
         }
-        await finishMatch();
         await go('spiel', '.result');
         eq([await page.locator('.result__title').innerText(), await page.locator('.toast').count(), await page.evaluate(() => window.sameDocument === true)], ['Du gewinnst das Match', 1, true], 'Matchende: Ergebnis bleibt stehen, Hinweis erscheint');
         await second.close(); // sonst übernimmt es beim Neuladen des ersten
@@ -819,6 +813,27 @@ try {
         await page.getByRole('link', { name: 'Fortsetzen' }).click();
         await page.waitForSelector('.game .key--num');
         eq([await page.locator('.pcard__rest').allInnerTexts(), await page.locator('.turn__slot strong').allInnerTexts()], [['481', '501'], ['S20', '–', '–']], 'Spiel');
+      });
+
+      await check('Zweiter Tab aktualisiert während eines Spiels: im Spiel bleibt alles, nach "Verlassen" kommt die neue Version, das Spiel geht dort ohne Rückfrage weiter', async () => {
+        await page.evaluate(() => (window.sameDocument = true));
+        await deliver('9.9.115', 'VIERTE VERSION');
+        const second = await ctx.newPage();
+        watch(second, 'D, zweiter Tab');
+        await second.goto(`${url}#/start`);
+        await second.evaluate(() => navigator.serviceWorker.getRegistration().then((r) => void r.update()));
+        await second.locator('.toast').getByRole('button', { name: 'Aktualisieren' }).click({ timeout: 8000 });
+        await second.waitForFunction(() => globalThis.DARTS_APP?.version === '9.9.115', null, { timeout: 8000 });
+        await page.locator('.key--num').nth(4).click(); // S5
+        await page.waitForTimeout(500);
+        eq([await page.evaluate(() => window.sameDocument === true), await page.locator('.pcard__rest').allInnerTexts()], [true, ['476', '501']], 'im Spiel');
+        await second.close(); // sonst übernimmt es beim Neuladen des ersten
+        await page.getByRole('link', { name: 'Verlassen' }).click();
+        await page.waitForFunction(() => window.sameDocument === undefined && globalThis.DARTS_APP?.version === '9.9.115' && document.querySelector('.open-game'), null, { timeout: 8000 });
+        await go('start');
+        await page.getByRole('link', { name: 'Fortsetzen' }).click();
+        await page.waitForSelector('.game .key--num');
+        eq([await page.locator('.pcard__rest').allInnerTexts(), await page.locator('.turn__slot strong').allInnerTexts(), dialogs], [['476', '501'], ['S20', 'S5', '–'], 0], 'Spiel');
       });
 
       await check('Eingefrorener Tab mit Spiel, zweiter Tab aktualisiert: danach keine Seite aus der neuen Version, nach "Fertig" kommt sie', async () => {
@@ -891,18 +906,17 @@ try {
           await game.send('Page.bringToFront');
           await game.until((n) => window.states.join() === 'freeze,resume' && window.ticks > n, frozen[2]);
           await new Promise((r) => setTimeout(r, 500));
+          eq(await game.run(() => [...document.querySelectorAll('.pcard__rest')].map((el) => el.innerText)), ['481', '501'], 'Spiel');
+          eq(await match(), matchBefore, 'Spielstand vor und nach dem Einfrieren');
+          // Ein gespeichertes Spiel hielte die neue Version nach dem Verlassen nicht mehr auf, ein noch offenes Ergebnis schon
+          await game.run(playToEnd);
           for (const route of ['start', 'training', 'statistik', 'einstellungen', 'design', 'erscheinungsbild', 'schnellwahl', 'spielen']) {
             await show(route);
             assert(!/VIERTE VERSION|9\.9\.12|schiefgelaufen/.test(await game.run(() => document.querySelector('.page').innerText)), `${route}: Teile der neuen Version oder Fehler`);
           }
           eq(await game.run(() => [window.sameDocument === true, globalThis.newPages ?? []]), [true, []], 'gleiches Dokument, Seiten aus der neuen Version');
-          await show('spiel', '.game .key--num');
-          eq(await game.run(() => [...document.querySelectorAll('.pcard__rest')].map((el) => el.innerText)), ['481', '501'], 'Spiel');
-          eq(await match(), matchBefore, 'Spielstand vor und nach dem Einfrieren');
 
-          // 8. Matchende, "Fertig": Jetzt kommt die neue Version
-          await show('start'); // der Spielbildschirm zeigt nur eigene Eingaben, daher erst verlassen
-          await game.run(playToEnd);
+          // 8. Ergebnis, "Fertig": Jetzt kommt die neue Version
           await show('spiel', '.result');
           await other.send('Page.close').catch(() => {}); // sonst übernimmt es beim Neuladen des ersten
           await game.run(() => [...document.querySelectorAll('button, a')].find((el) => el.innerText.trim() === 'Fertig').click());
@@ -1326,10 +1340,10 @@ try {
     const PANEL = 600; // Sperre gegen Doppeltipp nach Menü und Abfrage abwarten
     const press = (name) => page.getByRole('button', { name, exact: true }).click();
     const help = () => page.getByRole('switch', { name: 'Checkout-Hilfe' });
-    await check('Menü: drei Punkte an Stelle des Tastenfelds, Schließen ändert nichts', async () => {
+    await check('Menü: vier Punkte an Stelle des Tastenfelds, Schließen ändert nichts', async () => {
       const before = await page.locator('.game').innerText();
       await press('Menü');
-      eq((await page.locator('.pad__menu .list__label').allInnerTexts()), ['Checkout-Hilfe', 'Aufnahmen korrigieren', 'Neues Spiel starten'], 'Punkte');
+      eq((await page.locator('.pad__menu .list__label').allInnerTexts()), ['Checkout-Hilfe', 'Aufnahmen korrigieren', 'Neues Spiel starten', 'Spiel abbrechen'], 'Punkte');
       eq(await page.locator('.pad__menu .list__hint').allInnerTexts(), ['ändern, entfernen, ergänzen'], 'Hinweis');
       eq(await page.locator('.pad__menu .list__row').nth(1).isDisabled(), false, 'Korrektur offen');
       eq(await page.locator('.key--num').first().isVisible(), false, 'Tasten verdeckt');
@@ -1338,12 +1352,12 @@ try {
       eq([await page.locator('.pad__menu').count(), await page.locator('.game').innerText()], [0, before], 'nach dem Schließen');
       await page.waitForTimeout(PANEL);
     });
-    await check('"Neues Spiel starten" fragt nach: Abbrechen ändert nichts, "Neu starten" beginnt neu', async () => {
+    await check('"Neues Spiel starten" fragt nach: "Weiterspielen" ändert nichts, "Neu starten" beginnt neu', async () => {
       await press('Menü');
       await press('Neues Spiel starten');
       eq(await rests(), ['0', '501'], 'Rest während der Abfrage');
-      await page.getByRole('button', { name: 'Abbrechen' }).click();
-      eq([await rests(), await page.locator('.pad__ask').count()], [['0', '501'], 0], 'nach Abbrechen');
+      await page.getByRole('button', { name: 'Weiterspielen' }).click();
+      eq([await rests(), await page.locator('.pad__ask').count()], [['0', '501'], 0], 'nach "Weiterspielen"');
       await page.waitForTimeout(PANEL);
       await press('Menü');
       await press('Neues Spiel starten');
@@ -1363,9 +1377,9 @@ try {
       await press('Menü');
       await press('Neues Spiel starten');
       eq(await page.locator('.pad__ask-title').innerText(), 'Spiel neu starten?', 'mit Dart');
-      await press('Abbrechen');
+      await press('Weiterspielen');
       await page.waitForTimeout(PANEL);
-      eq(await rests(), ['481', '501'], 'nach Abbrechen');
+      eq(await rests(), ['481', '501'], 'nach "Weiterspielen"');
       await undo();
     });
     await check('Checkout-Hilfe aus und an: wirkt sofort, Platz bleibt frei, gilt auch in den Einstellungen', async () => {
@@ -1422,14 +1436,33 @@ try {
       await page.waitForFunction(() => location.hash === '#/spielen' && document.querySelector('h1')?.innerText === 'Neues Spiel');
       eq(await page.locator('#nav').isVisible(), true, 'Navigation');
     });
-    await check('"Spiel starten" bei offenem Spiel: fragt nach, Abbrechen behält es, Ersetzen startet neu', async () => {
-      await page.getByRole('link', { name: /Spiel starten/ }).click();
-      eq(await page.locator('.start-ask__title').innerText(), 'Vorhandenes Spiel ersetzen?', 'Abfrage');
-      await page.getByRole('button', { name: 'Abbrechen' }).click();
-      eq([await page.locator('.start-ask').count(), page.url().endsWith('#/spielen')], [0, true], 'nach Abbrechen');
+    await check('"Spiel starten" bei offenem Spiel: ohne Abfrage, das alte steht auf "Start" und geht genau dort weiter; "Spiel abbrechen" beendet es', async () => {
       await pressStart(page);
       await page.waitForSelector('.game .key--num');
       eq(await rests(), ['501', '501'], 'neues Spiel');
+      await tap('S20');
+      await page.getByRole('link', { name: 'Verlassen' }).click();
+      await page.evaluate(() => (location.hash = '#/start'));
+      await page.locator('[data-game]').click();
+      await page.waitForSelector('.game .key--num');
+      eq(await rests(), ['256', '440'], 'das alte Spiel');
+      await press('Menü');
+      await press('Spiel abbrechen');
+      eq(await page.locator('.pad__ask-title').innerText(), 'Spiel abbrechen?', 'Abfrage');
+      await page.waitForTimeout(PANEL);
+      await press('Weiterspielen');
+      eq([await rests(), await page.locator('.pad__ask').count()], [['256', '440'], 0], 'nach "Weiterspielen"');
+      await page.waitForTimeout(PANEL);
+      await press('Menü');
+      await press('Spiel abbrechen');
+      await page.waitForTimeout(PANEL);
+      await press('Spiel abbrechen');
+      await page.waitForFunction(() => location.hash === '#/start' && document.querySelector('.card--open-game'));
+      eq([await page.locator('.open-game__player strong').allInnerTexts(), await page.locator('[data-game]').count()], [['481', '501'], 0], 'das andere rückt nach, sonst keines');
+      await page.evaluate(() => (location.hash = '#/spielen'));
+      await page.waitForSelector('.action-bar');
+      await pressStart(page);
+      await page.waitForSelector('.game .key--num');
     });
     await check('Ganzes Match, Best of 3: Leg-Ende, "Nächstes Leg", Rückgängig, Matchende, "Nochmal", "Fertig"', async () => {
       const SWITCH = 600; // Sperre gegen Doppeltipp abwarten
@@ -1478,7 +1511,7 @@ try {
       await page.waitForFunction(() => location.hash === '#/spielen' && document.querySelector('h1')?.innerText === 'Neues Spiel');
       await page.getByRole('link', { name: /Spiel starten/ }).click();
       await page.waitForSelector('.game .key--num');
-      eq(await page.locator('.start-ask').count(), 0, 'nach "Fertig" keine Abfrage');
+      eq(await rests(), ['501', '501'], 'neues Spiel nach "Fertig"');
     });
     await check('Checkout-Hilfe ist nach dem Neuladen wieder an', async () => {
       await page.evaluate(() => (location.hash = '#/einstellungen'));
@@ -1724,6 +1757,34 @@ try {
         eq([await page.locator('h1').innerText(), await segments(page)], ['Darts', want.join(' ')], `Dart ${i + 1}`);
         await resume(page);
       }
+    });
+    await check('Drei offene Spiele: nach dem Neuladen stehen alle auf "Start", jedes lässt sich öffnen und ist vollständig; abgebrochene kommen nicht wieder', async () => {
+      const open = async () => [await segments(page), await page.locator('[data-game]').count()];
+      const [first] = await open();
+      for (const n of [3, 4]) {
+        await openGame(page);
+        await page.locator('.key--num').nth(n).click();
+      }
+      await page.reload(); // ohne auf das Speichern zu warten
+      await page.waitForSelector('.card--open-game');
+      eq(await open(), ['S5', 2], 'nach dem Neuladen');
+      await page.locator('[data-game]').nth(1).click();
+      await page.waitForSelector('.game .key--num');
+      eq(await segments(page), first, 'das älteste Spiel');
+      for (const left of [1, 0]) {
+        await page.goto(`${BASE}#/start`);
+        await page.locator('[data-game]').first().click();
+        await page.waitForSelector('.game .key--num');
+        await page.getByRole('button', { name: 'Menü' }).click();
+        await page.getByRole('button', { name: 'Spiel abbrechen' }).click();
+        await page.waitForTimeout(600); // Sperre gegen Doppeltipp
+        await page.locator('.pad__ask').getByRole('button', { name: 'Spiel abbrechen' }).click();
+        await page.waitForFunction(() => location.hash === '#/start');
+        await page.reload();
+        await page.waitForSelector('.card--open-game');
+        eq(await open(), [first, left], 'nach dem Abbrechen und Neuladen');
+      }
+      await resume(page);
     });
     let second;
     await check('Zweiter Tab: nur ein Hinweis, kein Zugriff auf das Spiel; wird der erste geschlossen, zeigt er dessen neuesten Stand', async () => {

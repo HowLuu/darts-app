@@ -1,3 +1,53 @@
+# Testbericht Phase 4, Schritt 4, Teil B (Verlassen, Fortsetzen, Spiel abbrechen, Version weiterhin 0.5.1)
+
+Stand: 2027-01-01, Zweig `phase-4`, lokal auf Grundlage von `b087e40`. Getestet am Windows-PC. Spielregeln (`js/core/`), Datenbankschema 1 und die
+Offline-Liste des Service Workers sind unverändert.
+
+| Test | Umgebung | Ergebnis |
+|---|---|---|
+| Ganzer `run-browser.mjs`, enthält die Testseite mit 561 Prüfungen | Google Chrome 159, Wegwerfkopie, nachgebildete Playwright-Bedienung | 752 bestanden, 0 fehlgeschlagen |
+| Testseite mit breiter Schrift (Verdana) | Google Chrome 159, Wegwerfkopie | 561 bestanden, 0 fehlgeschlagen |
+| `run-core.mjs` / `run-logic.mjs` / `run-static.mjs` | Node | 248 / 37 / 180 bestanden, 0 fehlgeschlagen |
+
+**Noch offen:** WebKit und das Chromium von GitHub (beides erst nach einem freigegebenen Push) sowie iPhone und iPad. Alles unten ist nur am PC nachgewiesen.
+Teil A hat Lukas am 2027-01-01 auf iPhone und iPad geprüft und bestanden.
+
+Mit echter Datenbank, echtem Neuladen oder echtem Beenden geprüft (Chrome)
+- Drei Spiele im Wechsel, nach jedem Wechsel und jedem Dart hart beendet: kein Spiel und kein Dart fehlt, höchstens eines läuft.
+- Drei offene Spiele, neu geladen ohne auf das Speichern zu warten: Alle stehen auf „Start“, jedes ist vollständig, abgebrochene kommen nicht wieder.
+- Zweiter Tab aktualisiert: Im Spiel bleibt alles, nach „Verlassen“ kommt die neue Version, und das Spiel geht dort mit allen Darts weiter.
+- „Spiel abbrechen“ mitten in der Aufnahme, nach Bust, am Leg-Ende, im zweiten Leg ohne Dart, nach einer Korrektur und ganz ohne Dart.
+  „Weiterspielen“, Menü und Escape ändern nichts. Danach ist das Match nicht mehr in der Liste, auch nicht über „Zurück“ im Browser. Alle Darts bleiben.
+- Spiele, die unter Teil A ersetzt wurden, erscheinen als pausiert und lassen sich fortsetzen.
+
+Nachgestellte Störungen (die Transaktionen dahinter sind echt)
+- Wechsel und Abbruch ohne Datenbank: Die Notfallkopie trägt alle betroffenen Spiele. Abbruch mitten in der Transaktion: beide Stände alt oder beide neu.
+- Ein gewähltes Spiel lässt sich nicht laden: Meldung auf „Start“, das bisherige Spiel bleibt. Beschädigtes Spiel neben gesunden.
+
+Darstellung in nachgestellten Fenstergrößen (kein Gerät)
+- „Fortsetzen“ und „Letzte Spiele“ sind in 17 Größen, vier Erscheinungsbildern, zwei Schriften und acht Zuständen (leer, Solo, zwei Spieler, Leg- und
+  Matchende, Unentschieden) gleich hoch. Nichts ist abgeschnitten, nichts überlappt.
+- Menü mit vier Punkten und beide Abfragen passen in alle Spielgrößen.
+
+Geänderte bestehende Prüfungen
+- „Spiel starten“ bei offenem Spiel: Bisher wurde die Abfrage „Vorhandenes Spiel ersetzen?“ verlangt. Jetzt beginnt das neue Spiel ohne Rückfrage, und das alte
+  muss danach vollständig fortsetzbar sein. Die Layoutprüfung dieser Abfrage ist mit ihr entfallen.
+- „Neues Spiel starten“: Die Taste, die nichts ändert, heißt im laufenden Spiel „Weiterspielen“ statt „Abbrechen“. Der neue Abfragetext wird geprüft.
+- Menü: vier Punkte statt drei, am Matchende weiterhin drei.
+- „Verlassen“ und Rückkehr: Bisher musste das Spiel dasselbe Objekt bleiben. Pausieren ändert Status und Änderungszeit, deshalb müssen jetzt Legs, Aufnahmen,
+  Darts und Protokoll dieselben Objekte sein und alle übrigen Angaben gleich.
+- Updates: Ein verlassenes, gespeichertes Spiel hielt die neue Version bisher auf, jetzt nicht mehr (B4). Die Prüfungen, dass alte und neue Dateien nie gemischt
+  werden, laufen deshalb mit einem noch offenen Ergebnis. Dazu kommen drei neue Prüfungen für laufende, pausierte und leere Spiele.
+- Übergabe an die Speicherung: Beim Wechsel gehen zwei Spielstände auf einmal hinein, die Prüfung verlangt beide.
+
+Gegenproben: 39 absichtliche Fehler in einer Wegwerfkopie. Zwei blieben zuerst unbemerkt. Für den einen gibt es jetzt eine strengere Prüfung, der
+andere zeigte eine überflüssige zweite Anmeldung auf „Start“. Sie ist entfernt, und der Fehler an der verbliebenen Stelle wird erkannt. Damit werden alle 39 erkannt.
+
+Bekannte Einschränkungen
+- Ein Spiel, das beim Beenden der App noch lief, gilt in der Datenbank als laufend, bis es geöffnet wird. Bis dahin lädt eine neue Version nicht von selbst.
+- Abgebrochene und beendete Spiele sind gespeichert, aber noch nirgends zu sehen. Ein beschädigtes Spiel bleibt in der Liste stehen, weil es noch keinen Papierkorb gibt.
+- Gäste heißen noch alle „Gast“. Spiele mit gleichem Format unterscheidet die Liste deshalb nur nach Datum und Uhrzeit.
+
 # Testbericht Phase 4, Schritt 4, Teil A: Korrektur nach dem ersten GitHub-Lauf
 
 Stand: 2026-12-31, Zweig `phase-4`, lokal auf Grundlage von `7ff6033`.

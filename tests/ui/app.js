@@ -136,6 +136,16 @@ function createApp(win) {
 /** Spielzustand der App im Rahmen (eigene Fassung, unabhängig von der Testseite). */
 export const storeOf = async (app) => (await app.win.eval(`import('${new URL('../../js/state/match.js', import.meta.url).href}')`)).matchStore;
 
+/**
+ * Ist noch genau dieses Spiel da? Legs, Aufnahmen, Darts und Protokoll müssen dieselben Objekte sein. Pausieren und Fortsetzen
+ * dürfen an der Session nur Status und Änderungszeit ändern.
+ */
+export function sameGame(store, match) {
+  const now = store.getMatch();
+  const rest = ({ session: { status, updatedAt, ...session } }) => JSON.stringify(session);
+  return now !== null && ['legs', 'turns', 'darts', 'revisions'].every((part) => now[part] === match[part]) && rest(now) === rest(match);
+}
+
 /** Speicherung der App im Rahmen und Warten, bis alles gespeichert ist. */
 export const storageOf = async (app) => (await app.win.eval(`import('${new URL('../../js/state/storage.js', import.meta.url).href}')`)).storage;
 export const saved = async (app) => {
@@ -221,6 +231,13 @@ export function winLeg(app, store, winner) {
 /** Drückt eine Taste des Ergebnisses und wartet die Sperre danach ab. */
 export function pressResult(app, label) {
   app.press(label);
+  app.pass();
+}
+
+/** Öffnet über das Menü die Abfrage „Spiel abbrechen?“ und wartet den Schutz vor Doppeltipps ab. */
+export function askAbort(app) {
+  app.press('Menü');
+  app.press('Spiel abbrechen');
   app.pass();
 }
 

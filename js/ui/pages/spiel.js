@@ -5,8 +5,8 @@
  * Hier steht keine Spielregel: Rest, Bust, Checkout, Spielerwechsel, Legs, Ergebnis und Checkout-Weg kommen fertig aus
  * getView(), die Meldungen richten sich nach dem Ereignis des Kerns.
  *
- * Menü (js/ui/game/menu.js) und Sicherheitsabfrage liegen über den ausgeblendeten Tasten. Sie ändern am Spiel nichts, solange
- * kein Neustart ausgelöst wird.
+ * Menü (js/ui/game/menu.js) und Sicherheitsabfragen liegen über den ausgeblendeten Tasten. Sie ändern am Spiel nichts, solange
+ * weder "Neues Spiel starten" noch "Spiel abbrechen" bestätigt ist. Beides beendet das laufende Match endgültig.
  *
  * Tipp auf einen Dart der laufenden Aufnahme oder auf "Letzte Aufnahme" öffnet die Korrektur (js/ui/game/correction.js). Sie
  * ersetzt vorübergehend die ganze Spielansicht. Das Spiel ändert sich erst mit "Übernehmen".
@@ -14,8 +14,8 @@
  * Am Leg- und Matchende steht das Ergebnis (js/ui/game/result.js) an der Stelle der Eingabetasten. Ein neues Leg beginnt
  * nur über "Nächstes Leg".
  *
- * "Verlassen" ändert am Spiel nichts, auf "Neues Spiel" führt eine Karte zurück. Solange das Match läuft und diese Seite
- * offen ist, bleibt der Bildschirm wach (js/ui/wake-lock.js).
+ * Wer diese Seite verlässt, egal auf welchem Weg, pausiert das Spiel, ihr Aufruf setzt es fort. Ein Wechsel zu einer anderen App
+ * pausiert nicht. Solange das Match läuft und diese Seite offen ist, bleibt der Bildschirm wach (js/ui/wake-lock.js).
  *
  * Ein gespeichertes Spiel ist nach dem Neuladen wieder da. Ohne Spiel öffnet sich "Neues Spiel".
  * Klappt das Speichern nicht, steht das unter dem Titel, solange es so ist (js/state/storage.js).
@@ -44,11 +44,13 @@ const SWITCH_LOCK = 500;
 
 export function render(ctx) {
   const t = T.game;
+  matchStore.resume();
   let view = matchStore.getView();
   if (!view) {
     location.replace('#/spielen');
     return h('div');
   }
+  ctx.onCleanup(() => matchStore.pause()); // abgelehnt und ohne Wirkung, wenn das Match beendet oder abgebrochen ist
 
   let status = statusOf(view);
   let lockedUntil = 0; // nach Leg- und Matchende, hebt Rückgängig auf
@@ -171,17 +173,30 @@ export function render(ctx) {
     help: getCheckoutHelp(),
     onHelp: setCheckoutHelp,
     onCorrect: () => openCorrection(),
-    onRestart: () => (view.hasDarts ? showPanel(askEl) : restartMatch()), // ohne Dart geht nichts verloren
+    onRestart: () => (view.hasDarts ? askRestart() : restartMatch()), // ohne Dart geht nichts verloren
+    onAbort: () => showPanel(askPanel({ title: t.abortAsk, text: view.hasDarts ? t.abortText : t.abortTextEmpty, cancel: t.goOn, confirm: t.abortConfirm, onConfirm: abortMatch })),
     onClose: () => showPanel(null),
   });
-  const cancelBtn = button({ label: t.restartCancel, variant: 'secondary', onClick: () => showPanel(null) });
-  const askEl = h(
-    'div',
-    { class: 'pad__ask', role: 'group', 'aria-label': t.restartAsk },
-    h('strong', { class: 'pad__ask-title' }, t.restartAsk),
-    h('p', null, t.restartText),
-    h('div', { class: 'pad__ask-actions' }, cancelBtn, button({ label: t.restartConfirm, variant: 'primary', onClick: () => confirmRestart() })),
-  );
+
+  /** Sicherheitsabfrage. Ein Doppeltipp auf den Menüpunkt bestätigt sie nicht. */
+  function askPanel({ title: question, text, cancel, confirm, onConfirm }) {
+    return h(
+      'div',
+      { class: 'pad__ask', role: 'group', 'aria-label': question },
+      h('strong', { class: 'pad__ask-title' }, question),
+      h('p', null, text),
+      h(
+        'div',
+        { class: 'pad__ask-actions' },
+        button({ label: cancel, variant: 'secondary', onClick: () => showPanel(null) }),
+        button({ label: confirm, variant: 'primary', onClick: () => !panelLocked() && onConfirm() }),
+      ),
+    );
+  }
+  function askRestart() {
+    const over = view.phase === 'matchFinished';
+    showPanel(askPanel({ title: t.restartAsk, text: over ? t.restartTextOver : t.restartText, cancel: over ? t.restartCancel : t.goOn, confirm: t.restartConfirm, onConfirm: restartMatch }));
+  }
 
   let panel = null;
 
@@ -193,13 +208,13 @@ export function render(ctx) {
     undoKey.disabled = panel !== null; // steht im Hochformat außerhalb des verdeckten Tastenfelds
     menuBtn.setAttribute('aria-expanded', String(panel !== null));
     panelLockedUntil = performance.now() + SWITCH_LOCK;
-    const target = panel === askEl ? cancelBtn : (panel?.querySelector('button') ?? menuBtn);
-    target.focus({ preventScroll: true });
+    (panel?.querySelector('button') ?? menuBtn).focus({ preventScroll: true }); // in einer Abfrage die Taste, die nichts ändert
   }
 
   function toggleMenu() {
     if (panelLocked()) return;
     menuEl.setCorrect(view.hasDarts);
+    menuEl.setAbort(view.phase !== 'matchFinished');
     showPanel(panel ? null : menuEl);
   }
 
@@ -293,8 +308,9 @@ export function render(ctx) {
     showStart();
   }
 
-  function confirmRestart() {
-    if (!panelLocked()) restartMatch();
+  /** Endgültig, auch Rückgängig geht danach nicht mehr. Der Spielbildschirm verschwindet aus dem Verlauf des Browsers. */
+  function abortMatch() {
+    if (matchStore.abort().type !== 'rejected') location.replace('#/start');
   }
 
   function nextLeg() {
@@ -314,7 +330,7 @@ export function render(ctx) {
   /** Schließt das beendete Match. Danach gibt es kein Rückgängig mehr. */
   function done() {
     if (locked() || matchStore.leave().type === 'rejected') return;
-    location.hash = '#/spielen';
+    location.replace('#/spielen'); // „Zurück“ soll kein anderes offenes Spiel aufrufen
   }
 
   // ---------- Anzeige aktualisieren ----------

@@ -9,6 +9,7 @@ import { createDatabase, StorageError } from '../../js/data/db.js';
 import { loadMatch, saveMatch, storableMatch } from '../../js/data/matches.js';
 import { PARTS, validateMatch } from '../../js/data/validate.js';
 import { createMatchStore, MAIN_PLAYER_ID } from '../../js/state/match.js';
+import { matchStats } from '../../js/core/stats.js';
 import { COPY_KEY, createStorage } from '../../js/state/storage.js';
 import { bestOf, eq, essence, fixed, liveDarts, makeEnv, newMatch, ok, play, random, randomDart, suite, test } from '../core/harness.js';
 import { ALL_SEGMENTS } from '../../js/core/segments.js';
@@ -184,6 +185,14 @@ function winLeg(app, winner = 0) {
 const segments = (app) => liveDarts(app.store.getMatch()).map((d) => d.segmentKey).join(' ');
 const wanted = (app) => plain(app.store.getMatch() && storableMatch(app.store.getMatch()));
 const shown = (app) => JSON.stringify(app.store.getView());
+/** Kennungen der anderen offenen Spiele, zuletzt gespielt zuerst. */
+const games = (app) => app.storage.getOpenGames().map((g) => g.id);
+const idOf = (app) => app.store.getMatch().session.id;
+/** Spielstand ohne das, was Pausieren, Fortsetzen und Abbrechen an der Session ändern. */
+const essenceOf = (match) => {
+  const { status, updatedAt, endedAt, ...session } = match.session;
+  return plain({ ...match, session });
+};
 
 /** Beendet die App hart und startet neu: Spielstand und Anzeige müssen genau dieselben sein. */
 async function sameAfterRestart(device, app, what, options) {
@@ -371,17 +380,17 @@ suite('Speichern: Warteschlange', () => {
     ok((await loadMatch(device.db, old)).match.session.closedAt, 'altes Spiel geschlossen');
   });
 
-  deviceTest('„Ersetzen“ mitten im Spiel: Das alte Spiel bleibt unverändert gespeichert, angeboten wird nur das neue; „Nochmal“ schließt das beendete', async (device) => {
+  deviceTest('Neues Spiel mitten im alten: Das alte ist danach pausiert und wird angeboten, solange das neue keinen Dart hat; „Nochmal“ schließt das beendete', async (device) => {
     let app = await device.open();
     start(app);
     hit(app, 'T20 T19');
     await settled(app);
-    const [id, before] = [app.store.getMatch().session.id, wanted(app)];
+    const [id, before] = [app.store.getMatch().session.id, essenceOf(app.store.getMatch())];
     start(app);
     await settled(app);
     app = await device.restart(app);
-    eq(app.store.getMatch(), null, 'neues Spiel ohne Dart');
-    eq(plain((await loadMatch(device.db, id)).match), before, 'altes Spiel');
+    eq([app.store.getMatch().session.id, app.store.getView().paused, games(app)], [id, true, []], 'neues Spiel ohne Dart');
+    eq(essenceOf((await loadMatch(device.db, id)).match), before, 'altes Spiel');
     start(app, { format: bestOf(1) });
     winLeg(app);
     const done = app.store.getMatch().session.id;
@@ -390,7 +399,8 @@ suite('Speichern: Warteschlange', () => {
     await settled(app);
     app = await sameAfterRestart(device, app, 'Nochmal');
     ok((await loadMatch(device.db, done)).match.session.closedAt, 'beendetes Match geschlossen');
-    eq(plain((await loadMatch(device.db, id)).match), before, 'altes Spiel weiter unverändert');
+    eq(essenceOf((await loadMatch(device.db, id)).match), before, 'altes Spiel weiter unverändert');
+    eq(games(app), [id], 'weiter angeboten');
   });
 
   deviceTest('Dauerhafter Speicher wird einmal erbeten, erst nach dem ersten Speichern; eine Absage stört nicht', async (device) => {
@@ -403,6 +413,292 @@ suite('Speichern: Warteschlange', () => {
     hit(app, 'S1');
     await settled(app);
     eq(asked, 1);
+  });
+});
+
+suite('Speichern: mehrere offene Spiele', () => {
+  /** Alle gespeicherten Spiele: Kennung → [Status, Darts]. Nie dürfen zwei laufen. */
+  async function inDatabase(device) {
+    const [sessions, , , darts] = await device.dump();
+    ok(sessions.filter((s) => s.status === 'running').length <= 1, 'zwei Spiele laufen');
+    darts.sort((x, y) => x.createdAt.localeCompare(y.createdAt));
+    return Object.fromEntries(sessions.map((s) => [s.id, [s.status, darts.filter((d) => d.sessionId === s.id && !d.deletedAt).map((d) => d.segmentKey).join(' ')]]));
+  }
+  /** Beginnt je Eintrag ein Spiel mit diesen Darts. Liefert die Kennungen. */
+  function begin(app, ...list) {
+    return list.map((codes) => {
+      start(app);
+      hit(app, codes);
+      return idOf(app);
+    });
+  }
+
+  deviceTest('Drei Spiele im Wechsel, nach jedem Wechsel und jedem Dart hart beendet: kein Spiel und kein Dart fehlt, zuletzt gespielt steht vorn', async (device) => {
+    let app = await device.open();
+    const ids = begin(app, 'T20 T19', 'T18', 'T17 S1 S2 S3');
+    const darts = Object.fromEntries([[ids[0], 'T20 T19'], [ids[1], 'T18'], [ids[2], 'T17 S1 S2 S3']]);
+    await settled(app);
+    const order = [ids[2], ids[1], ids[0]];
+    for (const i of [0, 1, 2, 0, 2, 2, 1]) {
+      eq([idOf(app), ...games(app)], order, 'Reihenfolge');
+      if (idOf(app) === ids[i]) app.store.resume();
+      else eq(await app.storage.open(ids[i]), { ok: true }, 'Wechsel');
+      order.splice(order.indexOf(ids[i]), 1);
+      order.unshift(ids[i]);
+      await settled(app);
+      app = await sameAfterRestart(device, app, 'nach dem Wechsel');
+      eq(app.store.getMatch().session.status, 'running');
+      hit(app, 'S7');
+      darts[ids[i]] += ' S7';
+      await settled(app);
+      const stored = await inDatabase(device);
+      eq([ids.map((id) => stored[id]), Object.keys(stored).length], [ids.map((id) => [id === ids[i] ? 'running' : 'paused', darts[id]]), 3], 'Datenbank');
+      if (i) app.store.pause();
+      await settled(app);
+      app = await device.restart(app);
+    }
+  });
+
+  deviceTest('Wechsel mitten in der Transaktion abgebrochen oder hart beendet: danach ganz alt oder ganz neu, nie gemischt', async (device) => {
+    for (const mode of ['abort', 'slow', 'lost']) {
+      let app = await device.open();
+      const [a, b] = begin(app, 'T20 S5', 'T19');
+      await settled(app);
+      const before = await inDatabase(device);
+      eq([before[a][0], before[b][0]], ['paused', 'running']);
+      Object.assign(app.box, { mode, delay: 40 });
+      await app.storage.open(a);
+      await sleep(mode === 'slow' ? 0 : 20);
+      await device.kill(app);
+      const after = await inDatabase(device);
+      eq([after[a], after[b]], mode === 'lost' ? [['running', 'T20 S5'], ['paused', 'T19']] : [before[a], before[b]], mode);
+      device.area.clear(); // schlimmster Fall: auch keine Notfallkopie
+      app = await device.open();
+      eq([idOf(app), ...games(app)].slice(0, 2), mode === 'lost' ? [a, b] : [b, a], `${mode}: beide angeboten`);
+      app.store.abort();
+      await settled(app);
+      await until(() => app.store.getMatch(), 'das andere rückt nach');
+      app.store.abort();
+      await settled(app);
+      await device.kill(app);
+    }
+  });
+
+  deviceTest('Wechsel und Abbruch während eines Fehlers: Die Notfallkopie trägt alle betroffenen Spiele, der nächste Start stellt sie her', async (device) => {
+    let app = await device.open();
+    const [a, b] = begin(app, 'T20 S5', 'T19');
+    await settled(app);
+    await app.storage.open(a); // beide sind jetzt bekannt
+    await settled(app);
+    app.box.mode = 'connection';
+    await app.storage.open(b);
+    await warned(app);
+    hit(app, 'S1');
+    eq([device.copy().matches.map((m) => [m.session.id, m.session.status, liveDarts(m).length]), device.copy().open], [[[a, 'paused', 2], [b, 'running', 2]], b], 'Kopie nach dem Wechsel');
+    app = await sameAfterRestart(device, app, 'nach dem Wechsel');
+    eq(games(app), [a]);
+    await settled(app);
+    app.box.mode = 'full';
+    app.store.abort();
+    await warned(app);
+    app = await device.restart(app);
+    await settled(app);
+    eq([idOf(app), games(app), (await inDatabase(device))[b]], [a, [], ['aborted', 'T19 S1']], 'nach dem Abbruch');
+    eq(device.area.size, 0);
+  });
+
+  deviceTest('Abbrechen in jeder Lage: aus der Liste verschwunden, auch nach dem Neustart; alle Darts bleiben, in keiner Wertung', async (device) => {
+    const places = {
+      'in der Aufnahme': () => hit(app, 'T20 S5'),
+      'nach Bust': () => hit(app, 'T20 T20 T20 MISS MISS MISS T20 T20 T20'),
+      'am Leg-Ende': () => winLeg(app),
+      'im zweiten Leg': () => (winLeg(app), app.store.startNextLeg(), hit(app, 'T20')),
+      'nach einer Korrektur': () => {
+        hit(app, 'T20 T20 T20 S1');
+        const draft = app.store.startCorrection();
+        draft.change(liveDarts(app.store.getMatch())[0].id, 'S1');
+        app.store.applyCorrection(draft);
+      },
+      pausiert: () => (hit(app, 'T20'), app.store.pause()),
+    };
+    let app = await device.open();
+    const [other] = begin(app, 'T19 T18');
+    await settled(app);
+    const figures = (matches) => JSON.stringify(matchStats(matches, MAIN_PLAYER_ID));
+    for (const [name, play] of Object.entries(places)) {
+      start(app);
+      play();
+      const [id, before] = [idOf(app), essenceOf(app.store.getMatch())];
+      eq(app.store.abort().type, 'aborted', name);
+      await settled(app);
+      await until(() => app.store.getMatch(), `${name}: das andere Spiel rückt nach`);
+      eq([idOf(app), games(app)], [other, []], name);
+      app = await device.restart(app);
+      eq([idOf(app), games(app)], [other, []], `${name}, nach dem Neustart`);
+      const { ok: valid, match } = await loadMatch(device.db, id);
+      eq([valid, match.session.status, match.session.result], [true, 'aborted', null], name);
+      eq(essenceOf(match), before, `${name}: Darts`);
+      eq(figures([match]), figures([]), `${name}: Wertung`);
+      eq((await app.storage.open(id)).reason, 'notFound', `${name}: nicht mehr fortsetzbar`);
+    }
+  });
+
+  deviceTest('Neustart im Menü bricht das alte Spiel ab: nicht mehr angeboten, auch wenn das neue keinen Dart bekommt', async (device) => {
+    let app = await device.open();
+    const [id] = begin(app, 'T20 S5');
+    app.store.restart();
+    await settled(app);
+    app = await device.restart(app);
+    eq([app.store.getMatch(), games(app), await inDatabase(device)], [null, [], { [id]: ['aborted', 'T20 S5'] }]);
+  });
+
+  deviceTest('Spiel ohne Dart (B2, E11): entfällt beim Wechsel, beim neuen Spiel und beim Abbrechen; begonnene Spiele bleiben dabei immer', async (device) => {
+    let app = await device.open();
+    const [a] = begin(app, 'T20');
+    await settled(app);
+    const only = { [a]: ['paused', 'T20'] };
+    const leaveEmpty = {
+      'neues Spiel': () => start(app),
+      Abbrechen: () => app.store.abort(),
+      Verlassen: () => app.store.pause(),
+      Wechsel: () => app.storage.open(a),
+    };
+    for (const undone of [false, true]) {
+      for (const [name, action] of Object.entries(leaveEmpty)) {
+        start(app);
+        if (undone) {
+          hit(app, 'S9');
+          await settled(app); // steht schon in der Datenbank
+          app.store.undo();
+        }
+        const gone = idOf(app);
+        await action();
+        await settled(app);
+        ok(!games(app).includes(gone), `${name}: in der Liste`);
+        eq(await inDatabase(device), name === 'Wechsel' ? { [a]: ['running', 'T20'] } : only, `${name}, zurückgenommen: ${undone}`);
+      }
+    }
+    app = await device.restart(app);
+    eq([idOf(app), games(app)], [a, []]);
+
+    // Das Entfernen aus der Datenbank steht noch aus, während schon gewechselt wird
+    start(app);
+    hit(app, 'S9');
+    await settled(app);
+    app.box.mode = 'connection';
+    app.store.undo();
+    await app.storage.open(a).then(({ ok: done }) => ok(done, 'Wechsel'));
+    await warned(app);
+    app = await device.restart(app);
+    await settled(app);
+    eq([await inDatabase(device), idOf(app)], [{ [a]: ['running', 'T20'] }, a], 'Entfernen geht nicht verloren');
+  });
+
+  deviceTest('Beendetes Match beim Wechsel: wird geschlossen und nicht pausiert', async (device) => {
+    const app = await device.open();
+    const [a] = begin(app, 'T20');
+    start(app, { format: bestOf(1) });
+    winLeg(app);
+    const done = idOf(app);
+    await app.storage.open(a);
+    await settled(app);
+    const { match } = await loadMatch(device.db, done);
+    eq([match.session.status, match.session.closedAt !== null, games(app)], ['finished', true, []]);
+  });
+
+  deviceTest('Spiele aus Teil A, die noch als laufend in der Datenbank stehen (B5): erscheinen in der Liste, lassen sich fortsetzen und abbrechen', async (device) => {
+    let app = await device.open();
+    const ids = begin(app, 'T20', 'T19', 'T18');
+    await settled(app);
+    await device.kill(app);
+    await device.db.write(['sessions', 'device'], (t) => {
+      t('sessions').openCursor().onsuccess = ({ target: { result: cursor } }) => {
+        if (!cursor) return;
+        cursor.update({ ...cursor.value, status: 'running' });
+        cursor.continue();
+      };
+      t('device').put({ key: 'lastSave', value: { number: 1, open: null } }); // zuletzt ein Spiel ohne Dart
+    });
+    app = await device.open();
+    eq([[idOf(app), ...games(app)].sort(), app.store.getView().paused, app.log.writes], [[...ids].sort(), true, 0], 'alle da, Laden schreibt nichts');
+    for (let left = 3; left > 0; left--) {
+      const next = games(app)[0] ?? idOf(app);
+      eq(await app.storage.open(next), { ok: true });
+      hit(app, 'S1');
+      app.store.abort();
+      await settled(app);
+      if (left > 1) await until(() => app.store.getMatch(), 'nächstes rückt nach');
+    }
+    app = await device.restart(app);
+    eq([app.store.getMatch(), games(app)], [null, []]);
+  });
+
+  deviceTest('Beschädigtes Spiel neben gesunden: erst beim Öffnen erkannt, einzeln genannt, unverändert; das laufende Spiel bleibt', async (device) => {
+    const app = await device.open();
+    const [bad, good] = begin(app, 'T20 T19 T18', 'T17');
+    start(app);
+    hit(app, 'S1');
+    await settled(app);
+    const [, , , darts] = await device.dump();
+    await device.db.write(['darts'], (t) => void t('darts').delete(darts.filter((d) => d.sessionId === bad)[1].id));
+    const dump = JSON.stringify((await device.dump())[3].filter((d) => d.sessionId === bad));
+    const match = app.store.getMatch();
+    eq([(await app.storage.open(bad)).reason, app.store.getMatch() === match, app.storage.getState().damaged], ['invalid', true, true]);
+    eq(app.storage.getOpenGames().map((g) => [g.id, g.damaged]), [[good, false], [bad, true]]);
+    eq((await app.storage.open(good)).ok, true, 'das gesunde geht');
+    await settled(app);
+    eq(JSON.stringify((await device.dump())[3].filter((d) => d.sessionId === bad)), dump, 'beschädigtes unverändert');
+  });
+
+  deviceTest('Öffnen ohne Antwort der Datenbank, Doppeltipp und inzwischen verlassene Seite: Das aktuelle Spiel bleibt, später geht es', async (device) => {
+    const app = await device.open();
+    const [a, b] = begin(app, 'T20', 'T19');
+    start(app);
+    hit(app, 'S1');
+    await settled(app);
+    const match = app.store.getMatch();
+    for (const reading of ['connection', 'hang']) {
+      app.box.reading = reading;
+      eq([(await app.storage.open(a)).reason, app.store.getMatch() === match], ['unavailable', true], reading);
+    }
+    app.box.reading = 'ok';
+    eq([(await app.storage.open(a, () => false)).reason, app.store.getMatch() === match], ['cancelled', true], 'Seite verlassen');
+    const both = await Promise.all([app.storage.open(a), app.storage.open(b)]);
+    eq([both.map((r) => r.reason ?? r.ok), idOf(app)], [[true, 'busy'], a], 'Doppeltipp');
+  });
+
+  deviceTest('Nachrücken scheitert zuerst: Die App versucht es wieder; ein inzwischen begonnenes Spiel wird nie verdrängt', async (device) => {
+    const app = await device.open();
+    const [a] = begin(app, 'T20');
+    start(app);
+    hit(app, 'S1');
+    await settled(app);
+    app.box.reading = 'connection';
+    app.store.abort();
+    await settled(app);
+    await sleep(20);
+    eq(app.store.getMatch(), null);
+    app.box.reading = 'ok';
+    await until(() => app.store.getMatch(), 'neuer Versuch');
+    eq(idOf(app), a);
+    start(app);
+    hit(app, 'S2');
+    await settled(app);
+    Object.assign(app.box, { reading: 'slow', delay: 60 });
+    app.store.abort();
+    await sleep(30);
+    start(app);
+    const fresh = app.store.getMatch();
+    await sleep(120);
+    eq([app.store.getMatch() === fresh, games(app)], [true, [a]], 'neues Spiel bleibt');
+  });
+
+  deviceTest('60 offene Spiele: Der Start liest die Liste und ein Spiel, alle sind der Reihe nach da', async (device) => {
+    let app = await device.open();
+    const ids = begin(app, ...Array(60).fill('T20 T19'));
+    await settled(app);
+    app = await device.restart(app);
+    eq([app.log.reads.length, [idOf(app), ...games(app)]], [2, ids.reverse()]);
   });
 });
 
@@ -770,7 +1066,7 @@ suite('Speichern: Start mit Störungen', () => {
     start(app);
     hit(app, 'S11');
     await settled(app);
-    const [other, before] = [app.store.getMatch().session.id, wanted(app)];
+    const [other, before] = [app.store.getMatch().session.id, essenceOf(app.store.getMatch())];
     start(app);
     hit(app, 'T20 T19 T18 S1');
     await settled(app);
@@ -778,16 +1074,16 @@ suite('Speichern: Start mit Störungen', () => {
     await device.db.write(['darts'], (t) => void t('darts').delete(darts[1].id));
     const dump = JSON.stringify(await device.dump());
     app = await device.restart(app);
-    eq([app.store.getMatch(), app.storage.getState().damaged, app.storage.getState().warning], [null, true, null]);
+    eq([app.store.getMatch().session.id, app.storage.getOpenGames().map((g) => [g.id, g.damaged, g.startScore]), app.storage.getState().damaged, app.storage.getState().warning], [other, [[session.id, true, 301]], true, null], 'das nächste lesbare Spiel rückt nach');
     eq(JSON.stringify(await device.dump()), dump, 'unverändert');
     start(app);
-    eq(app.storage.getState().damaged, true, 'vor dem ersten Dart');
     hit(app, 'S9');
     await settled(app);
-    eq(app.storage.getState().damaged, false, 'das neue Spiel ist jetzt das offene');
+    eq([(await app.storage.open(session.id)).reason, segments(app)], ['invalid', 'S9'], 'es lässt sich nicht öffnen');
     app = await sameAfterRestart(device, app, 'neues Spiel');
+    eq(games(app), [other, session.id], 'bleibt einzeln genannt');
     eq((await loadMatch(device.db, session.id)).reason, 'invalid', 'beschädigtes noch da');
-    eq(plain((await loadMatch(device.db, other)).match), before, 'anderes Spiel');
+    eq(essenceOf((await loadMatch(device.db, other)).match), before, 'anderes Spiel');
   });
 
   deviceTest('Großer Bestand: Mit 30.000 Darts in 150 Spielen lädt der Start nur das offene Spiel', async (device) => {

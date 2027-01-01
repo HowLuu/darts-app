@@ -22,7 +22,7 @@ Neu
 Geändert
 - Korrekturprotokoll: Rückt ein Dart durch eine Korrektur an eine andere Stelle, bekommt er einen eigenen Eintrag mit vorheriger und neuer Zuordnung, Zeitpunkt, Grund und Verweis auf die auslösende Korrektur. Unveränderte Darts bekommen keinen.
 
-Schritt 4, Teil A: Speichern und Wiederherstellen (2026-12-31). Ab hier speichert die App. Auf iPhone und iPad noch nicht geprüft.
+Schritt 4, Teil A: Speichern und Wiederherstellen (2026-12-31). Ab hier speichert die App. Auf iPhone und iPad von Lukas geprüft (2027-01-01).
 
 Neu
 - Das offene Spiel wird ab dem ersten Dart nach jeder Aktion auf dem Gerät gespeichert. Nach einem Neustart steht es auf „Start“ mit „Fortsetzen“, ein beendetes Match mit „Ergebnis ansehen“. Es öffnet sich nie von selbst (E9).
@@ -41,7 +41,20 @@ Geändert
 Behoben
 - Hochkant auf schmalen Bildschirmen (320 bis 375 px) konnten drei Treffer unter „Letzte Aufnahme“ mit breiter Schrift in zwei Zeilen umbrechen. Dadurch rutschte „Zurück“ einige Pixel nach unten. Sie bleiben jetzt in einer Zeile.
 
-Noch nicht enthalten: Pausieren und mehrere offene Spiele (Teil B), Schnellwahl und Checkout-Hilfe dauerhaft speichern sowie die Hinweise zu iPad-Sperre und Safari (Teil C). Ein ersetztes oder neu gestartetes Spiel bleibt in der Datenbank, lässt sich bis dahin aber nicht öffnen.
+Schritt 4, Teil B: Verlassen, Fortsetzen und Abbrechen (2027-01-01). Auf iPhone und iPad noch nicht geprüft.
+
+Neu
+- „Verlassen“ pausiert das Spiel. Mehrere Spiele können offen sein: Auf „Start“ steht das zuletzt gespielte als Karte, die anderen darunter als Zeilen mit Datum und Uhrzeit. Antippen setzt genau dieses Spiel fort.
+- Menü › „Spiel abbrechen“ beendet das Match nach einer Abfrage endgültig, ohne Sieg oder Niederlage, und führt zu „Start“. Alle Darts bleiben gespeichert. Ohne Dart wird nichts gespeichert.
+
+Geändert
+- „Spiel starten“ fragt nicht mehr, ob das vorhandene Spiel ersetzt werden soll. Das alte ist danach pausiert, nur ein Spiel ohne Dart entfällt.
+- Menü › „Neues Spiel starten“ bricht das bisherige Spiel ab und beginnt mit denselben Einstellungen neu. Die Taste, die nichts ändert, heißt im laufenden Spiel jetzt „Weiterspielen“.
+- „Fortsetzen“ und „Letzte Spiele“ sind auf „Start“ immer gleich hoch, unabhängig von Solo, zwei Spielern, Leg- oder Matchende.
+- Ein pausiertes, gespeichertes Spiel hält eine neue App-Version nicht mehr auf, ein laufendes weiterhin. Mit einem noch nicht geschlossenen Ergebnis wartet sie ebenfalls.
+- Spiele, die unter Teil A ersetzt wurden, stehen jetzt als pausiert in der Liste.
+
+Noch nicht enthalten: Schnellwahl und Checkout-Hilfe dauerhaft speichern sowie die Hinweise zu iPad-Sperre und Safari (Teil C). Abgebrochene und beendete Spiele sind gespeichert, aber erst mit dem Verlauf zu sehen.
 
 ## 0.5.1 – Phase 3: Korrekturen nach dem Praxistest (2026-12-28)
 

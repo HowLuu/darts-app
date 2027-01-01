@@ -1,8 +1,13 @@
 /*
- * Dauerhafte Speicherung des offenen Spiels (Phase 4): speichern, wiederherstellen, Fehler auffangen.
+ * Dauerhafte Speicherung der offenen Spiele (Phase 4): speichern, wiederherstellen, Fehler auffangen.
  *
  * Speichern: Jeder neue Stand aus match.js kommt nach pending. Es läuft immer nur ein Schreibvorgang, danach geht gleich der
  * neueste Stand hinein. Verglichen wird mit dem zuletzt bestätigten Stand, übersprungene Zwischenstände kosten also keinen Dart.
+ *
+ * Offene Spiele: listed kennt von jedem nur die Session. Ganz geladen ist höchstens eines, das zuletzt gespielte in match.js. Ist dort
+ * keines mehr ("Fertig", "Spiel abbrechen"), rückt das nächste nach. Ein Wechsel schreibt beide Spiele in einer Transaktion.
+ * Ein Spiel ohne aktiven Dart steht nie in der Liste (E11), eines mit Darts verschwindet daraus nur, wenn es geschlossen oder
+ * abgebrochen ist.
  *
  * Fehler: Meldet die Datenbank einen Fehler oder antwortet sie nicht rechtzeitig, läuft das Spiel weiter. Die App warnt, legt alles
  * noch nicht Bestätigte als Notfallkopie in den localStorage und versucht es wieder: nach jeder Aktion, bei der Rückkehr in die
@@ -16,7 +21,7 @@
 
 import { createId } from '../core/model.js';
 import { createDatabase } from '../data/db.js';
-import { loadMatch, saveMatches, storableMatch } from '../data/matches.js';
+import { isOpen, loadMatch, saveMatches, storableMatch } from '../data/matches.js';
 import { validateMatch } from '../data/validate.js';
 import { matchStore } from './match.js';
 
@@ -26,7 +31,7 @@ const LIMITS = Object.freeze({ window: 1000, start: 4000, write: 5000, retry: Ob
 export const COPY_KEY = 'darts.notfallkopie';
 const COPY_FORMAT = 1;
 const LOCK_NAME = 'darts-app';
-/** Datensätze in der Tabelle device: { number, open: Kennung des offenen Spiels oder null } und die Kennung des Geräts. */
+/** Datensätze in der Tabelle device: { number, open: Kennung des zuletzt gespielten offenen Spiels oder null } und die Kennung des Geräts. */
 const MARK = 'lastSave';
 const DEVICE = 'deviceId';
 
@@ -47,7 +52,8 @@ export function createStorage(options = {}) {
 
   const pending = new Map(); // Kennung → neuester Stand, den die Datenbank noch nicht bestätigt hat
   let confirmed = new Map(); // Kennung → bestätigter Stand
-  let openId = null; // offenes Spiel mit mindestens einem Dart
+  let listed = new Map(); // offene Spiele mit mindestens einem Dart: Kennung → { id, session, damaged }
+  let openId = null; // das zuletzt gespielte davon
   let number = 0;
   let deviceId = null;
 
@@ -55,31 +61,90 @@ export function createStorage(options = {}) {
   let loaded = false;
   let touched = false; // seit dem Start gab es eine Aktion
   let onLate = () => {};
+  let late = false; // der gespeicherte Stand kam erst nach dem Start der App
   let job = 0; // laufender Versuch; ein abgelöster darf nichts mehr schreiben
   let busy = false;
   let failures = 0; // gescheiterte Versuche in Folge
   let timer;
+  let offering = false; // ein Spiel rückt gerade nach
+  let misses = 0; // gescheiterte Versuche dabei
+  let missTimer;
+  let opening = false; // ein gewähltes Spiel lädt gerade
 
   let copy = null; // gültige Notfallkopie, die beim Start vorlag
   let hasCopy = false;
   let copyFailed = false;
   let persistAsked = false;
   let otherWindow = false;
-  let damaged = false;
 
   const idOf = (match) => match.session.id;
 
   /**
    * warning: null, 'copy' (nur in der Notfallkopie), 'memory' (nur im Arbeitsspeicher) oder 'off' (Datenbank antwortet nicht, es ist
-   * aber nichts offen). damaged: Das zuletzt offene Spiel ist gespeichert, aber nicht lesbar.
+   * aber nichts offen). damaged: Mindestens ein offenes Spiel ist gespeichert, aber nicht lesbar.
    */
   function getState() {
     const warning = !failures ? null : !pending.size ? 'off' : copyFailed ? 'memory' : 'copy';
-    return { otherWindow, warning, damaged, unsaved: pending.size > 0 };
+    return { otherWindow, warning, damaged: [...listed.values()].some((entry) => entry.damaged), unsaved: pending.size > 0 };
   }
   function tell() {
     const state = getState();
     for (const fn of listeners) fn(state);
+  }
+
+  // ---------- Offene Spiele ----------
+
+  /** Zuletzt gespielt zuerst. Beim Pausieren ändert sich updatedAt der Session, ein hart beendetes Spiel nennt openId. */
+  const sorted = () =>
+    [...listed.values()].sort((a, b) => (b.id === openId) - (a.id === openId) || String(b.session?.updatedAt).localeCompare(String(a.session?.updatedAt)));
+
+  /** Nimmt den neuesten Stand eines Spiels in die Liste auf oder streicht es. Liefert, ob es darin steht. */
+  function enlist(match) {
+    const open = isOpen(match.session) && storableMatch(match) !== null;
+    if (open) listed.set(idOf(match), { id: idOf(match), session: match.session, damaged: false });
+    else listed.delete(idOf(match));
+    return open;
+  }
+
+  /** Lädt ein Spiel der Liste, wie loadMatch(). Wirft, wenn die Datenbank nicht antwortet. */
+  async function fetchMatch(id) {
+    const waiting = pending.get(id);
+    if (waiting) return { ok: true, match: waiting };
+    const found = await within(loadMatch(db, id), limits.start);
+    if (found.ok && !pending.has(id)) confirmed.set(id, found.stored);
+    return found;
+  }
+
+  /** Ein Spiel der Liste ist nicht lesbar: Es bleibt gespeichert und wird so genannt. Gibt es gar nichts davon, entfällt der Eintrag. */
+  function markUnreadable(entry, reason) {
+    if (reason === 'notFound') listed.delete(entry.id);
+    else listed.set(entry.id, { ...entry, damaged: true });
+  }
+
+  /** Ist kein Spiel geladen, rückt das zuletzt gespielte lesbare nach. Schreibt nie. */
+  async function offerNext() {
+    if (offering) return;
+    offering = true;
+    clearTimeout(missTimer);
+    try {
+      while (!store.getMatch()) {
+        const entry = sorted().find((e) => !e.damaged);
+        if (!entry) break;
+        const found = await fetchMatch(entry.id);
+        if (store.getMatch()) break; // inzwischen hat ein anderes begonnen
+        if (listed.get(entry.id) !== entry) continue;
+        if (found.ok) store.restore(found.match, entry.id !== openId);
+        else markUnreadable(entry, found.reason);
+      }
+      misses = 0;
+    } catch (err) {
+      console.warn('Offenes Spiel nicht geladen:', err);
+      if (err instanceof LateError) db.close();
+      missTimer = setTimeout(offerNext, limits.retry[Math.min(misses++, limits.retry.length - 1)]);
+    } finally {
+      offering = false;
+    }
+    tell();
   }
 
   // ---------- Notfallkopie ----------
@@ -125,44 +190,51 @@ export function createStorage(options = {}) {
   /** Übernimmt die Spiele der Notfallkopie. Sie gelten als noch nicht gespeichert. */
   function adoptCopy() {
     pending.clear();
-    for (const match of copy.matches) pending.set(idOf(match), match);
+    for (const match of copy.matches) {
+      pending.set(idOf(match), match);
+      enlist(match);
+    }
     openId = copy.open;
     number = Math.max(number, copy.number);
     store.restore(pending.get(openId) ?? null);
   }
 
-  /** Liest den letzten Stand. Schreibt nie. Gelingt das erst, nachdem schon gespielt wurde, bleibt das laufende Spiel. */
+  /** Liest den letzten Stand und die Liste der offenen Spiele. Schreibt nie. Gelingt das erst, nachdem schon gespielt wurde, bleibt das laufende Spiel. */
   async function load(mine) {
-    const [mark, device] = await db.read(['device'], (table) => [table('device').get(MARK), table('device').get(DEVICE)]);
+    const [mark, device, sessions] = await db.read(['device', 'sessions'], (table) => [table('device').get(MARK), table('device').get(DEVICE), table('sessions').getAll()]);
+    if (mine !== job) return;
     const saved = mark?.value ?? { number: 0, open: null };
     const copyIsNewer = copy !== null && copy.number > saved.number;
-    const found = saved.open !== null && !copyIsNewer && !touched ? await loadMatch(db, saved.open) : null;
-    if (mine !== job) return;
 
     deviceId = device?.value ?? createId();
     store.setDeviceId(deviceId);
     number = Math.max(number, saved.number);
     loaded = true;
     if (!copyIsNewer) for (const match of copy?.matches ?? []) if (pending.get(idOf(match)) === match) pending.delete(idOf(match));
-    if (touched) return;
-    if (copyIsNewer) adoptCopy();
-    else {
-      openId = found?.ok ? saved.open : null;
-      damaged = found?.reason === 'invalid';
-      if (found?.ok) confirmed.set(openId, found.stored);
-      if (found?.ok || store.getMatch()) store.restore(found?.ok ? found.match : null);
+    listed = new Map(sessions.filter(isOpen).map((session) => [session.id, { id: session.id, session, damaged: !hasFacts(session) }]));
+    if (!touched) {
+      if (copyIsNewer) adoptCopy();
+      else {
+        openId = saved.open;
+        // Fehlt die Session des letzten Spiels, klärt das Laden, ob noch etwas davon da ist
+        if (openId !== null && !sessions.some((session) => session.id === openId)) listed.set(openId, { id: openId, session: null, damaged: false });
+        if (store.getMatch()) store.restore(null); // stammt aus einer überholten Kopie
+      }
+      late = started;
     }
-    if (started) onLate();
+    for (const match of pending.values()) enlist(match);
   }
 
   // ---------- Speichern ----------
 
-  /** Neuer Stand aus match.js. */
-  function record(match, open) {
+  /** Neue Stände aus match.js, beim Wechsel zwei. Sie landen immer zusammen in einer Transaktion. open: das Spiel, das offen bleibt. */
+  function record(states, open) {
     touched = true;
-    pending.set(idOf(match), match);
-    openId = open && storableMatch(match) ? idOf(match) : null;
-    if (openId) damaged = false; // ab jetzt ist dieses Spiel das zuletzt offene
+    openId = null;
+    for (const match of states) {
+      pending.set(idOf(match), match);
+      if (enlist(match) && match === open) openId = idOf(match);
+    }
     number = Math.max(number + 1, clock()); // die Uhr hält die Nummer auch dann wachsend, wenn die Datenbank nicht lesbar war
     if (failures) writeCopy();
     tell();
@@ -229,6 +301,11 @@ export function createStorage(options = {}) {
       dropCopy();
     }
     tell();
+    if (loaded && !failures) await offerNext();
+    if (late) {
+      late = false;
+      onLate();
+    }
   }
 
   /** Bittet den Browser einmal, den Speicher nicht von selbst zu leeren. Eine Absage ändert nichts am Speichern. */
@@ -283,6 +360,44 @@ export function createStorage(options = {}) {
     /** App ist wieder da: Ein gescheiterter Versuch wird sofort wiederholt. */
     show: () => void (failures && save()),
     getState,
+    /**
+     * Die offenen Spiele außer dem in match.js, zuletzt gespielt zuerst. damaged: gespeichert, aber nicht lesbar; dann können
+     * die anderen Angaben null sein. playedAt: wann zuletzt gespielt.
+     */
+    getOpenGames: () =>
+      sorted()
+        .filter(({ id }) => id !== store.getMatch()?.session.id)
+        .map(({ id, session, damaged }) => {
+          const known = session !== null && hasFacts(session);
+          return { id, damaged, playedAt: session?.updatedAt ?? null, startScore: known ? session.settings.startScore : null, format: known ? { ...session.settings.format } : null, players: known ? session.players.length : null };
+        }),
+    /**
+     * Wechselt zu einem Spiel der Liste und setzt es fort. wanted() sagt nach dem Laden, ob das noch gewünscht ist.
+     * Liefert { ok } und sonst reason: busy (ein anderes lädt schon), unavailable (Datenbank antwortet nicht), invalid, notFound oder cancelled.
+     */
+    async open(id, wanted = () => true) {
+      const entry = listed.get(id);
+      if (!entry) return { ok: false, reason: 'notFound' };
+      if (opening) return { ok: false, reason: 'busy' };
+      opening = true;
+      try {
+        const found = await fetchMatch(id);
+        if (!wanted() || listed.get(id) !== entry) return { ok: false, reason: 'cancelled' };
+        if (found.ok) {
+          store.switchTo(found.match);
+          return { ok: true };
+        }
+        markUnreadable(entry, found.reason);
+        tell();
+        return { ok: false, reason: found.reason };
+      } catch (err) {
+        console.warn('Spiel nicht geladen:', err);
+        if (err instanceof LateError) db.close();
+        return { ok: false, reason: 'unavailable' };
+      } finally {
+        opening = false;
+      }
+    },
     /** Ruft fn(getState()) nach jeder Änderung auf. Liefert die Abmeldung. */
     subscribe(fn) {
       listeners.add(fn);
@@ -290,6 +405,9 @@ export function createStorage(options = {}) {
     },
   };
 }
+
+/** Hat die Session alles, was die Liste zeigt? Ob das Spiel gültig ist, prüft erst loadMatch(). */
+const hasFacts = ({ settings, players }) => Number.isInteger(settings?.format?.legs) && Array.isArray(players);
 
 class LateError extends Error {}
 

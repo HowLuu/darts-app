@@ -1,7 +1,7 @@
 /* Oberfläche: Spielbildschirm und Seiten in festen Größen (ohne Safe Areas). */
 import { fill, T } from '../../js/texts/de.js';
 import { eq, ok, suite, test } from '../core/harness.js';
-import { askRestart, fakeUpdates, fixOf, gameOf, pressResult, startGame, storeOf, waitFor, winLeg, withApp } from './app.js';
+import { askAbort, askRestart, fakeUpdates, fixOf, gameOf, pressResult, startGame, storageOf, storeOf, waitFor, winLeg, withApp } from './app.js';
 
 // [Name, Breite, Höhe, kleinste Tastenhöhe]
 const GAME_SIZES = [
@@ -85,12 +85,12 @@ function checkAsk(app, state) {
   }
 }
 
-/** Menü: liegt ganz im Tastenfeld, drei Zeilen und "Schließen" vollständig, groß genug und ohne Überlappung. */
+/** Menü: liegt ganz im Tastenfeld, vier Zeilen (am Matchende drei) und "Schließen" vollständig, groß genug und ohne Überlappung. */
 function checkMenu(app, state) {
   const box = (el) => el.getBoundingClientRect();
   const pad = box(app.one('.pad'));
-  const items = app.all('.pad__menu button');
-  eq(items.length, 4, `${state}: drei Punkte und Schließen`);
+  const items = app.all('.pad__menu button').filter((el) => el.getClientRects().length);
+  eq(items.length, isOver(app) ? 4 : 5, `${state}: Punkte und Schließen`);
   items.forEach((el, i) => {
     const r = box(el);
     ok(r.top >= pad.top - 0.5 && r.bottom <= pad.bottom + 0.5 && r.left >= pad.left && r.right <= pad.right + 0.5, `${state}: „${el.textContent}“ ragt heraus`);
@@ -110,18 +110,22 @@ function checkMenu(app, state) {
   app.press('Checkout-Hilfe');
 }
 
-/** Öffnet nacheinander Menü und Sicherheitsabfrage und prüft beide. */
+const isOver = (app) => app.all('.pad .btn').some((b) => b.textContent === 'Nochmal');
+
+/** Öffnet nacheinander Menü und Sicherheitsabfragen und prüft alle. */
 function checkPanels(app, minKey, state) {
   app.press('Menü');
   checkGame(app, minKey, `${state}, Menü`);
   checkMenu(app, state);
   app.press('Schließen');
   app.pass();
-  askRestart(app);
-  checkGame(app, minKey, `${state}, Sicherheitsabfrage`);
-  checkAsk(app, state);
-  app.press('Abbrechen');
-  app.pass();
+  for (const ask of isOver(app) ? [askRestart] : [askRestart, askAbort]) {
+    ask(app);
+    checkGame(app, minKey, `${state}, ${ask.name}`);
+    checkAsk(app, `${state}, ${ask.name}`);
+    app.click('.pad__ask .btn'); // „Weiterspielen“, am Matchende „Abbrechen“
+    app.pass();
+  }
 }
 
 /** Ergebnis am Leg- und Matchende: liegt ganz zwischen Oberkante des Tastenfelds und den Tasten, alles lesbar und groß genug. */
@@ -627,35 +631,73 @@ suite('Oberfläche: Layout', () => {
     }
   });
 
-  test('Abfrage bei „Spiel starten“: vollständig sichtbar und bedienbar, in allen Größen und Erscheinungsbildern', async () => {
-    for (const [name, width, height] of GAME_SIZES) {
-      await withApp({ width, height, hash: '#/spielen' }, async (app) => {
-        await startGame(app);
-        await app.go('#/spielen');
-        const main = app.one('#main');
-        for (const theme of ['green', 'dark', 'blue', 'red']) {
-          app.doc.documentElement.dataset.theme = theme; // nur im Rahmen
-          const at = `${name}, ${theme}`;
-          app.press(/^Spiel starten/);
-          const nav = app.one('#nav').getBoundingClientRect();
-          const bottom = nav.top > 0 ? nav.top : height;
-          const items = app.all('.start-ask__title, .start-ask p, .start-ask .btn');
-          eq(items.length, 4, `${at}: Titel, Text, zwei Tasten`);
-          for (const top of [0, main.scrollHeight]) {
-            main.scrollTop = top;
-            for (const el of items) {
-              const r = el.getBoundingClientRect();
-              ok(r.top >= 0 && r.bottom <= bottom + 0.5 && r.left >= 0 && r.right <= width, `${at}: „${el.textContent}“ ragt heraus`);
-              ok(el.scrollWidth <= el.clientWidth + 1, `${at}: „${el.textContent}“ abgeschnitten`);
-              if (el.matches('.btn')) ok(r.height >= 44, `${at}: Taste nur ${r.height.toFixed(1)} px hoch`);
+  test('Startseite: „Fortsetzen“ und „Letzte Spiele“ sind immer gleich hoch, ob leer, Solo, zwei Spieler, Leg- oder Matchende; nichts ist abgeschnitten, in allen Größen, Erscheinungsbildern und mit breiter Schrift', async () => {
+    const fixed = (legs) => ({ type: 'fixedLegs', legs });
+    const all = (store, winner) => {
+      const codes = 'T20 T20 T20 T20 T7 D20'.split(' ');
+      while (store.getView().phase === 'playing') store.throwDart(store.getView().activePlayerId === store.getView().players[winner].id ? codes.shift() : 'MISS');
+    };
+    const match = (legs, winnerOf) => (store) => {
+      for (let leg = 0; leg < legs; leg++) {
+        if (leg) store.startNextLeg();
+        all(store, winnerOf(leg));
+      }
+    };
+    const VARIANTS = {
+      'Solo ohne Dart': [{ players: 1, startScore: 501, format: fixed(10) }, () => {}],
+      'Solo am Leg-Ende': [{ players: 1, startScore: 301, format: fixed(10) }, match(9, () => 0)],
+      'Solo am Matchende': [{ players: 1, startScore: 301, format: fixed(1) }, match(1, () => 0)],
+      'zwei Spieler': [{ players: 2, startScore: 501, format: { type: 'bestOf', legs: 7 } }, (store) => 'T20 T20 T20 T20'.split(' ').forEach((code) => store.throwDart(code))],
+      'zwei Spieler am Leg-Ende': [{ players: 2, startScore: 301, format: fixed(10) }, match(9, () => 1)],
+      'zwei Spieler am Matchende': [{ players: 2, startScore: 301, format: { type: 'bestOf', legs: 1 } }, match(1, () => 1)],
+      Unentschieden: [{ players: 2, startScore: 301, format: fixed(2) }, match(2, (leg) => leg)],
+    };
+    for (const [name, width, height] of [...GAME_SIZES, ['iPhone SE quer', 568, 320], ['iPad hoch', 768, 1024]]) {
+      for (const font of ['', 'Verdana, "DejaVu Sans", sans-serif']) {
+        await withApp({ width, height }, async (app) => {
+          if (font) app.doc.documentElement.style.setProperty('--font', font);
+          const store = await storeOf(app);
+          const storage = await storageOf(app);
+          const heights = new Map();
+          const check = (variant) => {
+            const at = `${name}${font ? ', breite Schrift' : ''}, ${variant}`;
+            const cards = app.all('.start-card');
+            eq(cards.length, 2, `${at}: zwei Karten`);
+            for (const theme of ['green', 'dark', 'blue', 'red']) {
+              app.doc.documentElement.dataset.theme = theme; // nur im Rahmen
+              heights.set(`${variant}, ${theme}`, cards.map((c) => c.getBoundingClientRect().height));
+              for (const el of cards) {
+                const box = el.getBoundingClientRect();
+                const inner = [...el.querySelectorAll('*')].filter((x) => x.getClientRects().length && !x.closest('svg'));
+                for (const x of inner) {
+                  const r = x.getBoundingClientRect();
+                  ok(r.top >= box.top && r.bottom <= box.bottom + 0.5 && r.left >= box.left && r.right <= box.right + 0.5, `${at}: „${x.textContent}“ ragt heraus`);
+                  ok(x.scrollWidth <= x.clientWidth + 1 || app.win.getComputedStyle(x).display === 'inline', `${at}: „${x.textContent}“ abgeschnitten`);
+                }
+                const blocks = [...el.children].map((x) => x.getBoundingClientRect());
+                blocks.forEach((r, i) => i > 0 && ok(blocks[i - 1].bottom <= r.top + 0.5, `${at}: Inhalt überlappt`));
+              }
+              ok(app.doc.documentElement.scrollWidth <= width, `${at}: seitlicher Überlauf`);
             }
+          };
+          check('leer');
+          for (const [variant, [options, play]] of Object.entries(VARIANTS)) {
+            store.start(options);
+            play(store);
+            store.pause();
+            check(variant);
           }
-          const lastControl = app.all('.segmented').filter((el) => el.getClientRects().length).at(-1).getBoundingClientRect();
-          ok(lastControl.bottom <= items[0].getBoundingClientRect().top, `${at}: letzte Auswahl verdeckt`);
-          ok(app.doc.documentElement.scrollWidth <= width, `${at}: seitlicher Überlauf`);
-          app.press('Abbrechen');
-        }
-      });
+          await waitFor(() => !storage.getState().unsaved, 'gespeichert');
+          const rows = app.all('[data-game]');
+          eq(rows.length, 3, `${name}: weitere Spiele`);
+          rows.forEach((row) => {
+            const r = row.getBoundingClientRect();
+            ok(r.height >= 44 && row.scrollWidth <= row.clientWidth + 1 && r.right <= width, `${name}: Zeile „${row.textContent}“`);
+          });
+          const values = [...heights.values()].flat();
+          ok(Math.max(...values) - Math.min(...values) < 0.5, `${name}${font ? ', breite Schrift' : ''}: ${JSON.stringify(Object.fromEntries([...heights].filter(([key]) => key.endsWith('green'))))}`);
+        });
+      }
     }
   });
 

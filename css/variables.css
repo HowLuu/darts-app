@@ -215,6 +215,7 @@
   --page-top: 8px;       /* Abstand des Seiteninhalts zum oberen Rand (zus. zur Safe Area) */
   --page-max: 680px;
   --page-max-wide: 1040px;
+  --start-card-h: 15.5rem;  /* Karten „Fortsetzen“ und „Letzte Spiele“: Platz für den längsten Inhalt auf 320 px */
 
   /* Bewegung */
   --ease: cubic-bezier(0.2, 0.8, 0.2, 1);

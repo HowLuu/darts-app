@@ -2,7 +2,7 @@
 import { ALL_SEGMENTS } from '../../js/core/segments.js';
 import { replay } from '../../js/core/x01.js';
 import { eq, essence, liveDarts, ok, random, randomDart, suite, test } from '../core/harness.js';
-import { fixOf, gameOf, pressResult, startGame, storeOf, winLeg, withApp } from './app.js';
+import { fixOf, gameOf, pressResult, sameGame, startGame, storeOf, winLeg, withApp } from './app.js';
 
 const LEG_301 = 'T20 T20 T20 MISS MISS MISS T20 T7 D20';
 const fixedLegs = (legs) => ({ type: 'fixedLegs', legs });
@@ -62,7 +62,7 @@ suite('Oberfläche: Korrektur', () => {
         await app.go('#/spielen');
         await app.go('#/spiel');
         eq([app.all('.fix').length, screen(app)], [0, before[0]], `${name}: nach dem Verlassen`);
-        ok(store.getMatch() === match, `${name}: Verlassen hat das Spiel geändert`);
+        ok(sameGame(store, match), `${name}: Verlassen hat das Spiel geändert`);
         await app.go('#/spielen');
       }
     }));
