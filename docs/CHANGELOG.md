@@ -53,6 +53,7 @@ Geändert
 - „Fortsetzen“ und „Letzte Spiele“ sind auf „Start“ immer gleich hoch, unabhängig von Solo, zwei Spielern, Leg- oder Matchende.
 - Ein pausiertes, gespeichertes Spiel hält eine neue App-Version nicht mehr auf, ein laufendes weiterhin. Mit einem noch nicht geschlossenen Ergebnis wartet sie ebenfalls.
 - Spiele, die unter Teil A ersetzt wurden, stehen jetzt als pausiert in der Liste.
+- „Fertig“, „Spiel abbrechen“ und der Aufruf des Spielbildschirms ohne Spiel übergeben dem Browser die vollständige Adresse statt nur `#/start` oder `#/spielen`. In der App ist davon nichts zu sehen. Im Rahmen der Testseite öffnete WebKit mit der kurzen Angabe die falsche Seite, siehe Testbericht.
 
 Noch nicht enthalten: Schnellwahl und Checkout-Hilfe dauerhaft speichern sowie die Hinweise zu iPad-Sperre und Safari (Teil C). Abgebrochene und beendete Spiele sind gespeichert, aber erst mit dem Verlauf zu sehen.
 

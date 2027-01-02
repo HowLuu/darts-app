@@ -34,6 +34,7 @@ import { menuPanel } from '../game/menu.js';
 import { resultPanel } from '../game/result.js';
 import { icon } from '../icons.js';
 import { averageText, formatText, playerName, starterText, turnText } from '../match-text.js';
+import { replaceRoute } from '../router.js';
 import { points, segmentLabel, segmentShort } from '../segments.js';
 import { wakeLock } from '../wake-lock.js';
 
@@ -47,7 +48,7 @@ export function render(ctx) {
   matchStore.resume();
   let view = matchStore.getView();
   if (!view) {
-    location.replace('#/spielen');
+    replaceRoute('#/spielen');
     return h('div');
   }
   ctx.onCleanup(() => matchStore.pause()); // abgelehnt und ohne Wirkung, wenn das Match beendet oder abgebrochen ist
@@ -310,7 +311,7 @@ export function render(ctx) {
 
   /** Endgültig, auch Rückgängig geht danach nicht mehr. Der Spielbildschirm verschwindet aus dem Verlauf des Browsers. */
   function abortMatch() {
-    if (matchStore.abort().type !== 'rejected') location.replace('#/start');
+    if (matchStore.abort().type !== 'rejected') replaceRoute('#/start');
   }
 
   function nextLeg() {
@@ -330,7 +331,7 @@ export function render(ctx) {
   /** Schließt das beendete Match. Danach gibt es kein Rückgängig mehr. */
   function done() {
     if (locked() || matchStore.leave().type === 'rejected') return;
-    location.replace('#/spielen'); // „Zurück“ soll kein anderes offenes Spiel aufrufen
+    replaceRoute('#/spielen'); // „Zurück“ soll kein anderes offenes Spiel aufrufen
   }
 
   // ---------- Anzeige aktualisieren ----------

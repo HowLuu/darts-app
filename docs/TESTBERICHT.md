@@ -1,3 +1,45 @@
+# Testbericht Phase 4, Schritt 4, Teil B: Vollständige Adresse beim Seitenwechsel
+
+Stand: 2027-01-01, Zweig `phase-4`, lokal auf Grundlage von `9af7406`. Geändert sind `js/ui/router.js`, `js/ui/pages/spiel.js`, das Changelog und dieser
+Bericht. Kein Test ist geändert, die Grenze von 300 Sekunden bleibt. Spielregeln (`js/core/`) und Datenbank sind unverändert.
+
+**Befund bei GitHub:** Auch nach der ersten Korrektur (`fcd7a6f`) und mit den Messungen (`e9f37d5`, `9af7406`) brach WebKit 27.2 nach 300 Sekunden ab. Die
+Testseite lud dabei nicht neu. Chromium war mit `9af7406` grün. Der rote Chromium-Lauf zu `e9f37d5` war sehr wahrscheinlich ein Testfehler: Die Prüfung verglich Darts
+nach der Reihenfolge der Liste statt nach der Spielreihenfolge (behoben mit `9af7406`).
+
+**Ursache**
+- In WebKit gemessen: Im Rahmen der Testseite öffnete die Taste „Spiel abbrechen“ nicht `#/start` der App, sondern der äußeren Seite. Auf einer echten Seite
+  stand die richtige Seite nach 6 ms. `location.hash`, `location.replace` und `history.replaceState` allein brauchten überall 5 bis 7 ms.
+- Grund laut WebKit-Quellcode: `location.replace('#/start')` ergänzt die Adresse nach dem Fenster, dessen Skript den Ablauf begonnen hat. Im Test ist das die Testseite.
+- Schlussfolgerung, nur in Chrome nachgestellt: Der Rahmen lud dadurch die ganze Testseite noch einmal. Acht Prüfungen mit „Fertig“ oder „Spiel abbrechen“ brauchten so
+  zusammen rund 172 der 300 Sekunden.
+- Die frühere Vermutung, `history.back()` lade die Testseite neu, ist für den Abbruch **nicht bestätigt**: Er blieb auch ohne diesen Aufruf.
+
+**Korrektur:** `replaceRoute()` in `js/ui/router.js` bildet die vollständige Adresse. Alle drei Stellen in `js/ui/pages/spiel.js` benutzen sie.
+
+| Test | Umgebung | Ergebnis |
+|---|---|---|
+| Ganzer `run-browser.mjs`, enthält die Testseite mit 561 Prüfungen | Google Chrome 159, Wegwerfkopie, nachgebildete Playwright-Bedienung | 753 bestanden, 0 fehlgeschlagen |
+| Testseite im Vergleich, je zwei Läufe mit und ohne Korrektur | Google Chrome 159, Wegwerfkopie | jedes Mal 562 bestanden (561 + 1), 0 fehlgeschlagen; 301 und 301 s mit, 298 und 302 s ohne |
+| Spiel, Speicherung, Schutz und Seiten mit nachgestelltem WebKit-Verhalten | Google Chrome 159, Wegwerfkopie | 118 bestanden (117 + 1), 0 fehlgeschlagen |
+| `run-core.mjs` / `run-logic.mjs` / `run-static.mjs` | Node | 248 / 37 / 180 bestanden, 0 fehlgeschlagen |
+
+So hängen die Zahlen zusammen: Die Testseite enthält 561 Prüfungen, 524 eigene und 37 aus `run-logic.mjs`. `run-browser.mjs` prüft zusätzlich, ob die Testseite
+vollständig gelaufen ist (+ 1 = 562). Mit den 191 Prüfungen der übrigen Abschnitte sind es 753.
+
+Einschränkung am PC: Er war bei diesen Läufen rund halb so schnell wie am Nachmittag (Testseite rund 300 statt 154 s), auch ohne die Korrektur. Der erste ganze Lauf
+erreichte die 300 Sekunden und brach ab (414 von 524 Prüfungen begonnen). Dabei startete die App zeitweise nicht innerhalb von 8 Sekunden im Rahmen. Das trat in den fünf
+Läufen danach nicht wieder auf, der Grund ist ungeklärt. Der ganze Lauf in der Tabelle und die Vergleichsläufe hatten nur in der Wegwerfkopie eine längere Grenze; der ganze
+Lauf brauchte für die Testseite 296,9 s. Im Projekt gelten weiter 300 Sekunden.
+
+„Zurück“ im Browser, auf einer echten Seite in Chrome
+- Nach „Spiel abbrechen“: öffnet kein geschlossenes und kein anderes Spiel (Abschnitt K, fester Bestandteil der Tests).
+- Nach „Fertig“ und nach dem Aufruf des Spielbildschirms ohne Spiel: führt zu „Start“, ein anderes offenes Spiel bleibt pausiert (einmalige Zusatzprüfung).
+- Gegenprobe: Bleibt der Spielbildschirm absichtlich im Verlauf, schlagen alle drei Prüfungen fehl.
+
+**Noch offen:** WebKit mit dieser Korrektur (erst nach einem freigegebenen Push) sowie Teil B auf iPhone und iPad. WebKit erreicht dann voraussichtlich erstmals alle
+Abschnitte mit Teil B, dabei können weitere Fehler auftauchen. Die Messung der Seitenwechsel (Abschnitt W) ist nur Diagnose.
+
 # Testbericht Phase 4, Schritt 4, Teil B: Korrektur nach dem ersten GitHub-Lauf
 
 Stand: 2027-01-01, Zweig `phase-4`, lokal auf Grundlage von `420bd6f`. Geändert sind nur `tests/ui/storage.test.js`, `tests/run-browser.mjs` und dieser Bericht.
@@ -6,7 +48,7 @@ Die App ist unverändert.
 **Befund bei GitHub (`420bd6f`, Lauf 29):** Chromium bestanden. WebKit 27.2 brach nach 300 Sekunden ab: Die Testseite wurde nicht fertig
 (`waitForFunction` auf `TEST_RESULTS`, Abschnitt T). Alle weiteren Abschnitte liefen dort nicht. Teil B ist in WebKit also noch ungeprüft.
 
-**Wahrscheinliche Ursache, in WebKit noch nicht nachgewiesen:** Eine neue Prüfung rief `history.back()` in einem eingebetteten Rahmen auf. Nach dem offenen
+**Damalige Vermutung, inzwischen nicht bestätigt (siehe den Abschnitt darüber):** Eine neue Prüfung rief `history.back()` in einem eingebetteten Rahmen auf. Nach dem offenen
 [WebKit-Fehler 209753](https://bugs.webkit.org/show_bug.cgi?id=209753) lädt dabei die äußere Seite neu, wenn vorher schon ein Rahmen entfernt wurde. Die Testseite
 hätte dann jedes Mal von vorn begonnen. In Chrome erzeugt ein absichtliches Neuladen an dieser Stelle denselben Abbruch. Die App selbst benutzt keine Rahmen.
 „0 beobachtete Seiten“ sagte nichts über den Fehler: Die Testseite gehörte nie zu den beobachteten Seiten.
@@ -27,7 +69,7 @@ Gegenproben in Chrome, in Wegwerfkopien mit auf 30 Sekunden verkürzter Grenze
 - Testseite lädt neu, wartet ewig, steckt in einer Endlosschleife oder wird verlassen: Das Protokoll nennt jedes Mal die richtige Prüfung.
 - „Spiel abbrechen“ lässt das abgebrochene Spiel absichtlich im Verlauf: Die verlegte Prüfung schlägt fehl.
 
-**Noch offen:** WebKit und das Chromium von GitHub (beides erst nach einem freigegebenen Push) sowie iPhone und iPad. Erst der WebKit-Lauf zeigt, ob die Ursache stimmt.
+**Nachtrag:** Bei GitHub bestand Chromium, WebKit brach wieder ab. Die Vermutung zu `history.back()` erklärt den Abbruch also nicht. iPhone und iPad sind offen.
 
 # Testbericht Phase 4, Schritt 4, Teil B (Verlassen, Fortsetzen, Spiel abbrechen, Version weiterhin 0.5.1)
 

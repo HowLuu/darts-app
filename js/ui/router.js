@@ -30,6 +30,12 @@ export function parseHash(hash) {
 }
 
 /**
+ * Wechselt zu einer Seite, ohne dass die bisherige im Verlauf des Browsers bleibt. Übergeben wird die vollständige Adresse: Eine kurze
+ * wie "#/start" ergänzt WebKit mit der Adresse des Fensters, aus dem der Aufruf ursprünglich kommt. Steht die App in einem Rahmen, ist das die falsche.
+ */
+export const replaceRoute = (hash) => location.replace(new URL(hash, location.href).href);
+
+/**
  * @param {object} opts
  * @param {Record<string, () => Promise<{title: string, render: Function}>>} opts.routes  Seiten, geladen bei Bedarf
  * @param {(ctx: object) => {title: string, node: Node}} opts.notFound
